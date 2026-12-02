@@ -18,8 +18,8 @@ Rectangle {
     border.color: Theme.line
     border.width: 1
     gradient: Gradient {
-        GradientStop { position: 0; color: Qt.rgba(38 / 255, 41 / 255, 82 / 255, 0.72) }
-        GradientStop { position: 1; color: Qt.rgba(22 / 255, 24 / 255, 56 / 255, 0.88) }
+        GradientStop { position: 0; color: Theme.cardTop }
+        GradientStop { position: 1; color: Theme.cardBottom }
     }
 
     ColumnLayout {

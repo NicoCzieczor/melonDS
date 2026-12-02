@@ -50,8 +50,8 @@ Page {
                 visible: Hub.loadedGame.code !== undefined && !Hub.loadedGame.hasData
                 implicitHeight: noteText.implicitHeight + 24
                 radius: 12
-                color: Qt.rgba(1, 0.6, 0.27, 0.10)
-                border.color: Qt.rgba(1, 0.6, 0.27, 0.45)
+                color: Theme.tint(Theme.window, "#ff9944", 0.16)
+                border.color: Theme.tint(Theme.window, "#ff9944", 0.55)
                 Label {
                     id: noteText
                     x: 14

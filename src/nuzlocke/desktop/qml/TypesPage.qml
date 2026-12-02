@@ -208,7 +208,7 @@ Page {
                             font.pixelSize: 13
                             color: Theme.text
                             leftPadding: 10; rightPadding: 10; topPadding: 5; bottomPadding: 5
-                            background: Rectangle { radius: 13; color: Qt.rgba(1, 1, 1, 0.06); border.color: Theme.line }
+                            background: Rectangle { radius: 13; color: Theme.surface; border.color: Theme.line }
                         }
                     }
                 }
@@ -269,48 +269,35 @@ Page {
         onClicked: page.active = role
 
         background: Item {
-            // Leuchten um das aktive Feld
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: -3
-                radius: 19
-                color: "transparent"
-                border.width: 3
-                border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
-                visible: slot.isActive
-            }
-            // gefüllt: Verlauf in der Typfarbe
+            // gefüllt: volle Typfarbe, aktiv mit weißem Ring
             Rectangle {
                 anchors.fill: parent
                 radius: 16
                 visible: slot.filled
-                border.width: slot.isActive ? 2 : 1
-                border.color: slot.isActive ? Theme.accent : Qt.rgba(slot.tc.r, slot.tc.g, slot.tc.b, 0.7)
-                gradient: Gradient {
-                    GradientStop { position: 0; color: Qt.rgba(slot.tc.r, slot.tc.g, slot.tc.b, 0.24) }
-                    GradientStop { position: 1; color: Qt.rgba(slot.tc.r, slot.tc.g, slot.tc.b, 0.06) }
-                }
+                color: slot.hovered ? Qt.lighter(slot.tc, 1.08) : slot.tc
+                border.width: slot.isActive ? 3 : 0
+                border.color: "#ffffff"
             }
-            // leer und aktiv: durchgehender Rand
+            // leer: deckende Fläche; aktiv mit durchgehendem Rand in Akzentfarbe
             Rectangle {
                 anchors.fill: parent
                 radius: 16
-                visible: !slot.filled && slot.isActive
-                color: Qt.rgba(1, 1, 1, 0.06)
-                border.width: 2
+                visible: !slot.filled
+                color: slot.hovered && !slot.isActive ? Theme.surfaceHover : Theme.surface
+                border.width: slot.isActive ? 2 : 0
                 border.color: Theme.accent
             }
-            // leer und nicht aktiv: gestrichelt
+            // leer und nicht aktiv: gestrichelter Rand
             Shape {
                 anchors.fill: parent
                 visible: !slot.filled && !slot.isActive
                 preferredRendererType: Shape.CurveRenderer
                 ShapePath {
-                    strokeColor: slot.hovered ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.5) : Qt.rgba(1, 1, 1, 0.2)
+                    strokeColor: slot.hovered ? Theme.accent : "#4a4e85"
                     strokeWidth: 1
                     strokeStyle: ShapePath.DashLine
                     dashPattern: [4, 3]
-                    fillColor: Qt.rgba(1, 1, 1, 0.03)
+                    fillColor: "transparent"
                     PathRectangle { x: 0.5; y: 0.5; width: slot.width - 1; height: slot.height - 1; radius: 16 }
                 }
             }
@@ -326,7 +313,8 @@ Page {
                 font.weight: Font.Bold
                 font.capitalization: Font.AllUppercase
                 font.letterSpacing: 0.8
-                color: slot.isActive ? Theme.accent : Theme.muted
+                color: slot.filled ? Theme.onColor(slot.tc) : slot.isActive ? Theme.accent : Theme.muted
+                opacity: slot.filled ? 0.8 : 1
             }
             Column {
                 anchors.centerIn: parent
@@ -344,7 +332,7 @@ Page {
                     text: page.typeName(slot.typeId)
                     font.pixelSize: 14
                     font.weight: Font.Bold
-                    color: Theme.text
+                    color: Theme.onColor(slot.tc)
                     elide: Text.ElideRight
                 }
             }
@@ -356,8 +344,8 @@ Page {
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: 28; height: 28; radius: 14
-                    color: Qt.rgba(1, 1, 1, 0.06)
-                    border.color: Qt.rgba(1, 1, 1, 0.16)
+                    color: Theme.surfaceHover
+                    border.color: Theme.line
                     Label {
                         anchors.centerIn: parent
                         text: "+"
@@ -385,7 +373,7 @@ Page {
             focusPolicy: Qt.NoFocus
             hoverEnabled: true
             onClicked: page.clearSlot(slot.role)
-            background: Rectangle { radius: 11; color: Qt.rgba(0, 0, 0, parent.hovered ? 0.5 : 0.28) }
+            background: Rectangle { radius: 11; color: Qt.darker(slot.tc, parent.hovered ? 1.7 : 1.4) }
             contentItem: Label {
                 text: "✕"
                 font.pixelSize: 10

@@ -76,19 +76,54 @@ Page {
                     }
                 }
 
-                // Formen (Giratina, Rotom, Deoxys …)
-                Flow {
-                    Layout.fillWidth: true
-                    visible: (page.info.forms || []).length > 0
-                    spacing: 6
-                    Repeater {
-                        model: page.info.forms || []
-                        Pill {
-                            required property var modelData
-                            text: modelData.name
-                            checked: modelData.index === page.form
-                            onClicked: page.form = modelData.index
-                        }
+                // Formen (Giratina, Shaymin …): bis 3 als Umschalter aus einem Stück, mehr (Rotom, Deoxys) als Auswahlliste –
+                // beides mittig
+                Segmented {
+                    Layout.alignment: Qt.AlignHCenter
+                    visible: forms.length > 0 && forms.length <= 3
+                    readonly property var forms: page.info.forms || []
+                    options: forms.map(f => ({ value: f.index, text: f.name }))
+                    current: page.form
+                    onPicked: (value) => page.form = value
+                }
+                ComboBox {
+                    id: formBox
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: 220
+                    visible: forms.length > 3
+                    readonly property var forms: page.info.forms || []
+                    model: forms.map(f => f.name)
+                    currentIndex: Math.max(0, forms.findIndex(f => f.index === page.form))
+                    onActivated: (i) => page.form = forms[i].index
+                    implicitHeight: 38
+                    hoverEnabled: true
+                    focusPolicy: Qt.NoFocus
+                    Material.background: Theme.surface
+                    Material.foreground: Theme.text
+                    font.pixelSize: 13
+                    font.weight: Font.Bold
+                    // gleiche Optik wie der Umschalter: deckend, rund, kleiner Pfeil
+                    background: Rectangle {
+                        radius: height / 2
+                        color: formBox.hovered || formBox.popup.visible ? Theme.surfaceHover : Theme.surface
+                        border.color: formBox.popup.visible ? Theme.accent : Theme.line
+                    }
+                    contentItem: Label {
+                        leftPadding: 18
+                        rightPadding: 34
+                        text: formBox.displayText
+                        font: formBox.font
+                        color: Theme.text
+                        verticalAlignment: Text.AlignVCenter
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
+                    }
+                    indicator: Label {
+                        x: formBox.width - width - 16
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "▾"
+                        font.pixelSize: 14
+                        color: Theme.muted
                     }
                 }
 
@@ -126,7 +161,7 @@ Page {
                             Layout.fillWidth: true
                             height: 8
                             radius: 4
-                            color: Qt.rgba(1, 1, 1, 0.08)
+                            color: Theme.surface
                             Rectangle {
                                 width: parent.width * Math.min(1, modelData.value / 255)
                                 height: parent.height
@@ -187,7 +222,7 @@ Page {
                         Layout.fillWidth: true
                         implicitHeight: abilityCol.implicitHeight + 24
                         radius: 12
-                        color: Qt.rgba(1, 1, 1, 0.04)
+                        color: Theme.surface
                         border.color: Theme.line
                         ColumnLayout {
                             id: abilityCol
@@ -258,18 +293,13 @@ Page {
                 readonly property var moves: page.info.moves || ({})
                 readonly property var current: moves[page.moveTab] || []
 
-                Flow {
+                Segmented {
                     Layout.fillWidth: true
-                    spacing: 6
-                    Repeater {
-                        model: [["level", "Level"], ["tm", "TM/VM"], ["tutor", "Tutor"], ["egg", "Ei"]]
-                        Pill {
-                            required property var modelData
-                            text: modelData[1] + "  " + (movesCard.moves[modelData[0]] || []).length
-                            checked: page.moveTab === modelData[0]
-                            onClicked: page.moveTab = modelData[0]
-                        }
-                    }
+                    fill: true
+                    options: [["level", "Level"], ["tm", "TM/VM"], ["tutor", "Tutor"], ["egg", "Ei"]]
+                        .map(t => ({ value: t[0], text: t[1] + " " + (movesCard.moves[t[0]] || []).length }))
+                    current: page.moveTab
+                    onPicked: (value) => page.moveTab = value
                 }
                 Label {
                     visible: movesCard.current.length === 0
@@ -361,32 +391,6 @@ Page {
 
     // ── Bausteine ──
 
-    // Umschalter-Knopf (Formen, Attacken-Reiter)
-    component Pill: AbstractButton {
-        id: pill
-        checkable: true
-        focusPolicy: Qt.NoFocus
-        hoverEnabled: true
-        implicitHeight: 32
-        leftPadding: 14
-        rightPadding: 14
-        background: Rectangle {
-            radius: 16
-            color: pill.checked ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
-                                : pill.hovered ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.03)
-            border.width: 1
-            border.color: pill.checked ? Theme.accent : Theme.line
-        }
-        contentItem: Label {
-            text: pill.text
-            font.pixelSize: 13
-            font.weight: Font.Bold
-            color: pill.checked ? Theme.accent : Theme.muted
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-    }
-
     // Kurzinfo-Kachel (Größe, Gewicht …)
     component Fact: Rectangle {
         property string label
@@ -395,7 +399,7 @@ Page {
         Layout.preferredWidth: 1
         implicitHeight: 52
         radius: 12
-        color: Qt.rgba(1, 1, 1, 0.04)
+        color: Theme.surface
         border.color: Theme.line
         Column {
             anchors.centerIn: parent
@@ -535,7 +539,7 @@ Page {
                     onClicked: page.openSpecies(modelData.id)
                     background: Rectangle {
                         radius: 14
-                        color: modelData.id === page.speciesId || stage.hovered ? Qt.rgba(1, 1, 1, 0.06) : "transparent"
+                        color: stage.hovered ? Theme.surfaceHover : Theme.surface
                         border.width: 1
                         border.color: modelData.id === page.speciesId || stage.hovered ? Theme.accent : Theme.line
                     }

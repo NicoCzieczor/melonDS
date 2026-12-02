@@ -14,6 +14,7 @@
         <file>qml/TypesPage.qml</file>
         <file>qml/Card.qml</file>
         <file>qml/EffectRow.qml</file>
+        <file>qml/Segmented.qml</file>
         <file>qml/PokedexPage.qml</file>
         <file>qml/PokemonPage.qml</file>
         <file>icons/back.svg</file>

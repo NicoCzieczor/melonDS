@@ -20,7 +20,7 @@ Page {
             Layout.preferredWidth: 72
             Layout.preferredHeight: 72
             radius: 36
-            color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.12)
+            color: Theme.tint(Theme.bg, Theme.accent, 0.14)
             Image {
                 anchors.centerIn: parent
                 source: page.iconSource

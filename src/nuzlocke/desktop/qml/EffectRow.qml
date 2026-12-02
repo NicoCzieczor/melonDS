@@ -33,7 +33,6 @@ RowLayout {
             font.pixelSize: 12
             font.weight: Font.DemiBold
             color: Theme.multColor(row.mult)
-            opacity: 0.85
         }
         Flow {
             Layout.fillWidth: true

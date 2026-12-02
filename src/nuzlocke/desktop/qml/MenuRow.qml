@@ -37,7 +37,7 @@ ItemDelegate {
             Layout.preferredWidth: 40
             Layout.preferredHeight: 40
             radius: 20
-            color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.12)
+            color: Theme.tint(Theme.window, Theme.accent, 0.14)
             Image {
                 anchors.centerIn: parent
                 source: row.iconSource

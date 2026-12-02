@@ -8,7 +8,15 @@ QtObject {
     readonly property color bg: "#0d0f2b"          // Hintergrund
     readonly property color window: "#161838"      // Menüfenster / Karten
     readonly property color windowHover: "#1e2150"
-    readonly property color line: Qt.rgba(1, 1, 1, 0.09)
+    readonly property color line: "#2b2e5e"                // Ränder (deckend)
+    // Deckende Flächen auf Karten (Nico: nichts halbtransparent, alles ganz gefüllt)
+    readonly property color surface: "#20234f"             // Kacheln, Knöpfe, Felder
+    readonly property color surfaceHover: "#2a2e63"
+    readonly property color cardTop: "#262952"             // Karten-Verlauf wie Hub .card, aber deckend
+    readonly property color cardBottom: "#191b42"
+    readonly property color accentText: "#0b1530"            // Schrift auf Akzentfläche
+    // Deckende Mischung: Farbe c mit Anteil a über einer deckenden Grundfarbe base
+    function tint(base, c, a) { return Qt.tint(base, Qt.rgba(c.r, c.g, c.b, a)) }
 
     // Schrift
     readonly property color text: "#e0e8f9"
