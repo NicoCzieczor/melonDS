@@ -307,6 +307,7 @@ for (let id = 1; id < SPECIES.list.length; id++) {
         key: f,
         de: form ? formNamesDe.get(form.id) || f : f,
         en: form ? formNamesEn.get(form.id) || f : f,
+        sprite: apiForm ? Number(apiForm.id) : id,   // PokeAPI-Nummer des Sprites (z. B. 10007 = Giratina-Urform)
         heightDm: apiForm ? Number(apiForm.height) : entry.heightDm,
         weightHg: apiForm ? Number(apiForm.weight) : entry.weightHg,
         ...speciesEntry(fd),
@@ -320,6 +321,36 @@ for (let id = 1; id < SPECIES.list.length; id++) {
   }
   if (entry.heightDm == null) warn(`${id} ${entry.de}: keine Größe/Gewicht in PokeAPI`);
   species.push(entry);
+}
+
+// ── Fundorte (wilde Pokémon) aus der Hub-Karte (Karte/platin.json, erzeugt aus pret von Karte/tools/build-platin.js) ─
+// Je Pokémon: { l: Ort-Nr., a: Teilbereich, m: Methode, p: Prozent, min, max }. Methoden wie in der Karte:
+// morning/day/night (Gras je Tageszeit), surf, oldRod, goodRod, superRod, swarm (Schwarm), radar (Pokéradar),
+// dualSlot (GBA-Spiel im Slot). Schwarm/Radar/GBA haben keine Prozente/Level.
+const karte = readJson(path.join(HUB, 'Karte', 'platin.json'));
+const locations = [];
+const WILD_METHODS = ['morning', 'day', 'night', 'surf', 'oldRod', 'goodRod', 'superRod', 'swarm', 'radar', 'dualSlot'];
+let wildCount = 0;
+for (const loc of karte.locations) {
+  if (!loc.wild || !loc.wild.length) continue;
+  const l = locations.length;
+  locations.push({ de: loc.de, en: loc.en, type: loc.type });
+  for (const table of loc.wild) {
+    for (const m of WILD_METHODS) {
+      for (const e of table[m] || []) {
+        const s = species[e.id];
+        if (!s) { warn(`Fundort ${loc.de}: unbekanntes Pokémon ${e.id}`); continue; }
+        // t = Begegnungstabelle (Nummer in pl_enc_data.narc) – ein Ort kann mehrere haben (Route 204 Süd/Nord);
+        // später auch der Schlüssel, um wilde Pokémon einer Randomizer-ROM zuzuordnen
+        const entry = { l, a: table.area || '', t: table.enc, m };
+        if (e.p != null) Object.assign(entry, { p: e.p, min: e.min, max: e.max });
+        (s.wild ||= []).push(entry);
+        wildCount++;
+      }
+    }
+    for (const k of Object.keys(table))
+      if (!['area', 'enc', ...WILD_METHODS].includes(k)) warn(`Fundort ${loc.de}: unbekannte Methode ${k}`);
+  }
 }
 
 // ── Sonstiges ────────────────────────────────────────────────────────────────
@@ -345,9 +376,9 @@ const data = {
   format: 1,
   game: 'platinum',
   generatedBy: 'tools/pokehub/gen-data-pt.mjs',
-  types, typeChart, eggGroups, growthRates, expTables, machines, tutors, items, abilities, moves, species,
+  types, typeChart, eggGroups, growthRates, expTables, machines, tutors, items, abilities, moves, locations, species,
 };
-const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'machines', 'tutors', 'items', 'abilities', 'moves', 'species']);
+const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'machines', 'tutors', 'items', 'abilities', 'moves', 'locations', 'species']);
 const body = Object.entries(data).map(([k, v]) => {
   if (listKeys.has(k)) return `  ${JSON.stringify(k)}: [\n${v.map(x => '    ' + JSON.stringify(x)).join(',\n')}\n  ]`;
   return `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`;
@@ -357,6 +388,7 @@ fs.writeFileSync(OUT, `{\n${body}\n}\n`);
 
 console.log(`Geschrieben: ${OUT} (${(fs.statSync(OUT).size / 1024).toFixed(0)} KB)`);
 console.log(`  ${species.length - 1} Pokémon, ${moves.length - 1} Attacken, ${abilities.length - 1} Fähigkeiten, ${machines.length} TM/VM, ${types.length} Typen`);
+console.log(`  ${locations.length} Orte mit wilden Pokémon, ${wildCount} Fundort-Einträge, ${species.filter(s => s && s.wild).length} Pokémon wild anzutreffen`);
 if (warnings.length) {
   console.log(`\n${warnings.length} Hinweise:`);
   for (const w of warnings) console.log('  - ' + w);

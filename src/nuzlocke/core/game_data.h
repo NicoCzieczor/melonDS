@@ -88,6 +88,24 @@ struct FormInfo : BattleData
 {
     std::string key;                     // "origin", "heat" …
     std::string de, en;                  // "Urform", "Hitze-Rotom"
+    int sprite = 0;                      // PokeAPI-Nummer des Sprites (z. B. 10007 = Giratina-Urform)
+};
+
+// Wo ein Pokémon wild vorkommt (aus der Hub-Karte)
+struct WildEncounter
+{
+    int location = 0;        // Index in GameData::locations
+    std::string area;        // Teilbereich, z. B. „1F“ (oft leer)
+    int table = -1;          // Begegnungstabelle im Spiel (ein Ort kann mehrere haben, z. B. Route 204 Süd/Nord)
+    std::string method;      // morning, day, night, surf, oldRod, goodRod, superRod, swarm, radar, dualSlot
+    int percent = -1;        // -1 = keine Angabe (Schwarm, Pokéradar, GBA-Slot)
+    int minLevel = 0, maxLevel = 0;
+};
+
+struct LocationInfo
+{
+    std::string de, en;
+    std::string type;        // route, city, town, place
 };
 
 struct SpeciesInfo : BattleData
@@ -98,6 +116,7 @@ struct SpeciesInfo : BattleData
     std::string formDe, formEn;          // Name der Grundform, falls es Formen gibt („Wandelform“)
     std::vector<Evolution> evolutions;
     std::vector<FormInfo> forms;         // nur Formen mit eigenen Werten (Deoxys, Burmadame, Giratina, Shaymin, Rotom)
+    std::vector<WildEncounter> wild;     // leer = nicht wild anzutreffen
 };
 
 struct NamePair
@@ -126,6 +145,7 @@ public:
     std::vector<NamePair> items;
     std::vector<AbilityInfo> abilities;
     std::vector<MoveInfo> moves;
+    std::vector<LocationInfo> locations;
     std::vector<SpeciesInfo> species;
 
     int speciesCount() const { return species.empty() ? 0 : int(species.size()) - 1; }

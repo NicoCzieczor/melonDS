@@ -3,10 +3,51 @@
 #include "nuzlocke/desktop/PokeHubBridge.h"
 #include "nuzlocke/desktop/PokeHubData.h"
 #include "nuzlocke/core/game_data.h"
+#include "nuzlocke/core/pokedex.h"
 #include "nuzlocke/core/type_calc.h"
 
 #include <QCoreApplication>
+#include <QLocale>
 #include <QQmlEngine>
+
+namespace {
+
+QString qs(const std::string& s) { return QString::fromStdString(s); }
+
+QVariantList typeList(const std::vector<int>& types)
+{
+    QVariantList out;
+    for (int t : types)
+        out.append(t);
+    return out;
+}
+
+// Eine Attacke für Listen: Name, Typ, Klasse, Stärke, Genauigkeit, AP (Anzeige-Texte schon fertig)
+QVariantMap moveEntry(const nuzlocke::GameData& d, int id)
+{
+    if (id <= 0 || id >= int(d.moves.size()))
+        return {{"id", id}, {"name", "?"}};
+    const nuzlocke::MoveInfo& m = d.moves[id];
+    const char* cat = m.category == nuzlocke::MoveCategory::Physical ? "phys"
+                    : m.category == nuzlocke::MoveCategory::Special ? "spec" : "status";
+    return {
+        {"id", id},
+        {"name", qs(m.de)},
+        {"type", m.type},
+        {"cat", cat},
+        {"power", m.varPower ? QStringLiteral("var.") : m.power > 0 ? QString::number(m.power) : QStringLiteral("—")},
+        {"acc", m.accuracy > 0 ? QString::number(m.accuracy) : QStringLiteral("—")},
+        {"pp", m.pp},
+        {"desc", qs(m.descDe)},
+    };
+}
+
+QString decimal1(int tenths, const char* unit)
+{
+    return QLocale(QLocale::German).toString(tenths / 10.0, 'f', 1) + " " + unit;
+}
+
+} // namespace
 
 namespace {
 
@@ -89,6 +130,158 @@ QVariantMap PokeHubBridge::offenseProfile(int atk) const
 {
     const nuzlocke::GameData* d = data();
     return d ? toMap(nuzlocke::offenseProfile(*d, atk)) : QVariantMap();
+}
+
+QVariantList PokeHubBridge::searchSpecies(const QString& query) const
+{
+    QVariantList out;
+    const nuzlocke::GameData* d = data();
+    if (!d)
+        return out;
+    for (int id : nuzlocke::searchSpecies(*d, query.toStdString()))
+    {
+        const auto& s = d->species[id];
+        out.append(QVariantMap{{"id", id}, {"name", qs(s.de)}, {"types", typeList(s.types)}});
+    }
+    return out;
+}
+
+QVariantMap PokeHubBridge::speciesDetail(int id, int form) const
+{
+    const nuzlocke::GameData* d = data();
+    if (!d || id <= 0 || id > d->speciesCount())
+        return {};
+    const nuzlocke::SpeciesInfo& s = d->species[id];
+    const bool hasForm = form >= 0 && form < int(s.forms.size());
+    const nuzlocke::BattleData& b = hasForm ? static_cast<const nuzlocke::BattleData&>(s.forms[form]) : s;
+    const QLocale de(QLocale::German);
+
+    QVariantMap out;
+    out["id"] = id;
+    out["name"] = qs(s.de);
+    out["nameEn"] = qs(s.en);
+    out["category"] = s.categoryDe.empty() ? QString() : qs(s.categoryDe) + "-Pokémon";
+    out["sprite"] = hasForm ? s.forms[form].sprite : id;
+    out["types"] = typeList(b.types);
+    out["form"] = form;
+
+    // Formen (nur wenn es welche mit eigenen Werten gibt)
+    QVariantList forms;
+    if (!s.forms.empty())
+    {
+        forms.append(QVariantMap{{"index", -1}, {"name", s.formDe.empty() ? QStringLiteral("Normal") : qs(s.formDe)}});
+        for (int i = 0; i < int(s.forms.size()); i++)
+            forms.append(QVariantMap{{"index", i}, {"name", qs(s.forms[i].de)}});
+    }
+    out["forms"] = forms;
+
+    // Basiswerte
+    static const char* STAT_NAMES[6] = {"KP", "Angriff", "Verteidigung", "Sp. Angriff", "Sp. Vert.", "Initiative"};
+    QVariantList stats;
+    int total = 0;
+    for (int i = 0; i < 6; i++)
+    {
+        stats.append(QVariantMap{{"label", STAT_NAMES[i]}, {"value", b.stats[i]}});
+        total += b.stats[i];
+    }
+    out["stats"] = stats;
+    out["total"] = total;
+
+    // Fähigkeiten
+    QVariantList abilities;
+    for (int a : b.abilities)
+        if (a > 0 && a < int(d->abilities.size()))
+            abilities.append(QVariantMap{{"name", qs(d->abilities[a].de)}, {"desc", qs(d->abilities[a].descDe)}});
+    out["abilities"] = abilities;
+
+    // Steckbrief
+    out["catchRate"] = b.catchRate;
+    out["gender"] = qs(nuzlocke::genderText(b.gender));
+    out["height"] = decimal1(b.heightDm, "m");
+    out["weight"] = decimal1(b.weightHg, "kg");
+    out["baseExp"] = b.baseExp;
+    out["friendship"] = b.friendship;
+    out["growth"] = b.growth >= 0 && b.growth < int(d->growthRates.size()) ? qs(d->growthRates[b.growth].de) : QString();
+    QStringList eggGroups;
+    for (int g : b.eggGroups)
+        if (g > 0 && g < int(d->eggGroups.size()))
+            eggGroups << qs(d->eggGroups[g].de);
+    out["eggGroups"] = eggGroups.join(", ");
+    out["hatch"] = b.hatchCycles > 0
+        ? QString::number(b.hatchCycles) + " Zyklen (≈ " + de.toString(b.hatchCycles * 255) + " Schritte)" : QString();
+    QStringList evs;
+    for (int i = 0; i < 6; i++)
+        if (b.evYield[i] > 0)
+            evs << QString::number(b.evYield[i]) + " " + STAT_NAMES[i];
+    out["evYield"] = evs.join(", ");
+    QStringList held;
+    for (int it : b.heldItems)
+        if (it > 0 && it < int(d->items.size()))
+            held << qs(d->items[it].de);
+    out["heldItems"] = held.join(", ");
+
+    // Typ-Wirkung auf dieses Pokémon
+    out["defense"] = defenseProfile(b.types.empty() ? -1 : b.types[0], b.types.size() > 1 ? b.types[1] : -1);
+
+    // Entwicklung: Wege mit Bedingungen
+    QVariantList paths;
+    for (const auto& path : nuzlocke::evolutionPaths(*d, id))
+    {
+        QVariantList steps;
+        for (const auto& step : path)
+        {
+            QString cond;
+            if (step.evolution >= 0)
+                cond = qs(nuzlocke::describeEvolution(*d, d->species[step.from].evolutions[step.evolution]));
+            steps.append(QVariantMap{{"id", step.species}, {"name", qs(d->species[step.species].de)}, {"cond", cond}});
+        }
+        paths.append(QVariant(steps));
+    }
+    out["evolutions"] = paths;
+
+    // Attacken
+    QVariantList level, tm, tutor, egg;
+    for (const auto& [lv, move] : b.learnset.level)
+    {
+        QVariantMap m = moveEntry(*d, move);
+        m["tag"] = lv <= 1 ? QStringLiteral("Start") : QString::number(lv);
+        level.append(m);
+    }
+    for (int machine : b.learnset.tm)
+    {
+        if (machine < 0 || machine >= int(d->machines.size()))
+            continue;
+        QVariantMap m = moveEntry(*d, d->machines[machine].move);
+        QString name = qs(d->machines[machine].name);
+        m["tag"] = name.replace("HM", "VM");
+        tm.append(m);
+    }
+    for (int move : b.learnset.tutor)
+    {
+        QVariantMap m = moveEntry(*d, move);
+        m["tag"] = QStringLiteral("Tutor");
+        tutor.append(m);
+    }
+    for (int move : nuzlocke::eggMoves(*d, id))
+    {
+        QVariantMap m = moveEntry(*d, move);
+        m["tag"] = QStringLiteral("Ei");
+        egg.append(m);
+    }
+    out["moves"] = QVariantMap{{"level", level}, {"tm", tm}, {"tutor", tutor}, {"egg", egg}};
+
+    // Fundorte
+    QVariantList places;
+    for (const auto& p : nuzlocke::encounterPlaces(*d, id))
+    {
+        QVariantList rows;
+        for (const auto& r : p.rows)
+            rows.append(QVariantMap{{"label", qs(r.label)}, {"detail", qs(r.detail)}, {"levels", qs(r.levels)}});
+        places.append(QVariantMap{{"location", qs(p.location)}, {"area", qs(p.area)}, {"rows", rows}});
+    }
+    out["encounters"] = places;
+
+    return out;
 }
 
 QVariantList PokeHubBridge::speciesWithTypes(int t1, int t2) const

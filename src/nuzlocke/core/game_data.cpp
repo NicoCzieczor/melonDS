@@ -125,6 +125,10 @@ std::unique_ptr<GameData> GameData::fromJson(const std::string& text, std::strin
             d->moves.push_back(std::move(info));
         }
 
+        if (auto l = j.find("locations"); l != j.end())
+            for (const json& lj : *l)
+                d->locations.push_back({get<std::string>(lj, "de"), get<std::string>(lj, "en"), get<std::string>(lj, "type")});
+
         for (const json& s : j.at("species"))
         {
             SpeciesInfo info;
@@ -158,8 +162,24 @@ std::unique_ptr<GameData> GameData::fromJson(const std::string& text, std::strin
                         form.key = get<std::string>(fj, "key");
                         form.de = get<std::string>(fj, "de");
                         form.en = get<std::string>(fj, "en");
+                        form.sprite = get<int>(fj, "sprite");
                         readBattleData(fj, form);
                         info.forms.push_back(std::move(form));
+                    }
+                }
+                if (auto w = s.find("wild"); w != s.end())
+                {
+                    for (const json& wj : *w)
+                    {
+                        WildEncounter e;
+                        e.location = get<int>(wj, "l");
+                        e.area = get<std::string>(wj, "a");
+                        e.table = get<int>(wj, "t", -1);
+                        e.method = get<std::string>(wj, "m");
+                        e.percent = get<int>(wj, "p", -1);
+                        e.minLevel = get<int>(wj, "min");
+                        e.maxLevel = get<int>(wj, "max");
+                        info.wild.push_back(std::move(e));
                     }
                 }
             }

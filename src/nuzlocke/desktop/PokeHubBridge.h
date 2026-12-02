@@ -36,6 +36,12 @@ public:
     // [{ id, name }] – Pokémon mit genau dieser Typ-Kombination (def2 = -1: nur ein Typ)
     Q_INVOKABLE QVariantList speciesWithTypes(int t1, int t2) const;
 
+    // Pokédex
+    // [{ id, name, types: [Typ-Nr.] }] – Suche nach Name oder Nummer, leer = alle
+    Q_INVOKABLE QVariantList searchSpecies(const QString& query) const;
+    // Alles für die Detailseite; form = -1 Grundform, sonst Index in den Formen
+    Q_INVOKABLE QVariantMap speciesDetail(int id, int form) const;
+
 private:
     const nuzlocke::GameData* data() const;
 };

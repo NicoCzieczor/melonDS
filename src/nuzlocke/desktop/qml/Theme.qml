@@ -48,6 +48,20 @@ QtObject {
         [4, 3, 104, 96]       // ??? (Mitte geschätzt)
     ]
 
+    // Pokémon-Sprites aus Platin (PokeAPI, wie im Hub online geladen und zwischengespeichert). Formen haben eigene
+    // PokeAPI-Nummern (z. B. 10007 = Giratina-Urform).
+    function spriteUrl(id) {
+        return id > 0 ? "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iv/platinum/" + id + ".png" : ""
+    }
+    // Wertebalken wie im Hub (PokemonInfo statBarColor)
+    function statColor(v) { return v < 50 ? "#F87171" : v < 80 ? "#FBBF24" : v < 100 ? "#A3E635" : "#34D399" }
+    // Attacken-Klasse wie im Hub (.move-cat-*): [Hintergrund, Schrift, Text]
+    function moveCat(cat) {
+        return cat === "phys" ? [Qt.rgba(192 / 255, 48 / 255, 40 / 255, 0.25), "#f87171", "Phys."]
+             : cat === "spec" ? [Qt.rgba(96 / 255, 80 / 255, 160 / 255, 0.25), "#a78bfa", "Spez."]
+             : [Qt.rgba(72 / 255, 132 / 255, 136 / 255, 0.25), "#6dd8d8", "Status"]
+    }
+
     // Typfarben wie im Hub (TYPE_HEX in SaveViewer/main.js), Reihenfolge 0 Normal … 16 Unlicht, 17 ???
     readonly property var typeColors: ['#bbbbaa', '#bb5544', '#96caff', '#9553cd', '#a67439', '#bbaa66', '#92c12a',
         '#6e4370', '#aaaabb', '#ff421c', '#2c9be3', '#62bc5a', '#ffdc00', '#ff6380', '#74cfc0', '#5670be', '#4e4545', '#68a090']

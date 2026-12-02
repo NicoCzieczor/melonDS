@@ -175,11 +175,11 @@ Page {
                 visible: page.hasDef
                 heading: page.defName() + " verteidigt"
                 sub: "Gegen Attacken jedes Typs"
-                GroupRow { mult: 4; label: "Doppelt schwach"; list: page.defense.x4 || [] }
-                GroupRow { mult: 2; label: "Schwach"; list: page.defense.x2 || [] }
-                GroupRow { mult: 0.5; label: "Resistent"; list: page.defense.x05 || [] }
-                GroupRow { mult: 0.25; label: "Doppelt resistent"; list: page.defense.x025 || [] }
-                GroupRow { mult: 0; label: "Immun"; list: page.defense.x0 || [] }
+                EffectRow { mult: 4; label: "Doppelt schwach"; list: page.defense.x4 || [] }
+                EffectRow { mult: 2; label: "Schwach"; list: page.defense.x2 || [] }
+                EffectRow { mult: 0.5; label: "Resistent"; list: page.defense.x05 || [] }
+                EffectRow { mult: 0.25; label: "Doppelt resistent"; list: page.defense.x025 || [] }
+                EffectRow { mult: 0; label: "Immun"; list: page.defense.x0 || [] }
             }
 
             // ── Angreifer ──
@@ -187,9 +187,9 @@ Page {
                 visible: page.hasAtk
                 heading: page.typeName(page.atk) + "-Attacken"
                 sub: "Gegen einzelne Typen"
-                GroupRow { mult: 2; label: "Sehr effektiv"; list: page.offense.x2 || [] }
-                GroupRow { mult: 0.5; label: "Nicht sehr effektiv"; list: page.offense.x05 || [] }
-                GroupRow { mult: 0; label: "Keine Wirkung"; list: page.offense.x0 || [] }
+                EffectRow { mult: 2; label: "Sehr effektiv"; list: page.offense.x2 || [] }
+                EffectRow { mult: 0.5; label: "Nicht sehr effektiv"; list: page.offense.x05 || [] }
+                EffectRow { mult: 0; label: "Keine Wirkung"; list: page.offense.x0 || [] }
             }
 
             // ── Pokémon mit dieser Kombination ──
@@ -390,93 +390,6 @@ Page {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 color: Theme.text
-            }
-        }
-    }
-
-    // Karte mit Überschrift
-    component Card: Rectangle {
-        id: card
-        default property alias content: inner.data
-        property string heading
-        property string sub
-
-        Layout.fillWidth: true
-        implicitHeight: inner.implicitHeight + 2 * Theme.pad
-        radius: Theme.radius
-        color: Theme.window
-        border.color: Theme.line
-        border.width: 1
-
-        ColumnLayout {
-            id: inner
-            x: Theme.pad
-            y: Theme.pad
-            width: parent.width - 2 * Theme.pad
-            spacing: 12
-            Label {
-                Layout.fillWidth: true
-                visible: card.heading !== ""
-                text: card.heading
-                font.pixelSize: 16
-                font.weight: Font.Bold
-                color: Theme.text
-                wrapMode: Text.WordWrap
-            }
-            Label {
-                Layout.fillWidth: true
-                Layout.topMargin: -10
-                visible: card.sub !== ""
-                text: card.sub
-                font.pixelSize: 12
-                color: Theme.muted
-            }
-        }
-    }
-
-    // Eine Wirkungsstufe: „×2 Schwach“ und die betroffenen Typen
-    component GroupRow: RowLayout {
-        id: group
-        property real mult: 1
-        property string label
-        property var list: []
-
-        Layout.fillWidth: true
-        visible: list.length > 0
-        spacing: 12
-
-        Label {
-            Layout.preferredWidth: 36
-            Layout.alignment: Qt.AlignTop
-            Layout.topMargin: 1
-            text: page.multText(group.mult)
-            font.pixelSize: 18
-            font.weight: Font.Black
-            color: Theme.multColor(group.mult)
-        }
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 6
-            Label {
-                text: group.label
-                font.pixelSize: 12
-                font.weight: Font.DemiBold
-                color: Theme.multColor(group.mult)
-                opacity: 0.85
-            }
-            Flow {
-                Layout.fillWidth: true
-                spacing: 6
-                Repeater {
-                    model: group.list
-                    TypeChip {
-                        required property var modelData
-                        small: true
-                        enabled: false   // nur Anzeige
-                        typeId: modelData
-                        text: page.typeName(modelData)
-                    }
-                }
             }
         }
     }
