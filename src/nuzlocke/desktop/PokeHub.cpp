@@ -1,0 +1,138 @@
+// PokéHub Emu – Teil des melonDS-Forks, GPL-3.0
+
+#include "nuzlocke/desktop/PokeHub.h"
+#include "nuzlocke/desktop/PokeHubLogDialog.h"
+#include "nuzlocke/core/log.h"
+#include "nuzlocke/core/session.h"
+
+#include <chrono>
+#include <vector>
+
+#include <QAction>
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileDialog>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMessageBox>
+
+#include "EmuInstance.h"
+#include "EmuThread.h"
+#include "Window.h"
+#include "NDS.h"
+
+namespace pokehub {
+
+namespace {
+
+// Eine Session pro Emulator-Instanz. 16 = kMaxEmuInstances aus main.cpp.
+constexpr int kMaxInstances = 16;
+nuzlocke::Session g_sessions[kMaxInstances];
+
+nuzlocke::Session* sessionFor(EmuInstance* inst)
+{
+    const int id = inst->getInstanceID();
+    if (id < 0 || id >= kMaxInstances)
+        return nullptr;
+    return &g_sessions[id];
+}
+
+// RAM-Dumps landen in <Repo>/fixtures (steht in .gitignore). Die .exe liegt in <Repo>/build.
+QString fixturesDir()
+{
+    QDir dir(QCoreApplication::applicationDirPath());
+    dir.cdUp();
+    const QString path = dir.filePath("fixtures");
+    QDir().mkpath(path);
+    return path;
+}
+
+void saveRamDump(MainWindow* window)
+{
+    EmuInstance* inst = window->getEmuInstance();
+    nuzlocke::Session* session = inst ? sessionFor(inst) : nullptr;
+    if (!session || !inst->getEmuThread()->emuIsActive())
+    {
+        QMessageBox::information(window, POKEHUB_APP_NAME, "Es läuft gerade kein Spiel.");
+        return;
+    }
+
+    // Erst den RAM sichern (Stand beim Klick), danach nach dem Dateinamen fragen.
+    std::vector<uint8_t> ram;
+    if (inst->getEmuThread()->emuIsRunning())
+    {
+        // Die Kopie macht der Emu-Thread nach dem nächsten Frame (≈ 16 ms). Das Spiel läuft dabei normal weiter.
+        auto future = session->requestRamCopy();
+        if (future.wait_for(std::chrono::milliseconds(500)) == std::future_status::ready)
+        {
+            try { ram = future.get(); }
+            catch (const std::future_error&) { }
+        }
+    }
+    if (ram.empty())
+    {
+        // Pausiert: Der Emu-Thread fasst den RAM gerade nicht an → direkt kopieren.
+        melonDS::NDS* nds = inst->getNDS();
+        ram.assign(nds->MainRAM, nds->MainRAM + size_t(nds->MainRAMMask) + 1);
+    }
+
+    const QString suggestion = QDir(fixturesDir()).filePath(
+        "ram-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss") + ".bin");
+    const QString path = QFileDialog::getSaveFileName(window, "RAM-Dump speichern", suggestion, "RAM-Dump (*.bin)");
+    if (path.isEmpty())
+        return;
+
+    QFile file(path);
+    const qint64 size = qint64(ram.size());
+    if (!file.open(QIODevice::WriteOnly) || file.write(reinterpret_cast<const char*>(ram.data()), size) != size)
+    {
+        nuzlocke::Log::write("RAM-Dump fehlgeschlagen: " + path.toStdString());
+        QMessageBox::critical(window, POKEHUB_APP_NAME, "Die Datei konnte nicht geschrieben werden:\n" + path);
+        return;
+    }
+
+    nuzlocke::Log::write("RAM-Dump gespeichert: " + QDir::toNativeSeparators(path).toStdString()
+                         + " (" + std::to_string(size) + " Byte)");
+}
+
+void showLog(MainWindow* window)
+{
+    // Nur ein Log-Fenster pro Hauptfenster
+    PokeHubLogDialog* dialog = window->findChild<PokeHubLogDialog*>();
+    if (!dialog)
+    {
+        dialog = new PokeHubLogDialog(window);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+    }
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
+}
+
+} // namespace
+
+void onFrame(EmuInstance* inst)
+{
+    nuzlocke::Session* session = sessionFor(inst);
+    if (!session)
+        return;
+    melonDS::NDS* nds = inst->getNDS();
+    session->onFrame(nds->MainRAM, nds->MainRAMMask);
+}
+
+void addMenu(MainWindow* window, QMenuBar* menubar)
+{
+    QMenu* menu = menubar->addMenu("PokéHub");
+
+    QMenu* dev = menu->addMenu("Entwickler");
+
+    QAction* actDump = dev->addAction("RAM-Dump speichern…");
+    QObject::connect(actDump, &QAction::triggered, window, [window] { saveRamDump(window); });
+
+    QAction* actLog = dev->addAction("Log anzeigen");
+    QObject::connect(actLog, &QAction::triggered, window, [window] { showLog(window); });
+}
+
+} // namespace pokehub

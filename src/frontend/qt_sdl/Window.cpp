@@ -75,6 +75,8 @@
 #include "Window.h"
 #include "AboutDialog.h"
 
+#include "nuzlocke/desktop/PokeHub.h" // PokéHub
+
 using namespace melonDS;
 
 
@@ -221,7 +223,7 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
 
     showOSD = windowCfg.GetBool("ShowOSD");
 
-    setWindowTitle("melonDS " MELONDS_VERSION);
+    setWindowTitle(POKEHUB_APP_NAME); // PokéHub
     setAttribute(Qt::WA_DeleteOnClose);
     setAcceptDrops(true);
     setFocusPolicy(Qt::ClickFocus);
@@ -624,6 +626,7 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
             actAudioSync->setCheckable(true);
             connect(actAudioSync, &QAction::triggered, this, &MainWindow::onChangeAudioSync);
         }
+        pokehub::addMenu(this, menubar); // PokéHub
         {
             QMenu * menu = menubar->addMenu("Help");
             actAbout = menu->addAction("About...");

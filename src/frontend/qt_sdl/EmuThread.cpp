@@ -55,6 +55,8 @@
 
 #include "EmuInstance.h"
 
+#include "nuzlocke/desktop/PokeHub.h" // PokéHub
+
 using namespace melonDS;
 
 
@@ -309,6 +311,7 @@ void EmuThread::run()
             else
             {
                 nlines = emuInstance->nds->RunFrame();
+                pokehub::onFrame(emuInstance); // PokéHub
             }
 
             if (emuInstance->ndsSave)
@@ -421,7 +424,7 @@ void EmuThread::run()
                     winUpdateFreq = 1;
                     
                 double actualfps = (59.8261 * 263.0) / nlines;
-                snprintf(melontitle, sizeof(melontitle), "[%d/%.0f] melonDS " MELONDS_VERSION, fps, actualfps);
+                snprintf(melontitle, sizeof(melontitle), "[%d/%.0f] " POKEHUB_APP_NAME, fps, actualfps); // PokéHub
                 changeWindowTitle(melontitle);
             }
         }
@@ -434,7 +437,7 @@ void EmuThread::run()
 
             emit windowUpdate();
 
-            snprintf(melontitle, sizeof(melontitle), "melonDS " MELONDS_VERSION);
+            snprintf(melontitle, sizeof(melontitle), POKEHUB_APP_NAME); // PokéHub
             changeWindowTitle(melontitle);
 
             SDL_Delay(75);
