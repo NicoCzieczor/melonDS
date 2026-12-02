@@ -1,0 +1,618 @@
+# CLAUDE.md – PokéHub Emu
+
+> Projektgedächtnis für Claude Code. **Am Anfang jeder Session komplett lesen.**
+> **Am Ende jeder Session Abschnitt 15 („Aktueller Stand“) aktualisieren** – das ist die Übergabe an die nächste Session.
+>
+> Erstellt am 02.12.2026 nach Analyse von: `melonDS-emu/melonDS` (master), `rafaelvcaetano/melonDS-android` (master, v2.0.1),
+> `rafaelvcaetano/melonDS-android-lib` und Nicos Repo `NicoCzieczor/Pokemon-Hub`. Pfade und Zeilennummern unten stammen von dort –
+> bei Abweichungen gilt der echte Code, und diese Datei wird korrigiert.
+>
+> Ergänzt am 02.12.2026: Hub im Emulator (4.1), Workspace (5), neue Roadmap (14), Hinweise zu gelöschten Hub-Dateien (13),
+> Messwerte aus dem Hub-LiveTest (14, Forschungsnotizen). Hub-Pfade und PK4-Offsets gegen Nicos lokalen Hub geprüft.
+>
+> **Richtungswechsel am 02.12.2026 (Nico):** keine WebView/Website im Emulator. Die wichtigsten Hub-Seiten werden **nativ neu gebaut**
+> (erst Windows/Qt, später Android/Compose). Spiel läuft beim Öffnen der Seiten **immer weiter**. Details 4.1, Roadmap 14.
+
+---
+
+## 1. Kurzfassung
+
+- **Was:** Eine Emulator-App (Windows + Android) für **Pokémon Platin** mit **eingebautem Pokémon Hub**. Der Emulator liest den
+  Spiel-RAM direkt und erkennt Team, Boxen, Fänge und Tode automatisch – kein Export, kein Hochladen von Spielständen.
+  Über ein Menü „PokéHub“ öffnet man App-Seiten (Pokédex, Typen, Fangrate, Schaden, später Team, Run-Dashboard, Duo) **neben dem
+  laufenden Spiel** – das Spiel wird dabei nie pausiert.
+- **Basis:** Kein eigener Emulator-Kern. Wir forken **melonDS** (Windows, Qt) und **melonDS Android** (Kotlin + C++) und hängen ein
+  eigenes C++-Modul (`nuzlocke-core`) an. Die Seiten werden **nativ nachgebaut** (Qt bzw. Compose), Hub-Code dient als Vorlage (4.1).
+- **Nutzer:** Nico spielt auf **Windows** (bisher normales melonDS), sein Freund auf **Android**. Die beiden spielen Platin als **Soul Link**.
+  Ziel ist vor allem eine App für den Freund; Windows kommt zuerst, weil Nico dort selbst sieht und testet.
+- **Reihenfolge:** Emulator läuft (Windows) ✓ → Gerüst ✓ → Seiten (Windows/QML) ✓ → RAM lesen/Tracking (Windows) → Live-Seiten →
+  Android (Compose) → Duo-Live-Session. Stand und nächster Schritt: Abschnitt 15.
+
+**Eiserne Regeln**
+1. Spiel-RAM wird nur **gelesen**, nie geschrieben.
+2. **Nichts Urheberrechtliches ins Repo:** keine ROMs, BIOS, Firmware, Spielstände, Savestates, RAM-Dumps (der RAM enthält Spielcode).
+3. **melonDS-Code minimal anfassen:** ein paar Hooks und Menüeinträge, alles andere in `src/nuzlocke/`. Sonst wird jedes Upstream-Update zur Qual.
+4. **Offsets und Strukturen nie raten.** Gegen echte Fixtures (RAM-Dumps, Savestates) testen. Referenz: Hub-Code (Abschnitt 13), dann PKHeX.
+5. **Lizenz:** melonDS ist GPL-3.0 → beide Forks bleiben Open Source unter GPL-3.0. `LICENSE` nicht anfassen.
+6. **Keine Geheimnisse committen:** Keystore, Passwörter, Supabase-`service_role`-Key. Der Supabase-`anon`-Key ist öffentlich gedacht (Schutz über RLS).
+
+---
+
+## 2. Über Nico – so arbeitest du mit ihm
+
+- Informatikstudent. **Stark in Java** (Kotlin wird ihm leichtfallen), **weniger Erfahrung mit C++** → C++-Stellen, die nicht
+  offensichtlich sind (Zeiger, Lebensdauer, Threads, CMake), in ein, zwei Sätzen erklären.
+- Kommunikation: **lockeres Deutsch, direkt, ohne Füllsätze.** Kurz antworten, nur erklären, wo es wirklich hilft.
+- **Git-Neuling.** Bisher hat er GitHub nur über die Webseite benutzt (Dateien hochladen), lokal VS Code ohne Git.
+  - Du führst die Git-Befehle aus und sagst in einem Satz, was passiert.
+  - **Vorher fragen** bei: `push`, `reset --hard`, `rebase`, allem mit `--force`, Branches löschen, Submodule ändern.
+  - Kleine Commits mit klaren deutschen Commit-Messages („Team-Panel: KP-Balken ergänzt“).
+- **Testen macht Nico auf seinem PC** (Windows 11, RTX 3070, 1440p/144 Hz). Nach jeder Änderung, die er prüfen soll, eine nummerierte
+  Testanleitung geben: „1. Starte … 2. Fang ein Pokémon auf Route 202 … 3. Erwartet: …“. Danach auf sein Ergebnis warten, nicht raten.
+- **Ein Punkt nach dem anderen:** einen Schritt umsetzen, berichten, auf Nicos OK warten, dann erst der nächste.
+- **Direkt bauen:** keine Testbilder/Mockups vorab, außer er fragt danach. Screenshots für ihn als VS-Code-Tab öffnen (`code -r <png>`).
+- UI-Gestaltung darfst du selbst entscheiden; bei Kleinkram nicht nachfragen, bei größeren Richtungsentscheidungen kurz Optionen zeigen.
+  Er mag **keine überladenen Oberflächen**: das Wichtigste steht allein, Optionen hinter Menü/Schublade/Schalter. Keine knallgelben Bedienelemente.
+- Er speichert per Gewohnheit alles in **Downloads**. Dateien, die an einen festen Ort gehören (Dumps, Fixtures, Run-Daten), daher
+  ohne Datei-Dialog an den richtigen Ort schreiben – höchstens nach einem Namen fragen.
+- Meldet er einen Fehler, **die ganze Fehlerklasse** prüfen (alle Seiten/Zustände), nicht nur die Stelle auf dem Screenshot.
+- Er pflegt den **Pokémon Hub** (PWA auf GitHub Pages). Viel Logik dort ist erprobt und getestet – **wiederverwenden statt neu erfinden** (Abschnitt 13).
+- Sie spielen **randomisiert** (der Hub hat einen Randomizer; bestätigt 02.12.2026) → nie Basiswerte, Erfahrungskurven oder Learnsets zur
+  Plausibilitätsprüfung benutzen, nur zur Anzeige.
+
+---
+
+## 3. Features
+
+**Kern (muss)**
+- Platin spielen wie im normalen melonDS (Spielstände, Savestates, Steuerung)
+- Menü „PokéHub“: App-Seiten neben dem Spiel öffnen – **Spiel läuft weiter, Wechsel Spiel ↔ Seite fließend** (4.1)
+- Seiten, erste Runde: **Pokédex, Typen, Fangrate, Schaden**; danach Team & Boxen live, Run-Dashboard
+- **Duo:** Live-Session direkt zwischen beiden Apps (Windows ↔ Android)
+- Live-Anzeige: Team (Spezies, Spitzname, Level, KP-Balken, Status) und Boxen
+- Fang automatisch eintragen: Pokémon + **Fangort** + Fanglevel + Ball + Datum
+- Tod automatisch: KP fällt auf 0 → tot. **Bleibt tot**, auch nach dem Pokémon-Center (Zustand wird gespeichert, nicht aus dem RAM abgeleitet)
+- Friedhof, Entwicklung und Schlüpfen korrekt behandeln (gleiches Pokémon, kein neuer Fang)
+- Erstbegegnung pro Route – zuerst **manuell** markierbar
+- Level-Cap-Warnung (Caps aus Hub `Duo/level-caps.js`)
+- Soul Link: Paare automatisch nach Fangort, manuelle Korrektur, Partner-Tod anzeigen
+- Sync zwischen Windows (Nico) und Android (Freund)
+
+**Später**
+- Erstbegegnung automatisch (Kampfbeginn + Gegner-Spezies + aktuelle Map-ID aus dem RAM)
+- In-App-Update auf Android (GitHub Releases prüfen, APK laden, installieren)
+- Overlay im Spielbild
+
+---
+
+## 4. Architektur
+
+```
+                 ┌──────────────────────────────────────────┐
+                 │ nuzlocke-core (C++17, OHNE melonDS/Qt)   │
+                 │ Eingabe: const uint8_t* ram, size_t size │
+                 │ ram_view · pk4 · locator · tracker ·     │
+                 │ run_state · soul_link · data             │
+                 └───────────────────┬──────────────────────┘
+              ┌──────────────────────┴───────────────────────┐
+   melonDS Desktop (Qt6)                           melonDS Android
+   Hook: EmuThread.cpp nach                        Hook: app/src/main/cpp/MelonInstance.cpp
+   emuInstance->nds->RunFrame() (~Z. 311)          nach nds->RunFrame() (~Z. 359, in runFrame())
+   Seiten: Qt (Widgets oder QML, Phase 2)          Seiten: Jetpack Compose, Modul per JNI
+   Dev-Werkzeuge: Qt-Dialoge                       Emulator-Screens: Jetpack Compose
+              └──────────────────────┬───────────────────────┘
+                 Duo-Live-Session über Supabase (Backend des Hubs)
+```
+
+**Bausteine von `nuzlocke-core`**
+| Teil | Aufgabe |
+|---|---|
+| `ram_view` | DS-Adresse → Offset im Main-RAM (`addr & mask`), Lesen von u8/u16/u32 (little endian) |
+| `pk4` | Entschlüsseln, Entmischen, Prüfsumme, Felder (Port von Hub `SaveViewer/pt-save.js`) |
+| `locator` | Team, Boxen, Pension im RAM finden und beim nächsten Mal schnell wiederfinden |
+| `tracker` | Snapshots vergleichen → Events (Fang, Tod, Entwicklung, …) |
+| `run_state` | persistenter Run-Zustand als JSON: Tote, Pins, Erstbegegnungen, Einstellungen |
+| `soul_link` | Paarbildung (Port von Hub `SaveViewer/soul-link.js`) |
+| `data` | Namen, Orte, Typen – **generiert** aus Hub `SaveViewer/data-pt.js` (nicht von Hand pflegen) |
+| `type_calc`, `catch_calc`, `damage_calc`, `pokedex` ✓ | Rechner-/Seiten-Logik einmal in C++ → Windows direkt, Android per JNI. Nur die Oberfläche doppelt |
+| `game_data`, `games`, `nds_rom`, `rom_data` ✓ | Spieldaten (eingebaut oder aus der ROM), Spielerkennung am ROM-Code |
+
+**Threading**
+- Das Modul läuft im **Emulations-Thread direkt nach `RunFrame()`**. Dann steht die emulierte CPU, der RAM ist in sich konsistent
+  (keine halb geschriebenen Daten wie beim externen Auslesen im Hub-LiveTest).
+- Nicht jedes Frame arbeiten: alle ~30 Frames (0,5 s) reicht. Vorher Hash über die bekannten Bereiche → nur bei Änderung decodieren.
+- Ergebnisse als **unveränderliche Snapshots** an die UI geben (Qt: Signal mit `Qt::QueuedConnection` → UI-Thread → Seiten;
+  Android: JNI-Callback oder Kotlin pollt einen Getter). **Nie** aus dem Emu-Thread direkt UI anfassen. **Nie** Netzwerk im Emu-Thread.
+
+**Warum ohne melonDS-Abhängigkeit:** So lässt sich `nuzlocke-core` mit RAM-Dumps unit-testen, ohne Emulator, ohne UI (Abschnitt 11).
+Anfangs liegt es als Ordner `src/nuzlocke/` im Desktop-Fork. Spätestens in Phase 6 (Android) in ein eigenes Repo auslagern und in beiden
+Forks als Git-Submodul einbinden (Alternative: per Skript kopieren – Nico entscheiden lassen, Submodule kurz erklären).
+
+### 4.1 Seiten im Emulator – Entscheidung 02.12.2026
+
+- **Nicos Entscheidung:** keine WebView, keine Website. Die **wichtigsten** Hub-Seiten werden als echte App-Seiten **neu gebaut**;
+  der Hub-Code ist Vorlage für Logik, Daten und Texte. Die frühere WebView-Idee ist verworfen.
+- **Erst Windows (Qt), dann Android (Compose).** Nico muss es selbst sehen und testen können. Doppelte Oberflächen-Arbeit ist bewusst
+  akzeptiert → Logik (Rechner, Daten) möglichst einmal in C++ (`calc`, `data`) und auf Android per JNI wiederverwenden.
+- **Oberste Anforderung: Das Spiel wird beim Öffnen einer Seite nie pausiert oder unterbrochen.** Wechsel Spiel ↔ Seite fließend.
+  - **Entschieden (Phase 2a):** eigenes handygroßes Fenster rechts neben dem Spiel (`PokeHubPanel`), nicht eingebettet – siehe 15.
+  - melonDS hat die Option `PauseLostFocus` (`Window.cpp` ~Z. 1043, Standard aus). Darf beim Wechsel in eine PokéHub-Seite **nicht**
+    greifen, auch wenn sie an ist (Seitenfenster zählt nicht als „Fokus verloren“).
+  - Seiten-Code läuft im UI-Thread, nie im Emu-Thread; nichts Blockierendes im UI-Thread (Netzwerk asynchron, große Daten vorab laden).
+    Ton und Bildrate dürfen beim Öffnen/Tippen nicht stocken.
+  - Tastatur: Tippt man in einer Seite (Suchfeld), darf das Spiel die Tasten nicht bekommen. Zurück zum Spiel = ein Klick/Hotkey.
+    Controller (SDL) soll weiter ans Spiel gehen.
+  - Android: Seiten als Overlay/Schublade über dem Spiel, Emulation läuft im Hintergrund weiter (melonDS Android pausiert sonst beim
+    Öffnen von Menüs – prüfen).
+- **Seiten, erste Runde:** Pokédex, Typen, Fangrate, Schaden (Nachschlagen/Rechner, brauchen keine Live-Daten).
+  **Danach:** Team & Boxen live, Run-Dashboard, Duo (Live-Session zwischen beiden Apps, Abschnitt 10).
+- **Entscheidungen Phase 2 (02.12.2026, Nico):**
+  - **QML** (Qt Quick) mit **Qt Quick Controls Material-Stil** – gleiche Designsprache wie Android/Compose.
+  - **Mobil zuerst:** Nico selbst nutzt am PC weiter die Website. Die Windows-Seiten sind vor allem eine **Vorschau, wie es beim Freund
+    auf dem Handy aussieht** → Hochformat, große Tippflächen, Handy-Navigation; am PC in einem handygroßen Bereich neben dem Spiel.
+    Desktop-Optik ist zweitrangig. Farben/Stil angelehnt an die Handy-Startseite des Hubs (`mobile.html/.css`: dunkles Blau, Menüfenster
+    wie im Spiel).
+  - **Daten:** erst Platin-**Originaldaten** (eingebaut, offline), danach **Werte aus der geladenen ROM** – mit **Schalter** Original ↔ ROM.
+- Hub-Seiten laden ihre Daten zur Laufzeit von PokeAPI (online). Die App bekommt sie **vorab generiert und eingebaut** (offline).
+  Sprites nicht ins Repo (Urheberrecht) – wie im Hub online laden und lokal zwischenspeichern.
+
+---
+
+## 5. Repos, Ordner, Git
+
+| Repo (geplant) | Herkunft | Zweck |
+|---|---|---|
+| `NicoCzieczor/melonDS` | Fork von `melonDS-emu/melonDS`, Branch `master` | Windows-Version |
+| `NicoCzieczor/melonDS-android` | Fork von `rafaelvcaetano/melonDS-android`, Branch `master` | Android-App |
+| `NicoCzieczor/Pokemon-Hub` | Nicos eigenes | **nur lesen**, Referenz-Code und Vorlage für die Seiten |
+
+**Workspace:** eigener VS-Code-Workspace **`C:\dev\pokehub`** – nicht der Hub-Ordner. Diese Datei liegt dort als `C:\dev\pokehub\CLAUDE.md`;
+Claude Code liest sie auch, wenn es in einem Unterordner gestartet wird. Sie liegt **nicht in Git** → nach größeren Änderungen eine Kopie
+in den Fork committen (`docs/CLAUDE.md`).
+
+**Lokale Ordner:**
+- `C:\dev\pokehub\melonDS`, `C:\dev\pokehub\melonDS-android`
+- Hub: **`C:\Users\Cziec\Dateien\PokemonHub-PWA`** (Nicos Arbeitsordner, enthält oft ungepushte Änderungen) → diesen Ordner lesen,
+  **keinen zweiten Klon** anlegen. Ist über `C:\dev\pokehub\.claude\settings.json` (`permissions.additionalDirectories`) freigegeben –
+  `/add-dir` gibt es in der VS-Code-Erweiterung nicht. Lesen geht ohnehin per absolutem Pfad.
+  **Nicht verwechseln** mit `C:\Users\Cziec\Dateien\Pokemon` (vermutlich älterer Stand, ohne `SaveViewer/`).
+
+Keine Leerzeichen oder Umlaute im Pfad und **nicht in OneDrive-synchronisierten Ordnern** (Desktop, Dokumente) – das bremst oder
+zerschießt CMake, MSYS2 und Gradle.
+
+**Upstream-Updates** (nur bei Bedarf, z. B. wichtiger Bugfix):
+```bash
+git remote add upstream https://github.com/melonDS-emu/melonDS.git   # einmalig
+git fetch upstream && git merge upstream/master
+```
+
+**`.gitignore` ergänzen (in beiden Forks):**
+```
+*.nds
+*.sav
+*.dsv
+*.ml[1-8]
+*.mln
+bios*.bin
+firmware.bin
+fixtures/
+local/
+*.jks
+*.keystore
+```
+(melonDS speichert Savestate-Slots als `<ROM>.ml1` … `.ml8`, per Dialog als `.mln`.)
+
+**GitHub Actions in Forks:** Sind standardmäßig **aus**. Nico muss im Fork einmal auf den Tab „Actions“ und sie aktivieren.
+
+---
+
+## 6. Setup & Build – Windows (Desktop-Fork)
+
+Offizielle Anleitung: `BUILD.md` im melonDS-Repo. Kurzfassung (x64):
+1. **MSYS2** installieren (`C:\msys64`), Terminal **„MSYS2 UCRT64“** öffnen, `pacman -Syu` (ggf. Terminal neu öffnen und wiederholen).
+2. Abhängigkeiten:
+   ```bash
+   pacman -S git mingw-w64-ucrt-x86_64-{toolchain,cmake,SDL2,libarchive,enet,zstd,faad2}
+   pacman -S mingw-w64-ucrt-x86_64-{qt6-base,qt6-svg,qt6-multimedia,qt6-tools}
+   pacman -S mingw-w64-ucrt-x86_64-{qt6-declarative,qt6-imageformats}   # PokéHub: QML-Seiten, WebP-Bilder
+   ```
+   (MSYS2 hat Qt 6.12.1, Stand 02.12.2026.)
+3. Bauen: `cmake -B build` und dann `cmake --build build -j$(nproc)`. Ergebnis: `build/melonDS.exe`.
+4. Dynamischer Build → die DLLs liegen in MSYS2. **Starten aus der UCRT64-Umgebung** (oder `C:\msys64\ucrt64\bin` in den PATH).
+
+**MSYS2 aus Claude Code heraus nutzen:** Claude Code läuft unter Windows in Git Bash, gebaut werden muss aber in MSYS2 UCRT64.
+Dafür gibt es `scripts/msys.sh` im Fork (angelegt 02.12.2026):
+```bash
+#!/usr/bin/env bash
+WINPWD="$(pwd -W)"
+MSYSTEM=UCRT64 /c/msys64/usr/bin/bash.exe -lc "cd \"\$(cygpath -u '$WINPWD')\" && $*"
+```
+`CHERE_INVOKING=1` funktioniert aus Git Bash **nicht** (kommt in MSYS2 nicht an → Login-Shell landet in `/home/Cziec`), daher das explizite `cd`.
+`.gitattributes` erzwingt `*.sh text eol=lf` (Git für Windows hat `core.autocrlf=true`, CRLF würde bash brechen).
+Nutzung: `scripts/msys.sh "cmake --build build -j\$(nproc)"`, Start: `scripts/msys.sh ./build/melonDS.exe`.
+Falls das zickt: `C:\msys64\msys2_shell.cmd -ucrt64 -defterm -no-start -here -c "<befehl>"`.
+Builds dauern → **im Hintergrund laufen lassen** und Fehlermeldungen gezielt lesen (nach `error:` filtern).
+
+**CI:** `.github/workflows/build-windows.yml` baut bei Push auf `master` mit MSVC + vcpkg (Preset `release-windows-x86_64`) und lädt
+`melonDS.exe` als Artifact hoch. Die Workflows für macOS/BSD/Ubuntu können im Fork deaktiviert werden (spart Minuten).
+
+**ROM/BIOS:** melonDS bringt eine freie BIOS-Ersatzimplementierung mit (`freebios/`, `src/FreeBIOS.*`). Pfade zu ROM, Spielstand und
+Savestates nie hart in den Code schreiben.
+
+**Neben dem normalen melonDS:** Nico hat sein bisheriges melonDS (1.0 RC) installiert. Eigene Version darf dessen Einstellungen und
+Spielstände nicht überschreiben → **geprüft 02.12.2026:** Der Windows-Build ist standardmäßig portabel (`PORTABLE=ON`), `melonDS.toml`
+liegt neben der eigenen `.exe` – getrennt von Nicos Installation. Die `.sav` schreibt melonDS neben die ROM →
+zum Testen Kopien in `C:\dev\pokehub\testspiel\` benutzen, nie die Originale.
+
+---
+
+## 7. Setup & Build – Android (ab Phase 6)
+
+- Voraussetzungen: Android Studio (bringt SDK), **NDK 28.0.13004108** und CMake über den SDK-Manager, **JDK 21** (wie in der CI).
+- Klonen **mit Submodulen**: `git clone --recurse-submodules <fork-url>` (Submodule: `melonDS-android-lib`, `oboe`, `faad2`, `enet`).
+- Debug-Build: `gradlew.bat :app:assembleGitHubProdDebug` → APK unter `app/gitHubProd/debug`.
+- Testen ohne das Handy des Freundes: Android-Emulator aus Android Studio (x86_64-Image; die App baut auch für x86_64).
+- **Eigene App-Identität**, damit sie neben dem echten melonDS installiert werden kann:
+  - In `app/build.gradle.kts` nur `applicationId` ändern (z. B. `de.nicoczieczor.pokehubemu`), **`namespace` bleibt** `me.magnum.melonds`
+    (sonst müssten alle Kotlin-Packages umziehen). App-Name in den String-Ressourcen ändern.
+- Versionen: `buildSrc/src/main/kotlin/AppConfig.kt` (`versionCode`, `versionName`). Für jedes Update `versionCode` erhöhen.
+- UI-Stack: Kotlin + **Jetpack Compose** (Compose BOM in `gradle/libs.versions.toml`); Seiten nativ in Compose, siehe 4.1.
+- Hook: `app/src/main/cpp/MelonInstance.cpp`, Funktion `MelonInstance::runFrame()`, direkt nach `u32 nLines = nds->RunFrame();`.
+  → `melonDS-android-lib` (der Kern) muss dafür **nicht** geforkt werden. Modul über `app/src/main/cpp/CMakeLists.txt` einbinden.
+- **CI** (`.github/workflows/main.yaml`) baut bei jedem Push `assembleGitHubNightlyRelease` und veröffentlicht ein Release
+  `nightly-release`. Braucht die Secrets `MELONDS_KEYSTORE` (Keystore als Base64) und `MELONDS_KEYSTORE_PASSWORD`, Key-Alias `melonds`.
+  `release-playstore.yaml` im Fork deaktivieren.
+- **Eigenen Keystore erzeugen** (`keytool -genkeypair -alias melonds …`) und **sicher sichern** (nicht im Repo!). Geht er verloren,
+  kann der Freund keine Updates mehr installieren (andere Signatur), und die Registrierung bei Google hängt am Schlüssel.
+- **Android-Entwicklerverifizierung:** 2027 weltweit Pflicht für Installationen auf zertifizierten Geräten. Für diesen Fall passt die
+  „Limited distribution“ (für Studierende/Hobby, Freund nimmt eine Einladung an). Vorher auf developer.android.com/developer-verification
+  den aktuellen Stand prüfen.
+
+---
+
+## 8. Platin-Fachwissen
+
+### 8.1 Pokémon-Datenstruktur (PK4)
+Quelle: Hub `SaveViewer/pt-save.js` (selbst nach PKHeX) – dort ist alles getestet.
+
+- Größe: **Box 136 Byte (0x88)**, **Team 236 Byte (0xEC)** = Box-Teil + 100 Byte Kampfwerte.
+- Kopf: `0x00` PID (u32), `0x04` Flags (u16), `0x06` **Prüfsumme** (u16).
+- `0x08–0x87`: 4 Blöcke à 32 Byte (A, B, C, D), **verschlüsselt und gemischt**:
+  - Verschlüsselung: LCG mit Startwert = Prüfsumme. Pro u16: `seed = seed * 0x41C64E6D + 0x6073` (32 Bit), dann `wert ^= seed >> 16`.
+  - Mischung: `sv = (PID >> 13) & 31` → Tabelle `BLOCK_POSITION` aus `pt-save.js` (32×4 Einträge) übernehmen.
+  - Prüfsumme = Summe aller u16 von `0x08–0x87` (entschlüsselt + entmischt) `& 0xFFFF`. Stimmt sie → echtes Pokémon.
+- Team-Zusatz `0x88–0xEB`: gleiche Verschlüsselung, aber Startwert = **PID**.
+- Komplett leer (alles 0) = leerer Platz.
+
+**Felder (nach Entschlüsseln und Entmischen)**
+| Offset | Feld |
+|---|---|
+| 0x08 | Spezies (u16, Nationaldex 1–493) |
+| 0x0A | Item (u16) |
+| 0x0C / 0x0E | TID / SID (u16) |
+| 0x10 | EXP (u32) |
+| 0x14 / 0x15 / 0x17 | Freundschaft / Fähigkeit / Sprache |
+| 0x18–0x1D | EVs |
+| 0x28–0x2F | 4 Attacken (u16) · 0x30–0x33 AP · 0x34–0x37 AP-Plus |
+| 0x38 | IVs (u32, je 5 Bit) · **Bit 30 = Ei** · Bit 31 = hat Spitzname |
+| 0x40 | Bit 0 Schicksalsbegegnung · Bits 1–2 Geschlecht (0 ♂, 1 ♀, 2 –) · Bits 3–7 Form |
+| **0x44 / 0x46** | **Ei-Ort / Fangort (Platin-Feld)** |
+| 0x48 | Spitzname: 11 × u16 im Gen-4-Zeichensatz, Ende `0xFFFF` (Tabelle `chars` in `data-pt.js`) |
+| 0x5F | Herkunftsspiel |
+| 0x68 | OT-Name (8 × u16) |
+| 0x78–0x7A / 0x7B–0x7D | Ei-Datum / Fangdatum (Jahr−2000, Monat, Tag) |
+| **0x7E / 0x80** | **Ei-Ort / Fangort (DP-Feld)** |
+| 0x82 / 0x83 | Pokérus / Ball (0x86 = HGSS-Ball; Hub nimmt `max(0x83, 0x86)`) |
+| 0x84 | Fanglevel (Bits 0–6) · OT-Geschlecht (Bit 7) |
+| 0x85 | Begegnungsart |
+| **Team:** 0x88 | Status (u32) · 0x8C Level · **0x8E KP aktuell** · 0x90 KP max · 0x92–0x9A Ang/Vert/Init/SpAng/SpVert |
+
+- **Fangort** = `u16@0x46` wenn ≠ 0, sonst `u16@0x80`. **Ei-Ort** analog `0x44` / `0x7E`. (So macht es `pt-save.js`, Z. ~296.)
+- **Begegnungsort für Nuzlocke/Soul Link** = Ei-Ort falls vorhanden, sonst Fangort (wie `encounterLocation()` in `soul-link.js`).
+- Starter erkennen: Fangort 16 (Route 201) + Fanglevel 5 + kein Ei-Ort (wie `hub-save.js`).
+- Ortsnamen: Tabellen `loc0`, `loc2000`, `loc3000` in `data-pt.js` (`text.de` / `text.en`); Lookup wie `HubSave.locName()`:
+  ID ≥ 3000 → `loc3000[id-3000]`, ≥ 2000 → `loc2000[id-2000]`, sonst `loc0[id]`.
+- Shiny: `(TID ^ SID ^ (PID >> 16) ^ (PID & 0xFFFF)) < 8`.
+- **Dauerhafter Schlüssel eines Pokémon:** `PID-TID-SID` (hex) – bleibt bei Entwicklung, Box-Umzug, Spitznamenänderung gleich.
+- Getauscht (TID/SID ≠ Spieler) → nie automatisch verknüpfen.
+- **Plausibilität Team-Eintrag** (aus Hub `live-mem.js`, siehe 13): Level 1–100, alle 6 Werte 1–999, KP ≤ KP max. Ohne Basiswerte (Randomizer!).
+
+### 8.2 Spielstand (.sav, 512 KB)
+- melonDS-`.sav` = rohe 0x80000 Byte. Zwei Partitionen à **0x40000**; das Spiel schreibt abwechselnd.
+- **General-Block** ab Partitionsanfang, Größe **0xCF2C**. **Storage-Block** (PC) ab **0xCF2C**, Größe **0x121E4**.
+- Footer (0x14 Byte am Blockende): Spar-Zähler (u32 @ Ende−0x14 und −0x10), Größe (u32 @ −0xC), Magic `0x20060623` (@ −0x8),
+  CRC16 (u16 @ −0x2) über den Block ohne Footer. Neuerer Block per Zähler; ist er kaputt, den älteren nehmen (`pickBlock()` in `pt-save.js`).
+- General-Block: Trainer `0x68`, **Team-Anzahl `0x9C`, Team `0xA0`** (6 × 236), Pokédex `0x1328`, Pension `0x1654`, Rivale `0x27E8`.
+- Storage-Block: 4 Byte Kopf, dann **18 Boxen × 30 Plätze × 136 Byte**, danach Boxnamen (18 × 40 Byte) und Hintergründe.
+
+### 8.3 RAM
+- DS-Main-RAM: 4 MB ab `0x02000000`. In melonDS: `nds->MainRAM` (`u8*`), `nds->MainRAMMask` (`0x3FFFFF` beim DS) →
+  `MainRAM[addr & MainRAMMask]`. Desktop: `emuInstance->getNDS()` bzw. `emuInstance->nds`.
+- **Keine festen Adressen benutzen.** Sie hängen von Sprache/Version ab, und Platin legt seine Daten dynamisch ab.
+- Die Pokémon liegen im RAM **im gleichen verschlüsselten Format wie im Spielstand** (vom Hub-LiveTest bestätigt).
+- **Es gibt mehrere Kopien** (Erfahrung aus dem Hub): die aktuelle, Kopien vom letzten Speichern und bei Platin den vorletzten Stand
+  (zweite Hälfte der Datei). Regel aus `live-mem.js`: Es gilt die Kopie, die sich **zuletzt geändert** hat; bei Gleichstand eine, die
+  so in keiner Fassung der Datei steht; der vorletzte Stand zählt nie.
+- **Hypothese (zuerst prüfen!):** Der General-Block liegt im RAM 1:1 wie im Save. Dann gilt `blockBase = teamAdresse − 0xA0`, und an
+  `blockBase + 0x68` steht der Trainername, an `blockBase + 0x9C` die Team-Anzahl. Bestätigt sich das, sind alle Save-Offsets auch im RAM nutzbar.
+- **Offen / zu erforschen:** Wird das Team **während eines Kampfes** aktualisiert oder erst danach (Kampf hat eigene Kopien)? Wo stehen
+  aktuelle Map-ID und Kampfgegner? → Mit RAM-Diff (Abschnitt 11) herausfinden, Ergebnis in Abschnitt 14 eintragen.
+
+---
+
+## 9. Erkennungslogik (tracker)
+
+Vorlage im Hub: `LiveTest/live-diff.js` (aus Commit `41aeb58`, siehe 13) – vergleicht zwei Snapshots und erzeugt genau diese Events,
+mit Tests (`tests/live-diff.test.cjs`, ebenfalls dort).
+
+**Finden (`locator`)**
+1. Vollscan über 4 MB in 4-Byte-Schritten: an jeder Stelle 136 Byte entschlüsseln, Prüfsumme prüfen. Nur nach einem Treffer weiter prüfen.
+   Dauert einmalig Bruchteile einer Sekunde; **nicht jedes Frame**.
+2. **Team:** bis zu 6 gültige Team-Einträge im Abstand 236 hintereinander (Plausibilität aus 8.1). Davor (−4) die Anzahl.
+3. **Boxen:** 540 Plätze à 136 Byte am Stück. Wie im Hub per „Stimmen“: jeder Treffer schlägt einen Box-Anfang vor, der mit den meisten Stimmen gewinnt.
+4. Gefundene Adressen merken und bei jedem Lesen prüfen. Wird etwas ungültig → erst in der Nähe, dann komplett neu suchen.
+5. Ein neuer Stand gilt erst, wenn er **zweimal hintereinander gleich** gelesen wurde (das Spiel schreibt mehrere Frames lang).
+
+**Events (Vergleich alter ↔ neuer Snapshot, Schlüssel = `PID-TID-SID`)**
+| Event | Erkennung |
+|---|---|
+| Fang | neuer Schlüssel irgendwo (Team, Box, Pension), kein Ei, eigene TID/SID → Ort = Fangort, plus Fanglevel, Ball, Datum |
+| Geschenk/Tausch | neuer Schlüssel mit fremder TID/SID oder bekannter Geschenk-Ort → als solches markieren, nicht als Fang |
+| Ei erhalten / geschlüpft | Ei-Bit gesetzt / Ei-Bit verschwindet beim selben Schlüssel |
+| **Tod** | Team-Pokémon: KP > 0 → **KP = 0**. In `run_state` speichern; ab dann immer tot |
+| Entwicklung | gleicher Schlüssel, andere Spezies |
+| Freigelassen/weg | Schlüssel überall verschwunden (Team, Boxen, Pension) → Event „verschwunden“, Nico/Freund fragen |
+| Level-Cap | höchstes Team-Level > Cap des nächsten Arenaleiters (`Duo/level-caps.js`) → Warnung |
+
+- Beim **ersten Start** eines Runs nichts als „Fang“ melden, sondern den Ist-Stand übernehmen (Baseline). Der Starter wird über 8.1 erkannt.
+- Jedes Event zusätzlich als Zeile in `events.jsonl` (lokal) protokollieren: zum Debuggen und als Grundlage für den Sync.
+- Ob „K.O. = sofort tot“ gilt oder erst nach Bestätigung: **Einstellung**, Standard laut Nico (Abschnitt 15, offene Entscheidungen).
+
+---
+
+## 10. Soul Link & Sync
+
+**Seit 02.12.2026 (4.1):** Duo läuft **nativ in beiden Apps** – Nicos Wunsch ist eine Live-Session direkt zwischen Windows- und
+Android-App. Paarbildung als C++-Port (`soul_link`), Sync über einen eigenen Client gegen das vorhandene Supabase-Backend (unten).
+
+**Paarbildung** – Logik von Hub `SaveViewer/soul-link.js` (dort mit Tests in `tests/soul-link.test.cjs`):
+- Gleicher Begegnungsort auf beiden Seiten = Paar.
+- Genau ein Fang pro Seite → Paar „sicher“. Mehrere → nach Fangdatum, dann Fanglevel sortiert verknüpfen → „zu prüfen“.
+- Getauschte Pokémon nie automatisch.
+- Manuelle Korrekturen („Pins“) pro Schlüssel: `pins[key] = partnerKey` (beide Richtungen), `null` = bewusst ohne Partner, `'x'` = ignoriert.
+- „Fixes“: Regelverstoß festlegen, ohne im Spiel umzuräumen; gilt nur, solange beide Status unverändert sind.
+- Stirbt einer, ist der Partner laut Soul-Link-Regel auch dran → anzeigen („muss in die Box/zum Friedhof“).
+
+**Sync** – Backend existiert schon: Supabase-Projekt des Hubs (`Pokemon-Hub/supabase/duo-setup.sql`, URL in `Duo/main.js`):
+- Tabellen `duo_sessions` (Code, `state` jsonb, `rev`) und `duo_members` (anonyme Nutzer, Platz 1/2), Row Level Security.
+- Schreiben nur über RPCs: `duo_create_session`, `duo_join_session`, `duo_save_state(p_session, p_state, p_rev)` (speichert nur, wenn
+  `rev` passt – sonst kommt der aktuelle Stand zum Zusammenführen zurück), `duo_touch`, `duo_leave_session`.
+- Format des geteilten Stands und Zusammenführen: `Duo/shared-state.js` (`cleanSharedState`, `mergeSharedState`) – Felder u. a.
+  `team1/2`, `box1/2`, `graves1/2`, `linkedTeam/Box`, `routeMarks`, `game`, `wild1/2`.
+- Format: **offen** – kompatibel zu `Duo/shared-state.js` halten (dann sieht auch der Web-Hub/Nicos iPhone die Session) oder eigenes
+  Format? Nico in Phase 7 fragen. Kompatibel ist der Standard, solange nichts dagegen spricht.
+- Clients: Desktop über `QNetworkAccessManager` (REST/RPC von Supabase), Android über OkHttp/Ktor oder `supabase-kt`. Anonyme Anmeldung.
+  Live-Updates über Supabase Realtime (prüfen, ob der Hub das schon nutzt – `Duo/main.js`). Netzwerk nie im Emu-Thread.
+
+---
+
+## 11. Zaubertricks (Werkzeuge & Vorgehen)
+
+1. **Fixtures statt Rätselraten.** Nico legt an markanten Stellen Savestates an und benennt sie sprechend:
+   `vor-fang-route202`, `nach-fang-route202`, `team-voll-fang-in-box`, `pokemon-0kp-im-kampf`, `nach-kampf-0kp`, `nach-pokecenter`,
+   `entwicklung`, `pension`, `ei-schluepft`. Die liegen in `fixtures/` (in `.gitignore`!).
+2. **Dev-Menü im Desktop-Fork** (Menü „PokéHub → Entwickler“; ✓ = gebaut):
+   - ✓ „RAM-Dump speichern“ → fragt nur nach einem Namen → `fixtures/<name>.bin` (4 MB Main-RAM). ✓ „Log anzeigen“.
+   - „RAM-Snapshot A/B + Diff“ wie Cheat Engine: geänderte u8/u16/u32 anzeigen, Filter „gleich geblieben / geändert / gestiegen /
+     gefallen / = Wert“. Damit findet man Map-ID, Kampfstatus usw.: Snapshot auf Route 201 → laufen nach Route 202 → Snapshot → „geändert“
+     → zurück → „gleich wie A“ …
+   - „Locator-Status“: gefundene Adressen, Anzahl Kopien, letzter Scan.
+3. **Unit-Tests ohne Emulator:** `nuzlocke-core` gegen die RAM-Dumps testen (z. B. „Dump nach-fang-route202 enthält genau einen
+   Schlüssel mehr als vor-fang, Fangort = Route 202“). Testframework schlank halten (doctest oder Catch2 als einzelner Header).
+   Tests laufen auf Nicos PC; die Dumps nie committen.
+4. **Hub-Logik mit Node gegenprüfen:** `pt-save.js` lässt sich direkt in Node laden (UMD). Für jedes C++-Feld einmal denselben Dump/
+   dieselbe `.sav` mit Node und mit C++ decodieren und vergleichen.
+5. **Datentabellen generieren:** ✓ `tools/pokehub/gen-data-pt.mjs` → `src/nuzlocke/data/pt-original.json` (Quellen und Aufruf in
+   `tools/pokehub/README.md`). C++ und später Kotlin lesen dieselbe Datei. Nie Tabellen von Hand abtippen. Für Phase 3 fehlt
+   darin noch die **Gen-4-Zeichentabelle** (Spitznamen/OT im RAM) – aus Hub `data-pt.js` (`chars`) ergänzen.
+6. **Eingebaute melonDS-Werkzeuge:** Menü „RAM search“ (`RAMInfoDialog`) für schnelle Wertsuchen; GDB-Stub (`ENABLE_GDBSTUB`,
+   Ports in der Konfiguration unter `Gdb`) für Haltepunkte im Spielcode – nur falls RAM-Diff nicht reicht.
+7. **Headless-Runner (optional, später):** Kern ohne Oberfläche bauen (`-DBUILD_QT_SDL=OFF`, Bibliothek `core`), ROM + Savestate laden,
+   N Frames laufen lassen, RAM dumpen. Achtung: Der Kern verlangt eine Implementierung von `src/Platform.h`; Vorlage:
+   `src/frontend/qt_sdl/Platform.cpp`. Erst angehen, wenn manuelle Dumps zum Engpass werden.
+8. **Bei großen Schritten erst planen:** Plan-Modus nutzen, Plan zeigen, dann umsetzen. Im großen melonDS-Code gezielt suchen (grep)
+   statt ganze Dateien zu lesen.
+9. **Nicht kaputtoptimieren:** Lesen alle 30 Frames + Hash reicht völlig. Performance erst messen, dann optimieren.
+
+---
+
+## 12. Stolperfallen
+
+- Savestates sind an die melonDS-Version gebunden. Nach Upstream-Merges können alte Fixtures unbrauchbar werden → Dumps (`.bin`) sind robuster.
+- Das Spiel hat mehrere Kopien des Teams im RAM (siehe 8.3) – nicht die erstbeste nehmen.
+- Mitten im Kampf können Team-Daten veraltet sein (siehe offene Frage 8.3). Tod notfalls erst nach Kampfende erkennen – reicht für Nuzlocke.
+- Pokémon-Center heilt → KP wieder > 0. Tod nie aus dem aktuellen RAM ableiten, sondern aus `run_state`.
+- Entwicklung ändert die Spezies, nicht den Schlüssel. Spitznamenänderung ebenso.
+- Leere Box-Plätze sind komplett 0 – vor dem Entschlüsseln prüfen, sonst Unsinn.
+- MSYS2-Build: In der normalen Windows-Eingabeaufforderung fehlen die DLLs → aus UCRT64 starten (Abschnitt 6).
+- Android: Updates nur mit **gleicher `applicationId` und gleichem Keystore** installierbar.
+- GitHub Actions im Fork erst aktivieren, sonst passiert bei Pushes nichts.
+- Kein `--force`-Push auf `master`, ohne Nico zu fragen.
+- `PauseLostFocus` (melonDS-Option): pausiert das Spiel, wenn das Hauptfenster den Fokus verliert → darf bei PokéHub-Seiten nie greifen (4.1).
+- Tests nur mit Kopien in `C:\dev\pokehub\testspiel\` – melonDS schreibt die `.sav` neben die ROM.
+- **Keine QML-`Shortcut`s im PokéHub-Fenster:** Es ist transient zum Spielfenster → `QWindow::isActive()` ist true, sobald das
+  Spielfenster aktiv ist → gleiche Taste wie im Spielfenster-Menü wird „mehrdeutig“ und löst nie aus (so passiert mit Strg+P).
+  Tasten im PokéHub-Fenster per Event-Filter in `PokeHubPanel` abfangen.
+- Tasten per Skript testen (PowerShell `SendKeys`): vorher kurz Alt drücken (`keybd_event 0x12`), sonst verweigert Windows
+  `SetForegroundWindow`. Nico vorher warnen, nicht dazwischenzuklicken.
+
+---
+
+## 13. Pokémon Hub als Referenz (`NicoCzieczor/Pokemon-Hub`, lokal `C:\Users\Cziec\Dateien\PokemonHub-PWA`)
+
+Viel ist dort schon gelöst und mit Tests abgesichert (`node --test "tests/*.test.*"`). Bei Fragen zuerst dort nachsehen.
+
+| Datei | Was drinsteckt |
+|---|---|
+| `SaveViewer/pt-save.js` | Platin-Save lesen, PK4 entschlüsseln, alle Felder, Blockwahl, CRC16 |
+| `SaveViewer/hub-save.js` | Spiel-Einträge, `locName()`, Starter-Erkennung, `HubSave.parse` |
+| `SaveViewer/data-pt.js` | generiert aus PKHeX/PokeAPI: Zeichentabelle, Namen DE/EN, Orte, Basiswerte, Typen |
+| `SaveViewer/soul-link.js` | Soul-Link-Paarbildung, Pins, Fixes |
+| `LiveTest/live-mem.js` ¹ | Team/Boxen im RAM per Scan finden, Kopien-Regel, Plausibilitätsprüfung, „zweimal gleich“ |
+| `LiveTest/live-diff.js` ¹ | zwei Snapshots vergleichen → Events (Fang, Geschenk, Ei, Schlüpfen, Entwicklung, K.O., Heilung, Level, Umzug, weg, Orden) |
+| `LiveTest/bridge/PokeHub-Live.cmd` ¹ | bisherige externe Lösung (ReadProcessMemory auf melonDS) – wird durch den eingebauten Weg ersetzt |
+| `Duo/shared-state.js`, `Duo/main.js` | Duo-Sync-Format, Zusammenführen, Supabase-Client |
+| `supabase/duo-setup.sql` | Tabellen, RLS, RPCs des Duo-Syncs |
+| `Duo/level-caps.js` | Level-Caps pro Spiel (Eintrag `'platin'`) |
+| `locations.js` | Routenlisten/Reihenfolge je Spiel (DE-Namen als Schlüssel) |
+| `Rules/` | Nuzlocke-Regeln und Klauseln |
+| `tests/` | `soul-link.test.cjs`, `savefile.test.cjs`, `shared-state.test.mjs`; `live-mem.test.cjs`, `live-diff.test.cjs` ¹ |
+
+¹ **Am 02.12.2026 aus dem Hub gelöscht** (Live-Test entfernt). Im Commit `41aeb58` noch vollständig vorhanden – lesen mit
+`git -C C:/Users/Cziec/Dateien/PokemonHub-PWA show 41aeb58:LiveTest/live-mem.js` (bzw. `…:LiveTest/live-diff.js`, `…:tests/live-mem.test.cjs`).
+Nicht in den Hub zurückholen; bei Bedarf als Vorlage nach `C:\dev\pokehub` kopieren.
+
+Den Hub **nicht verändern**, außer Nico will es ausdrücklich.
+
+**Vorlagen für die Seiten (4.1):** `PokemonInfo/` (Pokédex), `Typrechner/`, `Catchrate/`, `DamageCalc/`, später `RunDashboard/`,
+`SaveViewer/`, `Duo/`. Formeln und Daten dort übernehmen (und gegen den Hub gegenprüfen), Gestaltung an Qt/Compose anpassen.
+
+---
+
+## 14. Roadmap mit Abnahme
+
+Neu geordnet am 02.12.2026 nach Nicos Entscheidungen (4.1): Seiten-Rahmen + Nachschlage-Seiten (brauchen kein RAM) vorgezogen,
+dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
+
+| Phase | Inhalt | Fertig, wenn … |
+|---|---|---|
+| **0 Emulator läuft** ✓ | Fork, Klon, MSYS2, unveränderter Build, `scripts/msys.sh`, `.gitignore` (erledigt 02.12.2026) | Nico startet sein selbst gebautes melonDS, Platin läuft mit (einer Kopie) seinem Spielstand |
+| **1 Eigene App + Gerüst** ✓ | Name/Fenstertitel „PokéHub Emu“ (Konfig-Ort ist durch Portabel-Build schon getrennt, 15); `src/nuzlocke/` + CMake, Hook nach `RunFrame()`, Menü „PokéHub“ mit Dev-Untermenü: RAM-Dump + Diff, Log-Fenster | Titel „PokéHub Emu“, Dump-Datei hat 4 MB, Log zeigt „Modul aktiv“, Spiel läuft flüssig wie vorher |
+| **2 Seiten-Rahmen + Nachschlagen (Windows)** ✓ | QML-Fenster neben dem Spiel, **Spiel läuft immer weiter** (4.1); Daten (eingebaut + aus der ROM, Schalter); Seiten **Pokédex, Typen, Fangrate, Schaden** (2a–2g, erledigt 02.12.2026) | Seite öffnen, wechseln, tippen → Spiel und Ton laufen ohne Ruckler weiter; Ergebnisse stimmen mit dem Hub überein |
+| **3 Team & Boxen** | `pk4`, `locator`, Datentabellen, Unit-Tests auf Dumps, Hypothese 8.3 prüfen, einfache Dev-Anzeige | Team korrekt (deutsche Namen, Level, KP); Änderungen erscheinen in ≤ 1 s |
+| **4 Events** | `tracker`, `run_state`, `events.jsonl`, Fang/Tod/Entwicklung/Ei/Verschwunden | Fang auf Route X erscheint automatisch mit richtigem Ort; K.O. bleibt nach Pokémon-Center tot |
+| **5 Live-Seiten (Windows)** | Team & Boxen live, Run-Dashboard (Level-Caps, Begegnungen, Friedhof), Events sichtbar | Nico spielt eine Session nur mit der App, alles erscheint live |
+| **6 Android** | Fork, `applicationId`, Keystore + Secrets, Modul per JNI, gleiche Seiten in Compose (Spiel läuft weiter), CI | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
+| **7 Duo live** | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten |
+| **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
+
+**Forschungsnotizen** (hier eintragen, was im RAM gefunden wurde – mit Spielversion/Sprache und Methode):
+- 17.11.2026, Hub-LiveTest, melonDS 1.0 RC, Platin (Prozess-RAM von außen per ReadProcessMemory gelesen): Team-Einträge im Abstand 236;
+  **5 Team-Kopien** im RAM, darunter die ältere Hälfte der Save-Datei (Team vom vorletzten Speichern) → darf nie als live zählen.
+  Vollscan des ganzen Prozess-Speichers (≈ 270 MB) ≈ 0,3 s – im Emulator (nur 4 MB Main-RAM) entsprechend schneller.
+- Damals **nicht** geklärt: ob KP während eines Kampfes sofort oder erst nach dem Kampf ins Team geschrieben werden (8.3).
+
+---
+
+## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
+
+### Kurz
+- **Stand 02.12.2026:** Phasen **0, 1 und 2 fertig und von Nico getestet** (2g + neues Suchfeld: „Jo ist ok“).
+- **Nächster Schritt: Phase 3 – Team & Boxen aus dem RAM** (siehe „Nächster Schritt“ unten). Erst planen, Plan zeigen, dann bauen.
+- **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
+  Auf GitHub bis `6293bbff` (2e). **Lokal, noch nicht gepusht:** `c682322c` (2f), `c096fd88` (2g + Suchfeld) und die Kopie
+  `docs/CLAUDE.md` → vor dem Push Nico fragen. Hub (`PokemonHub-PWA`): alle Korrekturen gepusht (`f6cc8cd`, `a525063`).
+  Git-Anmeldung läuft über den Credential Manager. Fork-Config `core.safecrlf=false`.
+
+### Was gebaut ist (Phase 1–2)
+- **melonDS-Code** – nur diese Stellen, alle mit `// PokéHub` markiert: `CMakeLists.txt` (`add_subdirectory(src/nuzlocke)`),
+  `src/frontend/qt_sdl/CMakeLists.txt` (`include(…/desktop.cmake)` am Ende – Qt-Ziele aus `find_package` gelten nur in dem Ordner),
+  `EmuThread.cpp` (`pokehub::onFrame(emuInstance)` direkt nach `RunFrame()`, Titel), `Window.cpp` (Titel, `pokehub::addMenu`).
+- **`src/nuzlocke/core/`** (C++17, ohne Qt/melonDS): `log`, `session` (`onFrame`, `requestRamCopy`), `game_data` (lädt die JSON),
+  `games` (Spiel am ROM-Code erkennen), `type_calc`, `pokedex` (Suche, Entwicklungen, Fundorte, Ei-Attacken), `catch_calc`
+  (= Hub `Catchrate` `probGen34`), `damage_calc` (= Hub `DamageCalc` Gen 4), `nds_rom` (NitroFS + NARC), `rom_data`
+  (`gameDataFromRom`, `romDataFingerprint`). JSON über `third_party/nlohmann` (v3.11.3).
+- **`src/nuzlocke/desktop/`**: `PokeHub` (Menü „PokéHub“: öffnen Strg+P, Entwickler → RAM-Dump/Log), `PokeHubPanel` (eigenes
+  QML-Fenster 412×860, transient zum Spielfenster, rechts daneben, 1,5 s nach Start vorgeladen; Tasten Strg+P/Esc per Event-Filter;
+  Bildschirmfoto-Modus), `PokeHubBridge` (QML-Singleton `Hub`, `import PokeHub` – ruft nur den Kern auf), `PokeHubData`
+  (`originalData()` aus qrc, `romData(emu)` aus der geladenen ROM), `PokeHubNet` (Disk-Cache `build/pokehub-cache` für Sprites/
+  Symbole), `PokeHubLogDialog`, `pokehub.qrc`, `icons/`, `qml/`.
+- **QML** (`desktop/qml/`): `Main` (StackView, `openPage(key, props)`), Seiten `HomePage`, `TypesPage`, `PokedexPage`, `PokemonPage`,
+  `CatchPage`, `DamagePage`; Bausteine `Theme` (Singleton: Farben, `tint`, `typeColors`, `spriteUrl`, …), `Card`, `MenuWindow`/
+  `MenuRow`, `TypeChip`, `TypeIcon`, `EffectRow`, `Segmented`, `Toggle`, `Stepper`, `Picker`, `SearchBox`, `MonPicker`.
+- **Daten:** `tools/pokehub/gen-data-pt.mjs` → `src/nuzlocke/data/pt-original.json` (≈ 750 KB, im Repo; Anleitung
+  `tools/pokehub/README.md`). Quellen: pret/pokeplatinum (Teil-Klon `C:\dev\pokehub\cache\pokeplatinum`), PokeAPI-CSV
+  (`cache\pokeapi`), Hub `data-pt.js` (Namen), `DamageCalc/mechanics.js` (`chartFor(4)`), `Karte/platin.json` (Fundorte).
+  18 Typen, Nr. 17 = „???“. Formen: pret nur mit eigenen Werten (Deoxys, Burmadame, Giratina, Shaymin, Rotom), restliche Gen-4-Formen
+  aus PokeAPI (`look: true` = Werte der Grundform). Rotom-Formen sind in Platin alle Elektro/Geist (richtig so).
+  `key` an Attacken/Fähigkeiten = PokeAPI-Bezeichner (pret schreibt manche anders). Fundorte: Hub `Karte/platin.json`, Feld `t` =
+  Begegnungstabelle (ein Ort kann mehrere haben, z. B. Route 204) – darüber ordnet 2g die ROM-Tabellen den Orten zu.
+- **Bilder (online + Cache, nie im Repo):** Sprites `PokeAPI sprites/pokemon/versions/generation-iv/platinum/[female/]<name>.png`,
+  `<name>` = Nr., Form mit eigenem PokeAPI-Eintrag = dessen Nr. (z. B. 10013), sonst `<Art>-<Form>` (201-b); Weibchen-Sprites für
+  93 Arten (Hub `femaleSprites`). Bälle `sprites/items/<key>.png`. Typ-Symbole aus Hub `Typrechner/Types.png` (eigentlich WebP).
+- **ROM-Daten (2g):** beim Öffnen/Aktivieren von PokéHub (`refreshLoadedGame`) aus der Cart-ROM (`NDSCartSlot.GetCart()->GetROM()`)
+  gelesen, ≈ 4 ms, zwischengespeichert per Fingerabdruck. Dateien: `pl_personal.narc`, `wotbl.narc`, `evo.narc`, `pl_waza_tbl.narc`,
+  `pl_enc_data.narc`. Namen/Texte/Ei-/Tutor-Attacken bleiben Original. Nur Platin. Bridge: `dataSource` (Standard „rom“, wird
+  **nicht gespeichert**), `romAvailable`, `romSummary`, `dataLabel`, `revision`. Startseite: Karte „Daten“ mit Schalter
+  Original | Aus dem Spiel. Nicos Random-ROM: 490 Fundorte, 33 Entwicklungen, 342 getragene Items anders; Werte/Learnsets/Attacken gleich.
+- **Prüfungen gegen den Hub (Muster für jeden Rechner):** Kern-Funktion → `build/nuzlocke_check.exe <daten.json> <modus>` (JSON) →
+  `tools/pokehub/check-*.mjs` schneidet den echten Hub-Code aus und vergleicht. Ergebnisse: Typen 5202 Kombinationen, Fangrate
+  4 493 Lagen, Schaden 6000 Fälle, ROM (`rom <nds>`, Original-ROM) – jeweils **0 Abweichungen**.
+
+### Werkzeuge & Abläufe
+- Bauen: `scripts/msys.sh "cmake --build build -j\$(nproc)"` (dauert → ggf. im Hintergrund, nach `error` filtern). Nur Kern:
+  `--target nuzlocke_check`. Starten: `scripts/start-pokehub.cmd`. Log: `build/pokehub.log` (pro Start neu).
+- **Vor Build/Bildschirmfoto prüfen, ob Nico PokeHubEmu offen hat** (`tasklist`), sonst „Permission denied“ beim Linken.
+  **Nie `taskkill /IM PokeHubEmu.exe`** (hat einmal Nicos ungespeicherten Fortschritt gekillt).
+- `scripts/shot.sh <png> [seite] [props-json] [scroll]` – startet die App kurz, fotografiert PokéHub (z. B. `pokemon '{"speciesId":1}' 2400`).
+  Optional `SHOT_ROM=../testspiel/<…>.nds` (mit Spiel starten) und `SHOT_SOURCE=original|rom`. Bricht ab, wenn PokeHubEmu läuft.
+  Bilder in den Scratchpad, nicht ins Repo. Sprites/Symbole kommen übers Netz – im Bild fehlen manchmal noch welche (Ladezeit).
+- `qmllint` (`/c/msys64/ucrt64/bin/qmllint.exe`): Meldungen `import`/`unqualified` (Hub kommt aus C++) und `comma` (bewusst, s. u.) ignorieren.
+- **Umgebungsvariablen kommen aus Git Bash nicht in MSYS2 an** (nur `MSYSTEM`) → direkt in den `-lc`-Befehl schreiben.
+- Lange Heredocs mit Anführungszeichen scheitern im Bash-Tool → Text per Write in eine Datei schreiben.
+- Testspiel: nur Kopien in `C:\dev\pokehub\testspiel\` (`Platin-Random-2026-10-27-0054.nds/.sav`). Originale in
+  `C:\Users\Cziec\OneDrive\Desktop\Neuer Ordner\Pokemon\Pokemon Platin\` (DE-ROM + Random-ROM + aktueller Run, 8 Orden) nie anfassen.
+- `.sav` schnell prüfen: Node lädt Hub `data-pt.js` per `vm` (`window.PT_DATA`) und `pt-save.js` per `require` → `PtSave.parse(buf, D)`.
+- Fixtures: `melonDS/fixtures/test-phase1.bin` (RAM-Dump, 4 MB) – nicht in Git.
+
+### Gestaltungsregeln (Nico, gelten für alle Seiten)
+- Handy-Vorschau zuerst (Hochformat, große Tippflächen); **Hub-CSS als Vorlage**, nicht frei erfinden. Nicht überladen.
+- **Nichts halbtransparent** – Flächen deckend; Mischungen nur über `Theme.tint(base, farbe, anteil)`, kein `Qt.rgba(…, 0.x)`.
+- Typ-Plaketten in **voller Typfarbe** mit Symbol (`TypeChip`), Auswahl = weißer Ring. Typfarben = Kreisfarbe der Symbole in Hub
+  `Types.png` (zur Laufzeit geladen, nicht im Repo). Gift = [2,3] Totenkopf, Psycho = [3,2] Spirale.
+- Sprites ohne Kreis/Schein/Plattform – nur das Bild. Formen: ≤ 3 → `Segmented`, mehr → Auswahlliste; ♂/♀ oben rechts.
+- Umschalter `Segmented`, **zentriert**. Lange Texte immer umbrechen (`wrapMode`), nie abschneiden.
+- Texte nie fest „Platin“/„Originaldaten“ → `Hub.gameName`, `Hub.dataLabel`.
+- Sprite-Adressen immer mit der App-Logik (`Theme.spriteUrl`) prüfen, nicht nur die Dateien (Stand: 157 Adressen ok).
+
+### QML-Fallen (alle schon einmal passiert)
+- Eigenschaften nie `onXyz` nennen (gilt als Signal-Handler) → z. B. `accentText`.
+- Keine eigenen Typen mit Namen aus QtQuick.Controls (`SearchField` gibt es seit Qt 6.10 → unseres heißt `SearchBox`).
+- Material-`TextField` lässt den Platzhalter hochrutschen → `SearchBox` benutzen.
+- JS-`sort` in QML ist nicht stabil → Gleichstand explizit auflösen. In Layouts `implicitHeight` statt `height`.
+- In `onXyzChanged` nichts schreiben, was eine laufende Bindung liest (Bindungsschleife) → berechnete Eigenschaft.
+- `Theme.tint` mit Textfarben nur über `Qt.color()`. `PathRectangle`: Elternteil ist `ShapePath` → per `id` ansprechen.
+- Hub-Aufrufe in Bindungen als `(Hub.revision, Hub.xyz(…))` schreiben, sonst rechnen sie nach dem Datenwechsel nicht neu.
+- Keine QML-`Shortcut`s im PokéHub-Fenster (siehe 12).
+
+### Erkenntnisse zur Umgebung
+- Windows-Build ist portabel (`melonDS.toml` neben der `.exe` in `build/`) → Nicos normales melonDS bleibt unberührt.
+- Nico spielt mit **Controller**; Tastatur ist komplett unbelegt. Controller-Eingaben gehen ans Spiel, auch wenn PokéHub den Fokus hat.
+- Nico nutzt den **Software-Renderer** (`UseGL = false`) → der UI-Thread zeichnet das Spielbild mit, QML-Seiten schlank halten.
+- Eigenes Fenster statt eingebettet, weil melonDS' OpenGL-Bild ein natives Fenster ist (Qt Quick daneben würde die Komposition umstellen).
+
+### Mehrere Spiele (Nicos Wunsch, später)
+- `core/games` erkennt das Spiel am ROM-Code (`CPU` Pt, `IPK`/`IPG` HG/SS, `ADA`/`APA` D/P, `IRB`/`IRA` S/W, `IRE`/`IRD` S2/W2).
+  Für andere Spiele zeigt die Startseite einen Hinweis. Später je Spiel eine Datendatei `<spiel>-original.json` (HG/SS aus
+  pret/pokeheartgold + Hub `Karte/hgss.json`; S/W über PokeAPI + Hub `Karte/unova*.json`). RAM-Tracking ist ebenfalls spielabhängig.
+
+### Nächster Schritt: Phase 3 – Team & Boxen (Plan erst Nico zeigen)
+1. `core/pk4`: PK4 entschlüsseln/entmischen/Prüfsumme + Felder (8.1), Port von Hub `SaveViewer/pt-save.js`; Gen-4-Zeichentabelle
+   für Spitznamen in die Daten aufnehmen (11.5). Gegenprobe: dieselbe `.sav` mit Node (`pt-save.js`) und C++ decodieren.
+2. `core/locator`: Team/Boxen im 4-MB-RAM finden (9, Vorlage `live-mem.js` aus Hub-Commit `41aeb58`), Kopien-Regel, „zweimal gleich“.
+3. Fixtures von Nico: RAM-Dumps (Menü PokéHub → Entwickler → RAM-Dump) an markanten Stellen (11.1); Hypothese 8.3 prüfen.
+4. Unit-Tests auf den Dumps (`nuzlocke_check` oder doctest), dann einfache Anzeige (Dev oder erste Team-Seite).
+- Kleinkram, falls Zeit: Datenquelle-Wahl speichern; Fangrate-Seite auf `MonPicker` umstellen.
+
+### Offene Entscheidungen (Nico fragen, wenn sie relevant werden)
+- Fork evtl. umbenennen (z. B. `PokeHub-Emu`) – dann `git remote set-url origin …`.
+- Duo-Format kompatibel zum Web-Hub (iPhone liest mit) oder eigenes? (Phase 7)
+- App-Name und `applicationId` für Android; `nuzlocke-core` als Submodul oder Kopier-Skript?
+- K.O. = sofort tot oder erst nach Bestätigung? Welche Nuzlocke-Regeln genau (Hub `Rules/`)?
+
+### Geklärt
+- ROM-Sprache **Deutsch**; sie spielen **randomisiert** (→ Basiswerte/Learnsets nie zur Plausibilität, siehe 2).
+- Seiten: QML + Material, eigenes Fenster, mobil zuerst; Daten Original + ROM mit Schalter (2g).
+
+### Bekannte Probleme
+- keine
