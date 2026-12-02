@@ -66,13 +66,22 @@ ApplicationWindow {
         id: stack
         anchors.fill: parent
         initialItem: HomePage {
-            onOpenPage: (key, title, step) => stack.push(placeholder, { title: title, step: step, iconSource: "qrc:/pokehub/icons/" + key + ".svg" })
+            onOpenPage: (key, title, step) => root.openPage(key, { title: title, step: step })
         }
     }
 
-    Component {
-        id: placeholder
-        PlaceholderPage { }
+    // Fertige Seiten; alles andere zeigt den Platzhalter
+    readonly property var pages: ({ types: typesPage })
+    Component { id: typesPage; TypesPage { } }
+    Component { id: placeholder; PlaceholderPage { } }
+
+    // Seite öffnen. props: Eigenschaften der Seite (für Platzhalter: title, step). Auch für Bildschirmfotos aus C++.
+    function openPage(key, props) {
+        const page = pages[key]
+        if (page)
+            stack.push(page, props && !props.step ? props : {})
+        else
+            stack.push(placeholder, Object.assign({ iconSource: "qrc:/pokehub/icons/" + key + ".svg" }, props || {}))
     }
 
     // Esc / Maus-Zurücktaste: eine Seite zurück, auf der Startseite zurück zum Spiel.

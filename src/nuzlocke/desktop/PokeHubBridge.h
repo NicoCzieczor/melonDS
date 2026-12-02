@@ -1,0 +1,41 @@
+// PokéHub Emu – Teil des melonDS-Forks, GPL-3.0
+//
+// Brücke zwischen QML-Seiten und nuzlocke-core. In QML als Singleton „Hub“ (import PokeHub).
+// Rechnet nichts selbst: ruft nur die Kern-Funktionen auf und wandelt die Ergebnisse in QML-Listen/-Objekte um.
+// (Android bekommt später dieselben Kern-Funktionen über JNI.)
+
+#pragma once
+
+#include <QObject>
+#include <QVariantList>
+#include <QVariantMap>
+
+namespace nuzlocke { class GameData; }
+
+class PokeHubBridge : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool dataReady READ dataReady CONSTANT)
+    // [{ id, key, de, en }] – nur echte Typen (ohne „???“)
+    Q_PROPERTY(QVariantList types READ types CONSTANT)
+
+public:
+    explicit PokeHubBridge(QObject* parent = nullptr);
+
+    // Einmal pro Programm in QML anmelden (vor dem ersten Laden einer QML-Datei)
+    static void registerForQml();
+
+    bool dataReady() const;
+    QVariantList types() const;
+
+    // Typen-Seite
+    Q_INVOKABLE double effectiveness(int atk, int def1, int def2) const;
+    // { x4: [Typ-Nr.], x2: […], x1, x05, x025, x0 }
+    Q_INVOKABLE QVariantMap defenseProfile(int def1, int def2) const;
+    Q_INVOKABLE QVariantMap offenseProfile(int atk) const;
+    // [{ id, name }] – Pokémon mit genau dieser Typ-Kombination (def2 = -1: nur ein Typ)
+    Q_INVOKABLE QVariantList speciesWithTypes(int t1, int t2) const;
+
+private:
+    const nuzlocke::GameData* data() const;
+};

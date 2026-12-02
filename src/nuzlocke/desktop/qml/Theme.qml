@@ -18,6 +18,20 @@ QtObject {
     readonly property color accent: "#57d2ff"
     readonly property color highlight: "#ffda08"
 
+    // Wirkung: über 1 warm, unter 1 kühl, 0 grau – gleich in Angriff und Verteidigung
+    readonly property color strong: "#ff9a6b"
+    readonly property color weak: "#8fb3ff"
+
+    // Typfarben wie im Hub (TYPE_HEX in SaveViewer/main.js), Reihenfolge 0 Normal … 16 Unlicht, 17 ???
+    readonly property var typeColors: ['#bbbbaa', '#bb5544', '#96caff', '#9553cd', '#a67439', '#bbaa66', '#92c12a',
+        '#6e4370', '#aaaabb', '#ff421c', '#2c9be3', '#62bc5a', '#ffdc00', '#ff6380', '#74cfc0', '#5670be', '#4e4545', '#68a090']
+    function typeColor(t) { return t >= 0 && t < typeColors.length ? typeColors[t] : "#888888" }
+    // Schrift auf einer farbigen Fläche: dunkel auf hellen Farben (Elektro, Eis …), sonst weiß
+    function onColor(c) {
+        const col = Qt.color(c)
+        return 0.299 * col.r + 0.587 * col.g + 0.114 * col.b > 0.6 ? "#111827" : "#ffffff"
+    }
+
     // Maße (logische Pixel ≈ dp auf Android)
     readonly property int pad: 16
     readonly property int gap: 12

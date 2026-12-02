@@ -8,6 +8,7 @@ add_library(nuzlocke_core STATIC
     core/game_data.cpp
     core/log.cpp
     core/session.cpp
+    core/type_calc.cpp
 )
 # Includes immer mit Pfad: #include "nuzlocke/core/log.h"
 target_include_directories(nuzlocke_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
@@ -15,3 +16,7 @@ target_compile_features(nuzlocke_core PUBLIC cxx_std_17)
 if (MSVC)
     target_compile_options(nuzlocke_core PRIVATE /utf-8)
 endif()
+
+# Prüfwerkzeug ohne Oberfläche (rechnet mit nuzlocke-core, Vergleich mit dem Hub per tools/pokehub/check-*.mjs)
+add_executable(nuzlocke_check tools/nuzlocke_check.cpp)
+target_link_libraries(nuzlocke_check PRIVATE nuzlocke_core)

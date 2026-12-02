@@ -2,12 +2,16 @@
 
 #include "nuzlocke/desktop/PokeHubPanel.h"
 #include "nuzlocke/desktop/PokeHubData.h"
+#include "nuzlocke/desktop/PokeHubBridge.h"
 #include "nuzlocke/core/log.h"
 
 #include <algorithm>
+#include <functional>
 
 #include <QElapsedTimer>
+#include <QJsonDocument>
 #include <QKeyEvent>
+#include <QQuickItem>
 #include <QQmlApplicationEngine>
 #include <QQmlError>
 #include <QQuickWindow>
@@ -34,12 +38,38 @@ void PokeHubPanel::preload()
     if (!ensureCreated())
         return;
 
-    // Entwickler-Schalter: POKEHUB_SHOT=<Datei.png> → Bild der Startseite speichern (ohne das Fenster zu zeigen).
-    // Damit lässt sich das Aussehen prüfen, ohne dass jemand klicken muss.
+    // Entwickler-Schalter: POKEHUB_SHOT=<Datei.png> → Bild der Oberfläche speichern (ohne das Fenster zu zeigen).
+    // Damit lässt sich das Aussehen prüfen, ohne dass jemand klicken muss. Optional:
+    //   POKEHUB_SHOT_PAGE=types                → diese Seite öffnen
+    //   POKEHUB_SHOT_PROPS={"atk":9,"def1":11}  → Eigenschaften der Seite setzen (JSON)
+    //   POKEHUB_SHOT_SCROLL=600                 → so weit nach unten scrollen
     const QString shot = qEnvironmentVariable("POKEHUB_SHOT");
     if (!shot.isEmpty())
     {
         quickWindow->setGeometry(0, 0, kPhoneWidth, kPhoneHeight);
+        const QString page = qEnvironmentVariable("POKEHUB_SHOT_PAGE");
+        if (!page.isEmpty())
+        {
+            const QVariant props = QJsonDocument::fromJson(qgetenv("POKEHUB_SHOT_PROPS")).toVariant();
+            QMetaObject::invokeMethod(quickWindow, "openPage", Q_ARG(QVariant, page), Q_ARG(QVariant, props));
+        }
+        const int scroll = qEnvironmentVariableIntValue("POKEHUB_SHOT_SCROLL");
+        if (scroll > 0)
+        {
+            QTimer::singleShot(500, this, [this, scroll] {
+                // Den sichtbaren, scrollbaren Bereich der obersten Seite verschieben (Seiten hängen nur im
+                // sichtbaren Baum, nicht im QObject-Baum → childItems() statt findChildren())
+                std::function<void(QQuickItem*)> visit = [&](QQuickItem* item) {
+                    if (!item->isVisible())
+                        return;
+                    if (item->inherits("QQuickFlickable") && item->property("contentHeight").toReal() > item->height())
+                        item->setProperty("contentY", std::min<qreal>(scroll, item->property("contentHeight").toReal() - item->height()));
+                    for (QQuickItem* child : item->childItems())
+                        visit(child);
+                };
+                visit(quickWindow->contentItem());
+            });
+        }
         QTimer::singleShot(800, this, [this, shot] {
             const bool ok = quickWindow && quickWindow->grabWindow().save(shot);
             nuzlocke::Log::write(std::string("Bildschirmfoto ") + (ok ? "gespeichert: " : "fehlgeschlagen: ") + shot.toStdString());
@@ -54,6 +84,7 @@ bool PokeHubPanel::ensureCreated()
 
     // Spieldaten zuerst (die Seiten brauchen sie). Fehler stehen im Log, die Oberfläche lädt trotzdem.
     pokehub::originalData();
+    PokeHubBridge::registerForQml();
 
     QElapsedTimer timer;
     timer.start();
