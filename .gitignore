@@ -25,3 +25,16 @@ CMakeCache.txt
 freebios/FreeBIOS_Data.h
 freebios/bios*
 freebios/build/
+
+# PokéHub Emu: nichts Urheberrechtliches und keine Geheimnisse ins Repo
+*.nds
+*.sav
+*.dsv
+*.ml[1-8]
+*.mln
+bios*.bin
+firmware.bin
+fixtures/
+local/
+*.jks
+*.keystore
