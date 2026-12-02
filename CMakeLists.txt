@@ -111,5 +111,5 @@ if (BUILD_QT_SDL)
     add_subdirectory(src/frontend/qt_sdl)
 endif()
 
-# PokéHub: eigenes Modul (nach dem Frontend, damit es sich an das Ziel melonDS hängen kann)
+# PokéHub: Kernmodul (Desktop-Teil wird in src/frontend/qt_sdl eingebunden)
 add_subdirectory(src/nuzlocke)

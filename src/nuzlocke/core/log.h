@@ -21,6 +21,9 @@ struct LogLine
 class Log
 {
 public:
+    // Zusätzlich in eine Datei schreiben (wird beim Öffnen geleert). Leerer Pfad = keine Datei.
+    static void setFile(const std::string& path);
+
     static void write(const std::string& text);
 
     // Alle noch vorhandenen Zeilen mit index >= from (die ältesten fallen nach 2000 Zeilen raus).

@@ -1,0 +1,37 @@
+// PokéHub Emu – Teil des melonDS-Forks, GPL-3.0
+//
+// Das PokéHub-Fenster: handygroße QML-Oberfläche neben dem Spiel (Vorschau dafür, wie es auf Android aussieht).
+// Eigenes Fenster statt eingebettet: Das Spielbild von melonDS kann ein natives OpenGL-Fenster sein, das sich mit
+// Qt Quick im selben Fenster nicht verträgt. So stören sich beide nicht – und das Spiel läuft beim Öffnen einfach weiter.
+
+#pragma once
+
+#include <QObject>
+#include <QPointer>
+
+class MainWindow;
+class QQmlApplicationEngine;
+class QQuickWindow;
+
+class PokeHubPanel : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit PokeHubPanel(MainWindow* window);
+
+    // Einmal im Hintergrund laden, damit das erste Öffnen nicht hakt
+    void preload();
+    void toggle();
+    void open();
+    void close();
+
+private:
+    bool ensureCreated();
+    void placeNextToGame();
+
+    MainWindow* mainWindow;
+    QQmlApplicationEngine* engine = nullptr;
+    QPointer<QQuickWindow> quickWindow;
+    bool placed = false;
+};

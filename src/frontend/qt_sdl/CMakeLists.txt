@@ -280,3 +280,6 @@ if (ENABLE_OGLRENDERER)
     target_compile_definitions(melonDS PUBLIC MELONDS_GL_HEADER=${MELONDS_GL_HEADER})
     target_compile_definitions(core PUBLIC MELONDS_GL_HEADER=${MELONDS_GL_HEADER})
 endif()
+
+# PokéHub: Menü, Fenster und QML-Seiten (muss in diesem Ordner laufen, Begründung in der Datei)
+include("${CMAKE_SOURCE_DIR}/src/nuzlocke/desktop/desktop.cmake")

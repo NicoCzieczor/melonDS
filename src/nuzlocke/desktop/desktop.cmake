@@ -1,0 +1,31 @@
+# PokéHub Emu – Desktop-Teil, eingebunden mit include() am Ende von src/frontend/qt_sdl/CMakeLists.txt.
+#
+# Warum include() und nicht add_subdirectory(): Qt-Ziele aus find_package (z. B. Qt6::Quick) gelten nur in dem
+# Ordner, in dem gesucht wurde. Das Programm melonDS ist in qt_sdl definiert, sein Qt-Codegenerator (moc/rcc)
+# läuft dort – also müssen die Qt-Pakete auch dort gesucht werden. include() läuft im Ordner des Aufrufers.
+
+set(POKEHUB_DESKTOP_DIR "${CMAKE_CURRENT_LIST_DIR}")
+
+# Die PokéHub-Seiten sind QML (Qt Quick, Material-Stil) → braucht Qt 6 mit Qt Declarative
+find_package(Qt6 REQUIRED COMPONENTS Qml Quick)
+
+target_sources(melonDS PRIVATE
+    "${POKEHUB_DESKTOP_DIR}/PokeHub.h"
+    "${POKEHUB_DESKTOP_DIR}/PokeHub.cpp"
+    "${POKEHUB_DESKTOP_DIR}/PokeHubLogDialog.h"
+    "${POKEHUB_DESKTOP_DIR}/PokeHubLogDialog.cpp"
+    "${POKEHUB_DESKTOP_DIR}/PokeHubPanel.h"
+    "${POKEHUB_DESKTOP_DIR}/PokeHubPanel.cpp"
+    "${POKEHUB_DESKTOP_DIR}/pokehub.qrc"     # QML-Seiten und Symbole, werden in die .exe eingebaut
+)
+target_link_libraries(melonDS PRIVATE nuzlocke_core Qt6::Qml Qt6::Quick)
+
+# Quelltexte sind UTF-8 (Umlaute, „é“ in PokéHub). GCC/Clang nehmen das ohnehin an, MSVC (CI) braucht den Schalter.
+if (MSVC)
+    target_compile_options(melonDS PRIVATE /utf-8)
+endif()
+
+# Eigener Programmname, damit man ihn neben dem normalen melonDS auseinanderhält
+if (WIN32)
+    set_target_properties(melonDS PROPERTIES OUTPUT_NAME "PokeHubEmu")
+endif()

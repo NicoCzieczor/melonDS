@@ -1,0 +1,20 @@
+<!DOCTYPE RCC>
+<!-- PokéHub Emu: QML-Seiten und Symbole, werden in die .exe eingebaut (qrc:/pokehub/…) -->
+<RCC version="1.0">
+    <qresource prefix="/pokehub">
+        <file>qml/qmldir</file>
+        <file>qml/Theme.qml</file>
+        <file>qml/Main.qml</file>
+        <file>qml/HomePage.qml</file>
+        <file>qml/MenuWindow.qml</file>
+        <file>qml/MenuRow.qml</file>
+        <file>qml/PlaceholderPage.qml</file>
+        <file>icons/back.svg</file>
+        <file>icons/close.svg</file>
+        <file>icons/chevron.svg</file>
+        <file>icons/pokedex.svg</file>
+        <file>icons/types.svg</file>
+        <file>icons/catch.svg</file>
+        <file>icons/damage.svg</file>
+    </qresource>
+</RCC>

@@ -2,6 +2,7 @@
 
 #include "nuzlocke/desktop/PokeHub.h"
 #include "nuzlocke/desktop/PokeHubLogDialog.h"
+#include "nuzlocke/desktop/PokeHubPanel.h"
 #include "nuzlocke/core/log.h"
 #include "nuzlocke/core/session.h"
 
@@ -18,6 +19,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QRegularExpression>
+#include <QTimer>
 
 #include "EmuInstance.h"
 #include "EmuThread.h"
@@ -140,8 +142,27 @@ void onFrame(EmuInstance* inst)
 
 void addMenu(MainWindow* window, QMenuBar* menubar)
 {
+    // Log zusätzlich nach pokehub.log neben der .exe (einmal pro Programmstart, wird dabei geleert)
+    static bool logFileSet = false;
+    if (!logFileSet)
+    {
+        logFileSet = true;
+        const QString logPath = QDir(QCoreApplication::applicationDirPath()).filePath("pokehub.log");
+        nuzlocke::Log::setFile(QDir::toNativeSeparators(logPath).toLocal8Bit().toStdString());
+        nuzlocke::Log::write(std::string(POKEHUB_APP_NAME) + " gestartet");
+    }
+
     QMenu* menu = menubar->addMenu("PokéHub");
 
+    // Das PokéHub-Fenster gehört zum Hauptfenster (wird mit ihm gelöscht) und lädt kurz nach dem Start im Hintergrund
+    auto* panel = new PokeHubPanel(window);
+    QTimer::singleShot(1500, panel, &PokeHubPanel::preload);
+
+    QAction* actOpen = menu->addAction("PokéHub öffnen");
+    actOpen->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_P));
+    QObject::connect(actOpen, &QAction::triggered, panel, &PokeHubPanel::toggle);
+
+    menu->addSeparator();
     QMenu* dev = menu->addMenu("Entwickler");
 
     QAction* actDump = dev->addAction("RAM-Dump speichern…");
