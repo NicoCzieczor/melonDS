@@ -1,0 +1,193 @@
+// PokéHub Emu – Teil des melonDS-Forks, GPL-3.0
+
+#include "nuzlocke/core/game_data.h"
+
+#include <stdexcept>
+
+#include "nuzlocke/third_party/nlohmann/json.hpp"   // JSON-Bibliothek (MIT), eine einzige Header-Datei
+
+namespace nuzlocke {
+
+namespace {
+
+using json = nlohmann::json;
+
+// Fehlende Felder sind erlaubt (Standardwert), falsche Typen nicht → wirft json::exception
+template <typename T>
+T get(const json& j, const char* key, T fallback = T())
+{
+    auto it = j.find(key);
+    return (it == j.end() || it->is_null()) ? fallback : it->get<T>();
+}
+
+std::array<int, 6> six(const json& j, const char* key)
+{
+    std::array<int, 6> out{};
+    auto it = j.find(key);
+    if (it != j.end())
+        for (size_t i = 0; i < 6 && i < it->size(); i++)
+            out[i] = (*it)[i].get<int>();
+    return out;
+}
+
+void readBattleData(const json& j, BattleData& b)
+{
+    b.types = get<std::vector<int>>(j, "types");
+    b.stats = six(j, "stats");
+    b.abilities = get<std::vector<int>>(j, "abilities");
+    b.catchRate = get<int>(j, "catchRate");
+    b.baseExp = get<int>(j, "baseExp");
+    b.evYield = six(j, "evYield");
+    b.gender = get<int>(j, "gender");
+    b.growth = get<int>(j, "growth");
+    b.eggGroups = get<std::vector<int>>(j, "eggGroups");
+    b.hatchCycles = get<int>(j, "hatchCycles");
+    b.friendship = get<int>(j, "friendship");
+    b.heldItems = get<std::vector<int>>(j, "heldItems");
+    b.heightDm = get<int>(j, "heightDm");
+    b.weightHg = get<int>(j, "weightHg");
+
+    const json& ls = j.at("learnset");
+    for (const json& e : ls.at("level"))
+        b.learnset.level.emplace_back(e.at(0).get<int>(), e.at(1).get<int>());
+    b.learnset.tm = get<std::vector<int>>(ls, "tm");
+    b.learnset.tutor = get<std::vector<int>>(ls, "tutor");
+    b.learnset.egg = get<std::vector<int>>(ls, "egg");
+}
+
+std::vector<NamePair> namePairs(const json& list)
+{
+    std::vector<NamePair> out;
+    for (const json& e : list)
+        out.push_back({get<std::string>(e, "key"), get<std::string>(e, "de"), get<std::string>(e, "en")});
+    return out;
+}
+
+} // namespace
+
+std::unique_ptr<GameData> GameData::fromJson(const std::string& text, std::string* error)
+{
+    try
+    {
+        const json j = json::parse(text);
+        if (get<int>(j, "format") != 1)
+            throw std::runtime_error("unbekanntes Datenformat");
+
+        auto d = std::make_unique<GameData>();
+
+        for (const json& t : j.at("types"))
+            d->types.push_back({get<std::string>(t, "key"), get<std::string>(t, "de"), get<std::string>(t, "en")});
+        d->typeChart = j.at("typeChart").get<std::vector<std::vector<double>>>();
+        d->eggGroups = namePairs(j.at("eggGroups"));
+        d->growthRates = namePairs(j.at("growthRates"));
+        d->expTables = j.at("expTables").get<std::vector<std::vector<int>>>();
+        for (const json& m : j.at("machines"))
+            d->machines.push_back({get<std::string>(m, "name"), get<int>(m, "move")});
+        d->items = namePairs(j.at("items"));
+
+        for (const json& a : j.at("abilities"))
+        {
+            AbilityInfo info;
+            if (!a.is_null())
+            {
+                info.id = get<int>(a, "id");
+                info.de = get<std::string>(a, "de");
+                info.en = get<std::string>(a, "en");
+                info.descDe = get<std::string>(a, "descDe");
+                info.descEn = get<std::string>(a, "descEn");
+            }
+            d->abilities.push_back(std::move(info));
+        }
+
+        for (const json& m : j.at("moves"))
+        {
+            MoveInfo info;
+            if (!m.is_null())
+            {
+                info.id = get<int>(m, "id");
+                info.de = get<std::string>(m, "de");
+                info.en = get<std::string>(m, "en");
+                info.type = get<int>(m, "type");
+                const std::string cat = get<std::string>(m, "cat");
+                info.category = cat == "phys" ? MoveCategory::Physical
+                              : cat == "spec" ? MoveCategory::Special : MoveCategory::Status;
+                info.power = get<int>(m, "power");
+                info.varPower = get<bool>(m, "varPower");
+                info.accuracy = get<int>(m, "acc");
+                info.pp = get<int>(m, "pp");
+                info.priority = get<int>(m, "prio");
+                info.effect = get<std::string>(m, "effect");
+                info.effectChance = get<int>(m, "chance");
+                info.contact = get<bool>(m, "contact");
+                info.descDe = get<std::string>(m, "descDe");
+                info.descEn = get<std::string>(m, "descEn");
+            }
+            d->moves.push_back(std::move(info));
+        }
+
+        for (const json& s : j.at("species"))
+        {
+            SpeciesInfo info;
+            if (!s.is_null())
+            {
+                info.id = get<int>(s, "id");
+                info.de = get<std::string>(s, "de");
+                info.en = get<std::string>(s, "en");
+                info.categoryDe = get<std::string>(s, "categoryDe");
+                info.categoryEn = get<std::string>(s, "categoryEn");
+                info.formDe = get<std::string>(s, "formDe");
+                info.formEn = get<std::string>(s, "formEn");
+                readBattleData(s, info);
+                for (const json& e : s.at("evolutions"))
+                {
+                    Evolution ev;
+                    ev.to = get<int>(e, "to");
+                    ev.method = get<std::string>(e, "method");
+                    ev.level = get<int>(e, "level");
+                    ev.item = get<int>(e, "item");
+                    ev.move = get<int>(e, "move");
+                    ev.species = get<int>(e, "species");
+                    ev.beauty = get<int>(e, "beauty");
+                    info.evolutions.push_back(std::move(ev));
+                }
+                if (auto f = s.find("forms"); f != s.end())
+                {
+                    for (const json& fj : *f)
+                    {
+                        FormInfo form;
+                        form.key = get<std::string>(fj, "key");
+                        form.de = get<std::string>(fj, "de");
+                        form.en = get<std::string>(fj, "en");
+                        readBattleData(fj, form);
+                        info.forms.push_back(std::move(form));
+                    }
+                }
+            }
+            d->species.push_back(std::move(info));
+        }
+
+        // Plausibilität: Typentabelle quadratisch, Nummern passen zur Position
+        const size_t nt = d->types.size();
+        if (d->typeChart.size() != nt)
+            throw std::runtime_error("Typentabelle passt nicht zur Typenliste");
+        for (const auto& row : d->typeChart)
+            if (row.size() != nt)
+                throw std::runtime_error("Typentabelle ist nicht quadratisch");
+        for (size_t i = 1; i < d->species.size(); i++)
+            if (d->species[i].id != int(i))
+                throw std::runtime_error("Pokémon-Nummer " + std::to_string(i) + " steht an falscher Stelle");
+        for (size_t i = 1; i < d->moves.size(); i++)
+            if (d->moves[i].id != int(i))
+                throw std::runtime_error("Attacken-Nummer " + std::to_string(i) + " steht an falscher Stelle");
+
+        return d;
+    }
+    catch (const std::exception& e)
+    {
+        if (error)
+            *error = e.what();
+        return nullptr;
+    }
+}
+
+} // namespace nuzlocke

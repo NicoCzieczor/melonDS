@@ -1,6 +1,7 @@
 // PokéHub Emu – Teil des melonDS-Forks, GPL-3.0
 
 #include "nuzlocke/desktop/PokeHubPanel.h"
+#include "nuzlocke/desktop/PokeHubData.h"
 #include "nuzlocke/core/log.h"
 
 #include <algorithm>
@@ -50,6 +51,9 @@ bool PokeHubPanel::ensureCreated()
 {
     if (engine)
         return quickWindow != nullptr;
+
+    // Spieldaten zuerst (die Seiten brauchen sie). Fehler stehen im Log, die Oberfläche lädt trotzdem.
+    pokehub::originalData();
 
     QElapsedTimer timer;
     timer.start();

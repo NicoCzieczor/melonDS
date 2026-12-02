@@ -5,6 +5,7 @@
 #           desktop/desktop.cmake aus src/frontend/qt_sdl/CMakeLists.txt (muss dort laufen, siehe Kommentar dort)
 
 add_library(nuzlocke_core STATIC
+    core/game_data.cpp
     core/log.cpp
     core/session.cpp
 )

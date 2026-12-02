@@ -1,0 +1,135 @@
+// PokéHub Emu – Teil des melonDS-Forks, GPL-3.0
+//
+// Spieldaten (Platin): Typen, Attacken, Fähigkeiten, Pokémon mit Formen, Learnsets, Entwicklungen …
+// Kommen aus einer JSON-Datei (Original: src/nuzlocke/data/pt-original.json, erzeugt von tools/pokehub/gen-data-pt.mjs;
+// später zusätzlich aus der geladenen ROM). Kein Qt, kein melonDS → auch auf Android nutzbar.
+//
+// Nummern sind die Spiel-Nummern: species[392] = Panferno, moves[53] = Flammenwurf. Eintrag 0 ist jeweils leer.
+// Typ-Nummern: 0 Normal … 16 Unlicht, 17 = „???“ (nur Fluch). Werte-Reihenfolge: KP, Ang, Vert, SpAng, SpVert, Init.
+
+#pragma once
+
+#include <array>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace nuzlocke {
+
+struct TypeInfo
+{
+    std::string key;   // "fire"
+    std::string de;    // "Feuer"
+    std::string en;    // "Fire"
+};
+
+enum class MoveCategory { Status, Physical, Special };
+
+struct MoveInfo
+{
+    int id = 0;
+    std::string de, en;
+    int type = 0;
+    MoveCategory category = MoveCategory::Status;
+    int power = 0;           // 0 bei Status-Attacken und bei variabler Stärke (siehe varPower)
+    bool varPower = false;   // Stärke hängt von etwas ab (Rückkehr, Fußkick, Kraftreserve …)
+    int accuracy = 0;        // 0 = trifft immer
+    int pp = 0;
+    int priority = 0;
+    std::string effect;      // Effekt-Name aus pret, z. B. "BURN_HIT"
+    int effectChance = 0;    // Prozent
+    bool contact = false;
+    std::string descDe, descEn;
+};
+
+struct AbilityInfo
+{
+    int id = 0;
+    std::string de, en, descDe, descEn;
+};
+
+struct Learnset
+{
+    std::vector<std::pair<int, int>> level;   // (Level, Attacke)
+    std::vector<int> tm;                      // Index in GameData::machines (0 = TM01 … 92 = VM01)
+    std::vector<int> tutor;                   // Attacken
+    std::vector<int> egg;                     // Attacken
+};
+
+struct Evolution
+{
+    int to = 0;              // Ziel-Pokémon
+    std::string method;      // "level", "use_item", "trade", "level_happiness_day", "level_moss_rock" …
+    int level = 0, item = 0, move = 0, species = 0, beauty = 0;
+};
+
+// Werte, die sich je Form unterscheiden können
+struct BattleData
+{
+    std::vector<int> types;              // 1 oder 2 Typen
+    std::array<int, 6> stats{};
+    std::vector<int> abilities;          // 1 oder 2
+    int catchRate = 0;
+    int baseExp = 0;
+    std::array<int, 6> evYield{};
+    int gender = 0;                      // 0 nur ♂ … 254 nur ♀, 255 geschlechtslos; sonst Anteil ♀ ≈ Wert/256
+    int growth = 0;                      // Index in GameData::growthRates
+    std::vector<int> eggGroups;
+    int hatchCycles = 0;
+    int friendship = 0;
+    std::vector<int> heldItems;
+    int heightDm = 0;                    // Dezimeter
+    int weightHg = 0;                    // Hektogramm
+    Learnset learnset;
+};
+
+struct FormInfo : BattleData
+{
+    std::string key;                     // "origin", "heat" …
+    std::string de, en;                  // "Urform", "Hitze-Rotom"
+};
+
+struct SpeciesInfo : BattleData
+{
+    int id = 0;
+    std::string de, en;
+    std::string categoryDe, categoryEn;  // „Flamme“ (Flamme-Pokémon)
+    std::string formDe, formEn;          // Name der Grundform, falls es Formen gibt („Wandelform“)
+    std::vector<Evolution> evolutions;
+    std::vector<FormInfo> forms;         // nur Formen mit eigenen Werten (Deoxys, Burmadame, Giratina, Shaymin, Rotom)
+};
+
+struct NamePair
+{
+    std::string key, de, en;
+};
+
+struct Machine
+{
+    std::string name;   // "TM06", "VM01"
+    int move = 0;
+};
+
+class GameData
+{
+public:
+    // Liest die JSON-Daten. Bei Fehler: nullptr und Beschreibung in *error.
+    static std::unique_ptr<GameData> fromJson(const std::string& json, std::string* error);
+
+    std::vector<TypeInfo> types;
+    std::vector<std::vector<double>> typeChart;   // typeChart[Angriff][Verteidigung] = 0, 0.5, 1 oder 2
+    std::vector<NamePair> eggGroups;
+    std::vector<NamePair> growthRates;
+    std::vector<std::vector<int>> expTables;      // expTables[Wachstum][Level 0–100]
+    std::vector<Machine> machines;
+    std::vector<NamePair> items;
+    std::vector<AbilityInfo> abilities;
+    std::vector<MoveInfo> moves;
+    std::vector<SpeciesInfo> species;
+
+    int speciesCount() const { return species.empty() ? 0 : int(species.size()) - 1; }
+    int moveCount() const { return moves.empty() ? 0 : int(moves.size()) - 1; }
+};
+
+} // namespace nuzlocke

@@ -1,0 +1,363 @@
+#!/usr/bin/env node
+/*
+ * PokéHub Emu – erzeugt die eingebauten Platin-Originaldaten (src/nuzlocke/data/pt-original.json).
+ * Wird nur von Hand ausgeführt, wenn sich die Quellen ändern; das Ergebnis liegt im Repo, damit Bauen ohne Internet geht.
+ *
+ * Quellen (nichts davon von Hand abgetippt):
+ *  - pret/pokeplatinum (Quellcode-Nachbau von Platin): Basiswerte, Typen, Fähigkeiten, Fangrate, Eigruppen, Wachstum,
+ *    Entwicklungen, Learnsets (Level, TM/VM, Tutor, Ei), Attacken (Typ, Klasse, Stärke, Genauigkeit, AP, Priorität,
+ *    Effekt), TM-Zuordnung, Kategorie („Samen“), EP-Tabellen, englische Beschreibungen aus Platin.
+ *  - Pokémon Hub (Nicos PWA) SaveViewer/data-pt.js: deutsche/englische Namen (Pokémon, Attacken, Fähigkeiten, Items, Typen)
+ *    – aus PKHeX, Gen-4-Schreibweise. Dazu DamageCalc/mechanics.js: Gen-4-Typentabelle.
+ *  - PokeAPI-CSV: Größe/Gewicht (metrisch), deutsche Formnamen, Eigruppen- und Wachstumsnamen, deutsche Beschreibungen
+ *    von Attacken/Fähigkeiten (erst ab X/Y vorhanden – Effekt gleich, Wortlaut neuer), englische Fähigkeiten-Texte (Platin).
+ *  Bewusst NICHT übernommen: Pokédex-Einträge (Fließtext aus dem Spiel).
+ *
+ * Aufruf (Node 18+, aus dem Repo-Ordner):
+ *   node tools/pokehub/gen-data-pt.mjs --pret <pokeplatinum> --pokeapi <csv-ordner> --hub <PokemonHub-PWA>
+ * Vorbereitung siehe tools/pokehub/README.md.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+
+// ── Argumente ────────────────────────────────────────────────────────────────
+const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => {
+  if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1]]);
+  return acc;
+}, []));
+for (const k of ['pret', 'pokeapi', 'hub']) {
+  if (!args[k]) { console.error(`Fehlt: --${k} <ordner>`); process.exit(1); }
+}
+const PRET = path.resolve(args.pret);
+const CSV_DIR = path.resolve(args.pokeapi);
+const HUB = path.resolve(args.hub);
+const OUT = path.resolve(args.out || 'src/nuzlocke/data/pt-original.json');
+
+const warnings = [];
+const warn = (msg) => warnings.push(msg);
+
+// ── Hilfen ───────────────────────────────────────────────────────────────────
+const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+const lines = (file) => fs.readFileSync(file, 'utf8').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+
+// CSV mit Anführungszeichen, Kommas und Zeilenumbrüchen in Feldern
+function parseCsv(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  const rows = [];
+  let row = [], field = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); field = '';
+      if (row.length > 1 || row[0] !== '') rows.push(row);
+      row = [];
+    } else field += c;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  const head = rows.shift();
+  return rows.map(r => Object.fromEntries(head.map((h, i) => [h, r[i]])));
+}
+
+// Spieltext aufräumen: Zeilenumbrüche, weiche Trennstriche, doppelte Leerzeichen
+function cleanText(s) {
+  return String(s || '')
+    .replace(/­\s*/g, '')        // weicher Trennstrich am Zeilenende → Wort zusammenfügen
+    .replace(/-\n(?=[a-zäöü])/g, '')  // harter Trennstrich am Zeilenende vor Kleinbuchstabe
+    .replace(/[\n\f\r]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+// Konstantenlisten von pret: Zeile n = Nummer n (z. B. SPECIES_BULBASAUR in Zeile 1)
+function constList(name, prefix) {
+  const list = lines(path.join(PRET, 'generated', name)).filter(l => l.startsWith(prefix)).map(l => l.split(/\s*=\s*/)[0]);
+  return { list, id: Object.fromEntries(list.map((k, i) => [k, i])) };
+}
+
+// ── Hub-Daten ────────────────────────────────────────────────────────────────
+const ctx = { window: {} };
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(path.join(HUB, 'SaveViewer', 'data-pt.js'), 'utf8'), ctx);
+const PT = ctx.window.PT_DATA;
+const DMG = require(path.join(HUB, 'DamageCalc', 'mechanics.js'));
+
+// ── Konstanten ───────────────────────────────────────────────────────────────
+const SPECIES = constList('species.txt', 'SPECIES_');
+const MOVES = constList('moves.txt', 'MOVE_');
+const ITEMS = constList('items.txt', 'ITEM_');
+const ABILITIES = constList('abilities.txt', 'ABILITY_');
+const EGG_GROUPS = constList('egg_groups.txt', 'EGG_GROUP_');
+const EXP_RATES = constList('exp_rates.txt', 'EXP_RATE_');
+const GENDER = Object.fromEntries(lines(path.join(PRET, 'generated', 'gender_ratios.txt'))
+  .map(l => l.split(/\s*=\s*/)).map(([k, v]) => [k, Number(v)]));
+
+// Typen in der Reihenfolge von data-pt.js / PKHeX (ohne Fee – die gibt es in Gen 4 nicht). Dahinter „???“ (Nr. 17):
+// in Gen 4 nur der Typ der Attacke Fluch, wirkt gegen nichts besonders.
+const TYPE_KEYS = ['normal', 'fighting', 'flying', 'poison', 'ground', 'rock', 'bug', 'ghost', 'steel',
+  'fire', 'water', 'grass', 'electric', 'psychic', 'ice', 'dragon', 'dark', 'mystery'];
+const typeIndex = (pretType) => {
+  const i = TYPE_KEYS.indexOf(pretType.replace(/^TYPE_/, '').toLowerCase());
+  if (i < 0) throw new Error('Unbekannter Typ ' + pretType);
+  return i;
+};
+const types = TYPE_KEYS.map((key, i) => key === 'mystery'
+  ? { key, de: '???', en: '???' }
+  : { key, de: PT.text.de.types[i], en: PT.text.en.types[i] });
+const chart4 = DMG.chartFor(4);
+const typeChart = TYPE_KEYS.map(atk => TYPE_KEYS.map(def => (chart4[atk] && chart4[atk][def] !== undefined) ? chart4[atk][def] : 1));
+
+// ── PokeAPI ──────────────────────────────────────────────────────────────────
+const LANG_DE = '6', LANG_EN = '9', VG_PLATINUM = '9', VG_XY = '15';
+const pokeapiPokemon = parseCsv(path.join(CSV_DIR, 'pokemon.csv'));
+const pokeapiForms = parseCsv(path.join(CSV_DIR, 'pokemon_forms.csv'));
+const formNamesDe = new Map(parseCsv(path.join(CSV_DIR, 'pokemon_form_names.csv'))
+  .filter(r => r.local_language_id === LANG_DE).map(r => [r.pokemon_form_id, r.form_name]));
+const formNamesEn = new Map(parseCsv(path.join(CSV_DIR, 'pokemon_form_names.csv'))
+  .filter(r => r.local_language_id === LANG_EN).map(r => [r.pokemon_form_id, r.form_name]));
+
+function flavor(file, idKey, vg, lang) {
+  const m = new Map();
+  for (const r of parseCsv(path.join(CSV_DIR, file)))
+    if (r.version_group_id === vg && r.language_id === lang && !m.has(r[idKey])) m.set(r[idKey], cleanText(r.flavor_text));
+  return m;
+}
+const moveDescDe = flavor('move_flavor_text.csv', 'move_id', VG_XY, LANG_DE);
+const abilityDescDe = flavor('ability_flavor_text.csv', 'ability_id', VG_XY, LANG_DE);
+const abilityDescEn = flavor('ability_flavor_text.csv', 'ability_id', VG_PLATINUM, LANG_EN);
+
+const prose = (file, idKey) => new Map(parseCsv(path.join(CSV_DIR, file))
+  .filter(r => r.local_language_id === LANG_DE).map(r => [r[idKey], r.name]));
+const eggGroupDe = prose('egg_group_prose.csv', 'egg_group_id');
+const growthDe = prose('growth_rate_prose.csv', 'growth_rate_id');
+
+// ── TM/VM → Attacke ──────────────────────────────────────────────────────────
+const machines = [];
+for (const kind of ['tm', 'hm']) {
+  for (let n = 1; n <= (kind === 'tm' ? 92 : 8); n++) {
+    const name = `${kind.toUpperCase()}${String(n).padStart(2, '0')}`;
+    const item = readJson(path.join(PRET, 'res', 'items', 'data', `${kind}${String(n).padStart(2, '0')}.json`));
+    machines.push({ name, move: MOVES.id[item.teachesMove] });
+  }
+}
+const machineIndex = Object.fromEntries(machines.map((m, i) => [m.name, i]));
+
+// ── Attacken ─────────────────────────────────────────────────────────────────
+const CAT = { CLASS_STATUS: 'status', CLASS_PHYSICAL: 'phys', CLASS_SPECIAL: 'spec' };
+const CAT_DATA_PT = { status: 1, phys: 2, spec: 3 };   // Kodierung in data-pt.js moveInfo[4]
+// Bekannte, geprüfte Abweichungen zu data-pt.js (PKHeX nimmt hier Werte späterer Generationen) – pret = Platin gewinnt
+const KNOWN_DIFF = {
+  174: 'Fluch: in Gen 4 Typ ???, erst ab Gen 5 Geist',
+  295: 'Scheinwerfer: Stärke 70 in Gen 3–6, 95 erst ab Gen 7',
+  386: 'Strafattacke: variable Stärke (60 + 20 je Statuswert-Stufe), data-pt nennt den Grundwert',
+};
+const moves = [null];
+for (let id = 1; id < MOVES.list.length; id++) {
+  const key = MOVES.list[id];
+  const dir = path.join(PRET, 'res', 'moves', key.replace(/^MOVE_/, '').toLowerCase());
+  const d = readJson(path.join(dir, 'data.json'));
+  // Stärke 1 bei Schadensattacken = im Spiel „variabel“ (Rückkehr, Fußkick, Dreschflegel …) → 0 + varPower
+  const varPower = d.class !== 'CLASS_STATUS' && d.power === 1;
+  const move = {
+    id,
+    de: PT.text.de.moves[id],
+    en: PT.text.en.moves[id],
+    type: typeIndex(d.type),
+    cat: CAT[d.class],
+    power: varPower ? 0 : d.power,
+    ...(varPower ? { varPower: true } : {}),
+    acc: d.accuracy,          // 0 = trifft immer
+    pp: d.pp,
+    prio: d.priority,
+    effect: d.effect.type.replace(/^BATTLE_EFFECT_/, ''),
+    chance: d.effect.chance,
+    contact: d.flags.includes('MOVE_FLAG_MAKES_CONTACT'),
+    descDe: moveDescDe.get(String(id)) || '',
+    descEn: cleanText(d.description.join('')),
+  };
+  // Gegenprobe mit data-pt.js (PKHeX): [Typ, AP, Stärke, Genauigkeit, Klasse]
+  const info = PT.moveInfo[id];
+  if (info) {
+    // variable Stärke: wir 0 + varPower, data-pt 0 oder 1 → beides als „v“ vergleichen
+    const ours = [move.type, move.pp, varPower ? 'v' : move.power, move.acc, CAT_DATA_PT[move.cat]];
+    info[2] = varPower && info[2] <= 1 ? 'v' : info[2];
+    if (ours.join() !== info.join() && !KNOWN_DIFF[id])
+      warn(`Attacke ${id} ${move.de}: pret ${ours.join('/')} ≠ data-pt ${info.join('/')}`);
+  }
+  if (!move.descDe) warn(`Attacke ${id} ${move.de}: keine deutsche Beschreibung`);
+  moves.push(move);
+}
+
+// ── Fähigkeiten ──────────────────────────────────────────────────────────────
+const abilities = [null];
+for (let id = 1; id < ABILITIES.list.length; id++) {
+  abilities.push({
+    id,
+    de: PT.text.de.abilities[id],
+    en: PT.text.en.abilities[id],
+    descDe: abilityDescDe.get(String(id)) || '',
+    descEn: abilityDescEn.get(String(id)) || '',
+  });
+  if (!abilities[id].descDe) warn(`Fähigkeit ${id} ${abilities[id].de}: keine deutsche Beschreibung`);
+}
+
+// ── Pokémon ──────────────────────────────────────────────────────────────────
+const STAT_ORDER = ['hp', 'attack', 'defense', 'special_attack', 'special_defense', 'speed'];   // KP, Ang, Vert, SpAng, SpVert, Init
+// PokeAPI-Wachstums-IDs zu pret-Namen (1 langsam, 2 mittel, 3 schnell, 4 mittel-langsam, 5 unregelmäßig, 6 schwankend)
+const GROWTH_POKEAPI = { EXP_RATE_SLOW: '1', EXP_RATE_MEDIUM_FAST: '2', EXP_RATE_FAST: '3', EXP_RATE_MEDIUM_SLOW: '4',
+  EXP_RATE_ERRATIC: '5', EXP_RATE_FLUCTUATING: '6' };
+
+function evolution(e) {
+  const [method, ...rest] = e;
+  const target = rest[rest.length - 1];
+  const params = rest.slice(0, -1);
+  const out = { to: SPECIES.id[target], method: method.replace(/^EVO_/, '').toLowerCase() };
+  for (const p of params) {
+    if (typeof p === 'number') out.level = p;
+    else if (p.startsWith('ITEM_')) out.item = ITEMS.id[p];
+    else if (p.startsWith('MOVE_')) out.move = MOVES.id[p];
+    else if (p.startsWith('SPECIES_')) out.species = SPECIES.id[p];
+    else warn(`Unbekannter Entwicklungs-Parameter ${p}`);
+  }
+  // Schönheit und Level teilen sich das Zahlenfeld
+  if (out.method === 'level_beauty') { out.beauty = out.level; delete out.level; }
+  return out;
+}
+
+function speciesEntry(d) {
+  return {
+    types: [...new Set(d.types.map(typeIndex))],
+    stats: STAT_ORDER.map(k => d.base_stats[k]),
+    abilities: d.abilities.filter(a => a !== 'ABILITY_NONE').map(a => ABILITIES.id[a]),
+    catchRate: d.catch_rate,
+    baseExp: d.base_exp_reward,
+    evYield: STAT_ORDER.map(k => d.ev_yields[k]),
+    gender: GENDER[d.gender_ratio],             // 0 nur ♂ … 254 nur ♀, 255 geschlechtslos; sonst Anteil ♀ = Wert/256
+    growth: EXP_RATES.id[d.exp_rate],
+    eggGroups: [...new Set(d.egg_groups.map(g => EGG_GROUPS.id[g]))],
+    hatchCycles: d.hatch_cycles,
+    friendship: d.base_friendship,
+    heldItems: [d.held_items.common, d.held_items.rare].map(i => ITEMS.id[i]).filter(Boolean),
+    learnset: {
+      level: d.learnset.by_level.map(([lvl, m]) => [lvl, MOVES.id[m]]),
+      tm: (d.learnset.by_tm || []).map(t => machineIndex[t]),
+      tutor: (d.learnset.by_tutor || []).map(m => MOVES.id[m]),
+      egg: (d.learnset.egg_moves || []).map(m => MOVES.id[m]),
+    },
+  };
+}
+
+const defaultPokemon = new Map(pokeapiPokemon.filter(r => r.is_default === '1').map(r => [r.species_id, r]));
+const pokemonByIdent = new Map(pokeapiPokemon.map(r => [r.identifier, r]));
+const formByIdent = new Map(pokeapiForms.map(r => [r.identifier, r]));
+
+const species = [null];
+for (let id = 1; id < SPECIES.list.length; id++) {
+  const folder = SPECIES.list[id].replace(/^SPECIES_/, '').toLowerCase();
+  if (folder === 'egg' || folder === 'bad_egg') continue;
+  const dir = path.join(PRET, 'res', 'pokemon', folder);
+  const d = readJson(path.join(dir, 'data.json'));
+  const api = defaultPokemon.get(String(id));
+  const entry = {
+    id,
+    de: PT.text.de.species[id],
+    en: PT.text.en.species[id],
+    categoryDe: d.pokedex_data?.de?.category || '',
+    categoryEn: (d.pokedex_data?.en?.category || '').replace(/ Pokémon$/, ''),
+    heightDm: api ? Number(api.height) : null,
+    weightHg: api ? Number(api.weight) : null,
+    ...speciesEntry(d),
+    evolutions: (d.evolutions || []).map(evolution),
+  };
+
+  // Gegenprobe Basiswerte/Typen mit data-pt.js: [KP, Ang, Vert, Init, SpAng, SpVert, Typ1, Typ2, …]
+  const p = PT.personal[id];
+  if (p) {
+    const ptStats = [p[0], p[1], p[2], p[4], p[5], p[3]];
+    if (ptStats.join() !== entry.stats.join()) warn(`${id} ${entry.de}: Werte pret ${entry.stats} ≠ data-pt ${ptStats}`);
+    const ptTypes = [...new Set([p[6], p[7]])];
+    if (ptTypes.join() !== entry.types.join()) warn(`${id} ${entry.de}: Typen pret ${entry.types} ≠ data-pt ${ptTypes}`);
+  }
+
+  // Formen mit eigenen Werten (Deoxys, Burmadame, Giratina, Shaymin, Rotom)
+  const formsDir = path.join(dir, 'forms');
+  if (fs.existsSync(formsDir)) {
+    const forms = [];
+    const baseIdent = api ? api.identifier : folder;
+    const baseForm = formByIdent.get(baseIdent);
+    for (const f of fs.readdirSync(formsDir)) {
+      const file = path.join(formsDir, f, 'data.json');
+      if (!fs.existsSync(file)) continue;
+      const fd = readJson(file);
+      const ident = `${folder.replace(/_/g, '-')}-${f}`;
+      const apiForm = pokemonByIdent.get(ident);
+      const form = formByIdent.get(ident);
+      if (!form) warn(`Form ${ident}: nicht in PokeAPI`);
+      forms.push({
+        key: f,
+        de: form ? formNamesDe.get(form.id) || f : f,
+        en: form ? formNamesEn.get(form.id) || f : f,
+        heightDm: apiForm ? Number(apiForm.height) : entry.heightDm,
+        weightHg: apiForm ? Number(apiForm.weight) : entry.weightHg,
+        ...speciesEntry(fd),
+      });
+    }
+    if (forms.length) {
+      entry.formDe = baseForm ? formNamesDe.get(baseForm.id) || '' : '';
+      entry.formEn = baseForm ? formNamesEn.get(baseForm.id) || '' : '';
+      entry.forms = forms;
+    }
+  }
+  if (entry.heightDm == null) warn(`${id} ${entry.de}: keine Größe/Gewicht in PokeAPI`);
+  species.push(entry);
+}
+
+// ── Sonstiges ────────────────────────────────────────────────────────────────
+const eggGroups = EGG_GROUPS.list.map((k, i) => ({ key: k.replace(/^EGG_GROUP_/, '').toLowerCase(), de: eggGroupDe.get(String(i)) || '' }));
+const growthRates = EXP_RATES.list.slice(0, 6).map(k => ({ key: k.replace(/^EXP_RATE_/, '').toLowerCase(), de: growthDe.get(GROWTH_POKEAPI[k]) || '' }));
+// EP-Tabelle: Zeile = Level 0…100, Spalte = Wachstum in pret-Reihenfolge
+const expCsv = fs.readFileSync(path.join(PRET, 'res', 'pokemon', '.shared', 'exp_tables.csv'), 'utf8').trim().split(/\r?\n/);
+const expHeader = expCsv[0].split(',');
+const expRows = expCsv.slice(1).map(l => l.split(',').map(Number));
+const expTables = EXP_RATES.list.slice(0, 6).map(k => {
+  const col = expHeader.findIndex(h => h.trim() === k.replace(/^EXP_RATE_/, '').toLowerCase());
+  if (col < 0) { warn(`EP-Tabelle ${k} fehlt`); return []; }
+  return expRows.map(r => r[col]);
+});
+const items = [];
+for (let id = 0; id < ITEMS.list.length; id++) items.push({ de: PT.text.de.items[id] || '', en: PT.text.en.items[id] || '' });
+
+const tutors = readJson(path.join(PRET, 'res', 'pokemon', 'move_tutors.json'))
+  .map(t => ({ move: MOVES.id[t.move], location: t.location.replace(/^TUTOR_LOCATION_/, '').toLowerCase() }));
+
+// ── Schreiben (ein Eintrag pro Zeile, damit Änderungen in Git lesbar bleiben) ─
+const data = {
+  format: 1,
+  game: 'platinum',
+  generatedBy: 'tools/pokehub/gen-data-pt.mjs',
+  types, typeChart, eggGroups, growthRates, expTables, machines, tutors, items, abilities, moves, species,
+};
+const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'machines', 'tutors', 'items', 'abilities', 'moves', 'species']);
+const body = Object.entries(data).map(([k, v]) => {
+  if (listKeys.has(k)) return `  ${JSON.stringify(k)}: [\n${v.map(x => '    ' + JSON.stringify(x)).join(',\n')}\n  ]`;
+  return `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`;
+}).join(',\n');
+fs.mkdirSync(path.dirname(OUT), { recursive: true });
+fs.writeFileSync(OUT, `{\n${body}\n}\n`);
+
+console.log(`Geschrieben: ${OUT} (${(fs.statSync(OUT).size / 1024).toFixed(0)} KB)`);
+console.log(`  ${species.length - 1} Pokémon, ${moves.length - 1} Attacken, ${abilities.length - 1} Fähigkeiten, ${machines.length} TM/VM, ${types.length} Typen`);
+if (warnings.length) {
+  console.log(`\n${warnings.length} Hinweise:`);
+  for (const w of warnings) console.log('  - ' + w);
+}
