@@ -3,8 +3,14 @@
 #include "nuzlocke/desktop/PokeHubBridge.h"
 #include "nuzlocke/desktop/PokeHubData.h"
 #include "nuzlocke/core/game_data.h"
+#include "nuzlocke/core/games.h"
+#include "nuzlocke/core/log.h"
 #include "nuzlocke/core/pokedex.h"
 #include "nuzlocke/core/type_calc.h"
+
+#include "EmuInstance.h"
+#include "NDS.h"
+#include "NDSCart.h"
 
 #include <QCoreApplication>
 #include <QLocale>
@@ -74,15 +80,60 @@ PokeHubBridge::PokeHubBridge(QObject* parent) : QObject(parent)
 {
 }
 
+namespace { PokeHubBridge* g_bridge = nullptr; }
+
 void PokeHubBridge::registerForQml()
 {
-    static bool done = false;
-    if (done)
+    if (g_bridge)
         return;
-    done = true;
     // Ein Objekt für das ganze Programm; gehört der Anwendung, damit es alle Fenster überlebt
-    auto* bridge = new PokeHubBridge(QCoreApplication::instance());
-    qmlRegisterSingletonInstance("PokeHub", 1, 0, "Hub", bridge);
+    g_bridge = new PokeHubBridge(QCoreApplication::instance());
+    qmlRegisterSingletonInstance("PokeHub", 1, 0, "Hub", g_bridge);
+}
+
+PokeHubBridge* PokeHubBridge::instance()
+{
+    registerForQml();
+    return g_bridge;
+}
+
+void PokeHubBridge::setEmuInstance(EmuInstance* inst)
+{
+    emu = inst;
+}
+
+void PokeHubBridge::refreshLoadedGame()
+{
+    QVariantMap now;
+    melonDS::NDS* nds = emu ? emu->getNDS() : nullptr;
+    auto* cart = nds ? nds->NDSCartSlot.GetCart() : nullptr;
+    if (cart)
+    {
+        const QString code = QString::fromLatin1(cart->GetHeader().GameCode, 4);
+        const nuzlocke::GameId game = nuzlocke::identifyGame(code.toStdString());
+        const nuzlocke::GameData* d = data();
+        now = {
+            {"code", code},
+            {"key", qs(game.key)},
+            {"name", game.key.empty() ? QStringLiteral("kein Pokémon-Spiel") : qs(game.nameDe)},
+            {"hasData", d && !game.key.empty() && d->game == game.key},
+        };
+    }
+    if (now != loaded)
+    {
+        loaded = now;
+        if (!loaded.isEmpty())
+            nuzlocke::Log::write("Geladenes Spiel: " + loaded["name"].toString().toStdString() + " ("
+                                 + loaded["code"].toString().toStdString() + ")"
+                                 + (loaded["hasData"].toBool() ? "" : " – keine eigenen Daten, gezeigt wird " + gameName().toStdString()));
+        emit loadedGameChanged();
+    }
+}
+
+QString PokeHubBridge::gameName() const
+{
+    const nuzlocke::GameData* d = data();
+    return d ? qs(d->gameName) : QString();
 }
 
 const nuzlocke::GameData* PokeHubBridge::data() const

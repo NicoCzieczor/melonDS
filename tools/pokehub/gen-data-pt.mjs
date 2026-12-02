@@ -374,7 +374,8 @@ const tutors = readJson(path.join(PRET, 'res', 'pokemon', 'move_tutors.json'))
 // ── Schreiben (ein Eintrag pro Zeile, damit Änderungen in Git lesbar bleiben) ─
 const data = {
   format: 1,
-  game: 'platinum',
+  game: 'platinum',           // Schlüssel wie in src/nuzlocke/core/games.cpp
+  gameName: 'Platin',
   generatedBy: 'tools/pokehub/gen-data-pt.mjs',
   types, typeChart, eggGroups, growthRates, expTables, machines, tutors, items, abilities, moves, locations, species,
 };

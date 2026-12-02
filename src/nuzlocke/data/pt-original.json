@@ -1,6 +1,7 @@
 {
   "format": 1,
   "game": "platinum",
+  "gameName": "Platin",
   "generatedBy": "tools/pokehub/gen-data-pt.mjs",
   "types": [
     {"key":"normal","de":"Normal","en":"Normal"},

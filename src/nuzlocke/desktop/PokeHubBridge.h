@@ -7,10 +7,12 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QVariantList>
 #include <QVariantMap>
 
 namespace nuzlocke { class GameData; }
+class EmuInstance;
 
 class PokeHubBridge : public QObject
 {
@@ -18,15 +20,32 @@ class PokeHubBridge : public QObject
     Q_PROPERTY(bool dataReady READ dataReady CONSTANT)
     // [{ id, key, de, en }] – nur echte Typen (ohne „???“)
     Q_PROPERTY(QVariantList types READ types CONSTANT)
+    // Spiel, aus dem die angezeigten Daten stammen („Platin“)
+    Q_PROPERTY(QString gameName READ gameName CONSTANT)
+    // Im Emulator geladenes Spiel: { code: "CPUD", key, name, hasData } – leer, wenn keins geladen ist
+    Q_PROPERTY(QVariantMap loadedGame READ loadedGame NOTIFY loadedGameChanged)
 
 public:
     explicit PokeHubBridge(QObject* parent = nullptr);
 
     // Einmal pro Programm in QML anmelden (vor dem ersten Laden einer QML-Datei)
     static void registerForQml();
+    static PokeHubBridge* instance();
+
+    // Welches Emulator-Fenster gerade PokéHub zeigt (für das geladene Spiel)
+    void setEmuInstance(EmuInstance* inst);
+    // Geladenes Spiel neu lesen (beim Öffnen von PokéHub, nach ROM-Wechsel)
+    Q_INVOKABLE void refreshLoadedGame();
 
     bool dataReady() const;
     QVariantList types() const;
+    QString gameName() const;
+    QVariantMap loadedGame() const { return loaded; }
+
+signals:
+    void loadedGameChanged();
+
+public:
 
     // Typen-Seite
     Q_INVOKABLE double effectiveness(int atk, int def1, int def2) const;
@@ -44,4 +63,7 @@ public:
 
 private:
     const nuzlocke::GameData* data() const;
+
+    EmuInstance* emu = nullptr;
+    QVariantMap loaded;
 };

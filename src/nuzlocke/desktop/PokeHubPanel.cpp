@@ -114,6 +114,15 @@ bool PokeHubPanel::ensureCreated()
 
     quickWindow->installEventFilter(this);
 
+    // Beim Aktivieren das geladene Spiel neu lesen (z. B. nach einem ROM-Wechsel bei offenem PokéHub)
+    connect(quickWindow, &QWindow::activeChanged, this, [this] {
+        if (quickWindow && quickWindow->isActive() && mainWindow)
+        {
+            PokeHubBridge::instance()->setEmuInstance(mainWindow->getEmuInstance());
+            PokeHubBridge::instance()->refreshLoadedGame();
+        }
+    });
+
     // Wird das PokéHub-Fenster geschlossen (X, Esc, Strg+P), geht der Fokus zurück ans Spiel
     connect(quickWindow, &QWindow::visibleChanged, this, [this](bool visible) {
         nuzlocke::Log::write(visible ? "PokéHub-Fenster sichtbar" : "PokéHub-Fenster versteckt");
@@ -178,6 +187,9 @@ void PokeHubPanel::open()
         placeNextToGame();
         placed = true;
     }
+    // Welches Spiel ist geladen? (Daten und Texte hängen davon ab)
+    PokeHubBridge::instance()->setEmuInstance(mainWindow->getEmuInstance());
+    PokeHubBridge::instance()->refreshLoadedGame();
     quickWindow->show();
     quickWindow->raise();
     quickWindow->requestActivate();

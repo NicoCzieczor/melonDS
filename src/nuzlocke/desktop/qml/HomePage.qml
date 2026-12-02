@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import PokeHub
 
 Page {
     id: page
@@ -37,9 +38,31 @@ Page {
                     color: Theme.text
                 }
                 Label {
-                    text: "Platin · Originaldaten"
+                    text: Hub.gameName + " · Originaldaten"
                     font.pixelSize: 13
                     color: Theme.muted
+                }
+            }
+
+            // Anderes Spiel geladen, für das es noch keine eigenen Daten gibt → ehrlich sagen statt still Platin zu zeigen
+            Rectangle {
+                Layout.fillWidth: true
+                visible: Hub.loadedGame.code !== undefined && !Hub.loadedGame.hasData
+                implicitHeight: noteText.implicitHeight + 24
+                radius: 12
+                color: Qt.rgba(1, 0.6, 0.27, 0.10)
+                border.color: Qt.rgba(1, 0.6, 0.27, 0.45)
+                Label {
+                    id: noteText
+                    x: 14
+                    y: 12
+                    width: parent.width - 28
+                    wrapMode: Text.WordWrap
+                    text: "Geladen ist <b>" + (Hub.loadedGame.name || "") + "</b>. Dafür gibt es noch keine eigenen Daten – "
+                          + "Pokédex und Fundorte zeigen " + Hub.gameName + "."
+                    textFormat: Text.StyledText
+                    font.pixelSize: 13
+                    color: Theme.text
                 }
             }
 

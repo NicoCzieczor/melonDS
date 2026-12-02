@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtQuick.Shapes
 import PokeHub
 
 Page {
@@ -37,22 +38,32 @@ Page {
 
             // ── Steckbrief ──
             Card {
-                // Sprite groß und mittig auf einem Kreis in der Farbe des ersten Typs
+                // Sprite groß und mittig auf einem weichen Schein in der Farbe des ersten Typs – ohne harte Kante, damit er
+                // zu jeder Sprite-Größe passt (feste Kreise/Plattformen passten nicht: DS-Sprites sitzen unterschiedlich im Bild)
                 Item {
                     id: hero
                     Layout.alignment: Qt.AlignHCenter
-                    Layout.topMargin: 4
-                    implicitWidth: 156
-                    implicitHeight: 156
+                    implicitWidth: 200
+                    implicitHeight: 166
                     readonly property color tc: Theme.typeColor((page.info.types || [0])[0])
-                    Rectangle {
+                    Shape {
                         anchors.fill: parent
-                        radius: width / 2
-                        color: Qt.rgba(hero.tc.r, hero.tc.g, hero.tc.b, 0.14)
-                        border.color: Qt.rgba(hero.tc.r, hero.tc.g, hero.tc.b, 0.35)
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                            strokeColor: "transparent"
+                            fillGradient: RadialGradient {
+                                centerX: 100; centerY: 86; centerRadius: 100
+                                focalX: 100; focalY: 86
+                                GradientStop { position: 0; color: Qt.rgba(hero.tc.r, hero.tc.g, hero.tc.b, 0.30) }
+                                GradientStop { position: 0.55; color: Qt.rgba(hero.tc.r, hero.tc.g, hero.tc.b, 0.10) }
+                                GradientStop { position: 1; color: Qt.rgba(hero.tc.r, hero.tc.g, hero.tc.b, 0) }
+                            }
+                            PathAngleArc { centerX: 100; centerY: 86; radiusX: 100; radiusY: 86; startAngle: 0; sweepAngle: 360 }
+                        }
                     }
                     Image {
-                        anchors.centerIn: parent
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: -4
                         width: 160
                         height: 160
                         source: Theme.spriteUrl(page.info.sprite)
@@ -303,7 +314,7 @@ Page {
 
             // ── Fundorte ──
             Card {
-                kicker: "Fundorte in Platin"
+                kicker: "Fundorte in " + Hub.gameName
                 sub: (page.info.encounters || []).length === 0
                      ? "Nicht wild anzutreffen – z. B. Starter, Geschenk, Entwicklung, Ei oder besondere Begegnung."
                      : "Wilde Pokémon (Originaldaten)"

@@ -136,6 +136,9 @@ public:
     // Liest die JSON-Daten. Bei Fehler: nullptr und Beschreibung in *error.
     static std::unique_ptr<GameData> fromJson(const std::string& json, std::string* error);
 
+    std::string game;       // Spiel, für das die Daten gelten: "platinum" (siehe games.h)
+    std::string gameName;   // „Platin“
+
     std::vector<TypeInfo> types;
     std::vector<std::vector<double>> typeChart;   // typeChart[Angriff][Verteidigung] = 0, 0.5, 1 oder 2
     std::vector<NamePair> eggGroups;

@@ -196,7 +196,7 @@ Page {
             Card {
                 visible: page.hasDef && page.examples.length > 0
                 heading: "Pokémon mit " + page.defName()
-                sub: page.examples.length + " in Platin (Originaldaten)"
+                sub: page.examples.length + " in " + Hub.gameName + " (Originaldaten)"
                 Flow {
                     Layout.fillWidth: true
                     spacing: 6
@@ -222,6 +222,7 @@ Page {
                 radius: Theme.radius
                 color: "transparent"
                 Shape {
+                    id: emptyFrame
                     anchors.fill: parent
                     preferredRendererType: Shape.CurveRenderer
                     ShapePath {
@@ -230,7 +231,8 @@ Page {
                         strokeStyle: ShapePath.DashLine
                         dashPattern: [4, 3]
                         fillColor: "transparent"
-                        PathRectangle { x: 0.5; y: 0.5; width: parent.width - 1; height: parent.height - 1; radius: Theme.radius }
+                        // Achtung: parent wäre hier der ShapePath (kein Item) → Größe über die id
+                        PathRectangle { x: 0.5; y: 0.5; width: emptyFrame.width - 1; height: emptyFrame.height - 1; radius: Theme.radius }
                     }
                 }
                 Label {

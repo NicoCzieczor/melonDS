@@ -74,6 +74,8 @@ std::unique_ptr<GameData> GameData::fromJson(const std::string& text, std::strin
             throw std::runtime_error("unbekanntes Datenformat");
 
         auto d = std::make_unique<GameData>();
+        d->game = get<std::string>(j, "game");
+        d->gameName = get<std::string>(j, "gameName", d->game);
 
         for (const json& t : j.at("types"))
             d->types.push_back({get<std::string>(t, "key"), get<std::string>(t, "de"), get<std::string>(t, "en")});
