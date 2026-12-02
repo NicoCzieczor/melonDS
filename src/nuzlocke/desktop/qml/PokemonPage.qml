@@ -3,7 +3,6 @@
 import QtQuick
 import QtQuick.Controls.Material
 import QtQuick.Layouts
-import QtQuick.Shapes
 import PokeHub
 
 Page {
@@ -38,39 +37,15 @@ Page {
 
             // ── Steckbrief ──
             Card {
-                // Sprite groß und mittig auf einem weichen Schein in der Farbe des ersten Typs – ohne harte Kante, damit er
-                // zu jeder Sprite-Größe passt (feste Kreise/Plattformen passten nicht: DS-Sprites sitzen unterschiedlich im Bild)
-                Item {
-                    id: hero
+                // Nur das Sprite, groß und mittig (Nico: kein Kreis, kein Schein – einfach das Bild)
+                Image {
                     Layout.alignment: Qt.AlignHCenter
-                    implicitWidth: 200
-                    implicitHeight: 166
-                    readonly property color tc: Theme.typeColor((page.info.types || [0])[0])
-                    Shape {
-                        anchors.fill: parent
-                        preferredRendererType: Shape.CurveRenderer
-                        ShapePath {
-                            strokeColor: "transparent"
-                            fillGradient: RadialGradient {
-                                centerX: 100; centerY: 86; centerRadius: 100
-                                focalX: 100; focalY: 86
-                                GradientStop { position: 0; color: Qt.rgba(hero.tc.r, hero.tc.g, hero.tc.b, 0.30) }
-                                GradientStop { position: 0.55; color: Qt.rgba(hero.tc.r, hero.tc.g, hero.tc.b, 0.10) }
-                                GradientStop { position: 1; color: Qt.rgba(hero.tc.r, hero.tc.g, hero.tc.b, 0) }
-                            }
-                            PathAngleArc { centerX: 100; centerY: 86; radiusX: 100; radiusY: 86; startAngle: 0; sweepAngle: 360 }
-                        }
-                    }
-                    Image {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: -4
-                        width: 160
-                        height: 160
-                        source: Theme.spriteUrl(page.info.sprite)
-                        asynchronous: true
-                        smooth: false        // Pixelgrafik scharf auf das Doppelte vergrößern
-                        fillMode: Image.PreserveAspectFit
-                    }
+                    Layout.preferredWidth: 160
+                    Layout.preferredHeight: 160
+                    source: Theme.spriteUrl(page.info.sprite)
+                    asynchronous: true
+                    smooth: false        // Pixelgrafik scharf auf das Doppelte vergrößern
+                    fillMode: Image.PreserveAspectFit
                 }
                 Label {
                     Layout.alignment: Qt.AlignHCenter

@@ -9,6 +9,7 @@ Page {
     title: "Pokédex"
     background: Rectangle { color: Theme.bg }
 
+    property alias query: search.text      // auch zum Vorbelegen (z. B. Bildschirmfotos)
     readonly property var results: Hub.searchSpecies(search.text)
 
     function open(id) {
@@ -101,13 +102,13 @@ Page {
 
                 contentItem: RowLayout {
                     spacing: 12
+                    // Sprite genau auf seinen Platz (Giratina füllt seinen Bildrahmen ganz aus) und nichts über die Zeile hinaus
                     Item {
                         Layout.preferredWidth: 56
                         Layout.preferredHeight: 56
+                        clip: true
                         Image {
-                            anchors.centerIn: parent
-                            width: 64
-                            height: 64
+                            anchors.fill: parent
                             source: Theme.spriteUrl(row.modelData.id)
                             asynchronous: true
                             smooth: true
