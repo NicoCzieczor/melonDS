@@ -19,3 +19,4 @@ src/net/libslirp/src/glib/**                 -linguist-vendored
 
 # PokéHub Emu: Shell-Skripte immer mit LF (sonst scheitert bash an CRLF-Zeilenenden)
 *.sh text eol=lf
+*.cmd text eol=crlf
