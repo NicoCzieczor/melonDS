@@ -86,8 +86,10 @@ struct BattleData
     Learnset learnset;
 };
 
+// Formen stehen in Spiel-Reihenfolge: forms[i].game == i + 1 (Grundform = 0, nicht in der Liste)
 struct FormInfo : BattleData
 {
+    int game = 0;                        // Form-Nummer im Spiel (Feld im Pokémon-Datensatz), z. B. Rotom 1 = Hitze
     std::string key;                     // "origin", "heat", "b" …
     std::string de, en;                  // "Urform", "Hitze-Rotom", "B"
     std::string sprite;                  // Sprite-Name bei PokeAPI: "10007" (Giratina-Urform), "201-b" (Icognito B)
@@ -157,8 +159,20 @@ public:
     std::vector<LocationInfo> locations;
     std::vector<SpeciesInfo> species;
 
+    // Gen-4-Zeichentabelle: chars[Code] = Zeichen als UTF-8, "" = keins (Spitznamen, OT-Namen)
+    std::vector<std::string> chars;
+    // Fang-/Ei-Orte im Pokémon-Datensatz: (erste Nummer, Namen), absteigend sortiert (3000, 2000, 0)
+    std::vector<std::pair<int, std::vector<NamePair>>> metLocationTables;
+
     int speciesCount() const { return species.empty() ? 0 : int(species.size()) - 1; }
     int moveCount() const { return moves.empty() ? 0 : int(moves.size()) - 1; }
+
+    // Index in species[s].forms zur Form-Nummer aus dem Spiel; -1 = Grundform (auch bei unbekannter Nummer)
+    int formIndex(int species, int gameForm) const;
+    // Werte einer Art in einer Form (formIndex wie oben, -1 = Grundform); nullptr bei unbekannter Art
+    const BattleData* battleData(int species, int formIndex) const;
+    // Name eines Fang-/Ei-Orts (wie Hub HubSave.locName); nullptr = unbekannt oder 0
+    const NamePair* metLocation(int id) const;
 };
 
 } // namespace nuzlocke

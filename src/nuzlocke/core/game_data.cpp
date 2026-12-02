@@ -2,6 +2,7 @@
 
 #include "nuzlocke/core/game_data.h"
 
+#include <algorithm>
 #include <stdexcept>
 
 #include "nuzlocke/third_party/nlohmann/json.hpp"   // JSON-Bibliothek (MIT), eine einzige Header-Datei
@@ -176,6 +177,7 @@ std::unique_ptr<GameData> GameData::fromJson(const std::string& text, std::strin
                         }
                         else
                             readBattleData(fj, form);
+                        form.game = get<int>(fj, "game");
                         form.key = get<std::string>(fj, "key");
                         form.de = get<std::string>(fj, "de");
                         form.en = get<std::string>(fj, "en");
@@ -203,6 +205,21 @@ std::unique_ptr<GameData> GameData::fromJson(const std::string& text, std::strin
             d->species.push_back(std::move(info));
         }
 
+        if (auto c = j.find("chars"); c != j.end())
+            d->chars = c->get<std::vector<std::string>>();
+        if (auto m = j.find("metLocations"); m != j.end())
+        {
+            for (auto it = m->begin(); it != m->end(); ++it)
+            {
+                std::vector<NamePair> names;
+                for (const json& e : it.value())
+                    names.push_back({"", get<std::string>(e, "de"), get<std::string>(e, "en")});
+                d->metLocationTables.emplace_back(std::stoi(it.key()), std::move(names));
+            }
+            std::sort(d->metLocationTables.begin(), d->metLocationTables.end(),
+                      [](const auto& a, const auto& b) { return a.first > b.first; });
+        }
+
         // Plausibilität: Typentabelle quadratisch, Nummern passen zur Position
         const size_t nt = d->types.size();
         if (d->typeChart.size() != nt)
@@ -216,6 +233,10 @@ std::unique_ptr<GameData> GameData::fromJson(const std::string& text, std::strin
         for (size_t i = 1; i < d->moves.size(); i++)
             if (d->moves[i].id != int(i))
                 throw std::runtime_error("Attacken-Nummer " + std::to_string(i) + " steht an falscher Stelle");
+        for (const SpeciesInfo& s : d->species)
+            for (size_t i = 0; i < s.forms.size(); i++)
+                if (s.forms[i].game != int(i) + 1)
+                    throw std::runtime_error("Formen von Nr. " + std::to_string(s.id) + " nicht in Spiel-Reihenfolge");
 
         return d;
     }
@@ -225,6 +246,32 @@ std::unique_ptr<GameData> GameData::fromJson(const std::string& text, std::strin
             *error = e.what();
         return nullptr;
     }
+}
+
+int GameData::formIndex(int sp, int gameForm) const
+{
+    // forms[i].game == i + 1 (beim Laden geprüft)
+    if (sp < 1 || sp >= int(species.size()) || gameForm < 1 || gameForm > int(species[sp].forms.size()))
+        return -1;
+    return gameForm - 1;
+}
+
+const BattleData* GameData::battleData(int sp, int form) const
+{
+    if (sp < 1 || sp >= int(species.size()))
+        return nullptr;
+    const SpeciesInfo& s = species[sp];
+    return form >= 0 && form < int(s.forms.size()) ? static_cast<const BattleData*>(&s.forms[form]) : &s;
+}
+
+const NamePair* GameData::metLocation(int id) const
+{
+    if (id <= 0)
+        return nullptr;
+    for (const auto& [first, names] : metLocationTables)
+        if (id >= first)
+            return id - first < int(names.size()) && !names[id - first].de.empty() ? &names[id - first] : nullptr;
+    return nullptr;
 }
 
 } // namespace nuzlocke

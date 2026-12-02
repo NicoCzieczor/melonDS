@@ -102,6 +102,8 @@ const EGG_GROUPS = constList('egg_groups.txt', 'EGG_GROUP_');
 const EXP_RATES = constList('exp_rates.txt', 'EXP_RATE_');
 const GENDER = Object.fromEntries(lines(path.join(PRET, 'generated', 'gender_ratios.txt'))
   .map(l => l.split(/\s*=\s*/)).map(([k, v]) => [k, Number(v)]));
+// Typ-Nummern im Spiel („???“ = 9 zwischen Stahl und Feuer) – braucht nur die Form-Nummer von Arceus
+const PRET_TYPES = constList('pokemon_types.txt', 'TYPE_').list.map(t => t.replace(/^TYPE_/, '').toLowerCase());
 
 // Typen in der Reihenfolge von data-pt.js / PKHeX (ohne Fee – die gibt es in Gen 4 nicht). Dahinter „???“ (Nr. 17):
 // in Gen 4 nur der Typ der Attacke Fluch, wirkt gegen nichts besonders.
@@ -309,6 +311,23 @@ function addLookForms(id, entry) {
   }
 }
 
+// Formen in Spiel-Reihenfolge, jede mit ihrer Spiel-Nummer „game“ (= Form-Feld im Pokémon-Datensatz, Grundform = 0):
+// forms[i].game === i + 1. Quelle: PokeAPI form_order (Grundform = 1). Ausnahme Arceus: Form = Typ-Nummer im Spiel
+// (pret), „???“ ist also Form 9 – PokeAPI sortiert sie ans Ende. Stimmt mit Hub SaveViewer/main.js (FORMS, ARCEUS) überein.
+function orderForms(id, folder, entry) {
+  if (!entry.forms) return;
+  const ident = folder.replace(/_/g, '-');
+  for (const f of entry.forms) {
+    if (id === 493) f.game = PRET_TYPES.indexOf(f.key === 'unknown' ? 'mystery' : f.key);
+    else {
+      const row = formByIdent.get(`${ident}-${f.key}`);
+      f.game = row ? Number(row.form_order) - 1 : -1;
+    }
+  }
+  entry.forms.sort((a, b) => a.game - b.game);
+  entry.forms.forEach((f, i) => { if (f.game !== i + 1) warn(`Form ${ident}-${f.key}: Spiel-Nr. ${f.game} ≠ Position ${i + 1}`); });
+}
+
 const defaultPokemon = new Map(pokeapiPokemon.filter(r => r.is_default === '1').map(r => [r.species_id, r]));
 const pokemonByIdent = new Map(pokeapiPokemon.map(r => [r.identifier, r]));
 const formByIdent = new Map(pokeapiForms.map(r => [r.identifier, r]));
@@ -374,6 +393,7 @@ for (let id = 1; id < SPECIES.list.length; id++) {
     }
   }
   addLookForms(id, entry);
+  orderForms(id, folder, entry);
   if (entry.heightDm == null) warn(`${id} ${entry.de}: keine Größe/Gewicht in PokeAPI`);
   species.push(entry);
 }
@@ -428,17 +448,29 @@ for (let id = 0; id < ITEMS.list.length; id++) items.push({ de: PT.text.de.items
 const tutors = readJson(path.join(PRET, 'res', 'pokemon', 'move_tutors.json'))
   .map(t => ({ move: MOVES.id[t.move], location: t.location.replace(/^TUTOR_LOCATION_/, '').toLowerCase() }));
 
+// Gen-4-Zeichentabelle (Spitznamen, OT-Namen im Spielstand/RAM): chars[Code] = Zeichen, "" = keins. Aus Hub data-pt.js
+// (dort nach PKHeX); gelesen wird wie dort mit charAt, Platzhalter U+FFFF wird zu "".
+const chars = Array.from({ length: PT.chars.length }, (_, i) => PT.chars.charAt(i)).map(c => c === '￿' ? '' : c);
+// Fang-/Ei-Orte im Pokémon-Datensatz (Feld 0x44/0x46 bzw. 0x7E/0x80): Nummer ≥ 3000 → Tabelle "3000", ≥ 2000 → "2000",
+// sonst "0" (wie Hub HubSave.locName). Andere Liste als „locations“ (das sind die Orte mit wilden Pokémon aus der Karte).
+const metLocations = Object.fromEntries([0, 2000, 3000].map(b => [String(b),
+  PT.text.de['loc' + b].map((de, i) => ({ de, en: PT.text.en['loc' + b][i] || '' }))]));
+
 // ── Schreiben (ein Eintrag pro Zeile, damit Änderungen in Git lesbar bleiben) ─
 const data = {
   format: 1,
   game: 'platinum',           // Schlüssel wie in src/nuzlocke/core/games.cpp
   gameName: 'Platin',
   generatedBy: 'tools/pokehub/gen-data-pt.mjs',
-  types, typeChart, eggGroups, growthRates, expTables, natures, machines, tutors, items, abilities, moves, locations, species,
+  types, typeChart, eggGroups, growthRates, expTables, natures, machines, tutors, items, abilities, moves, locations,
+  chars, metLocations, species,
 };
 const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'tutors', 'items', 'abilities', 'moves', 'locations', 'species']);
+const list = (v, indent) => `[\n${v.map(x => indent + JSON.stringify(x)).join(',\n')}\n${indent.slice(2)}]`;
 const body = Object.entries(data).map(([k, v]) => {
-  if (listKeys.has(k)) return `  ${JSON.stringify(k)}: [\n${v.map(x => '    ' + JSON.stringify(x)).join(',\n')}\n  ]`;
+  if (listKeys.has(k)) return `  ${JSON.stringify(k)}: ${list(v, '    ')}`;
+  if (k === 'metLocations')
+    return `  ${JSON.stringify(k)}: {\n${Object.entries(v).map(([b, l]) => `    ${JSON.stringify(b)}: ${list(l, '      ')}`).join(',\n')}\n  }`;
   return `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`;
 }).join(',\n');
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
