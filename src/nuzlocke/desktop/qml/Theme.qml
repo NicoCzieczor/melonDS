@@ -16,7 +16,8 @@ QtObject {
     readonly property color cardBottom: "#191b42"
     readonly property color accentText: "#0b1530"            // Schrift auf Akzentfläche
     // Deckende Mischung: Farbe c mit Anteil a über einer deckenden Grundfarbe base
-    function tint(base, c, a) { return Qt.tint(base, Qt.rgba(c.r, c.g, c.b, a)) }
+    // c darf ein Farbwert oder Text („#f05050“) sein – Text erst in eine Farbe umwandeln (sonst wird es schwarz)
+    function tint(base, c, a) { const col = Qt.color(c); return Qt.tint(base, Qt.rgba(col.r, col.g, col.b, a)) }
 
     // Schrift
     readonly property color text: "#e0e8f9"

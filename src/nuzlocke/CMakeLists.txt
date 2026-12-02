@@ -6,6 +6,7 @@
 
 add_library(nuzlocke_core STATIC
     core/catch_calc.cpp
+    core/damage_calc.cpp
     core/game_data.cpp
     core/games.cpp
     core/log.cpp

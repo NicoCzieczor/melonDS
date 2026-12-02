@@ -18,6 +18,9 @@
         <file>qml/Toggle.qml</file>
         <file>qml/Stepper.qml</file>
         <file>qml/CatchPage.qml</file>
+        <file>qml/Picker.qml</file>
+        <file>qml/MonPicker.qml</file>
+        <file>qml/DamagePage.qml</file>
         <file>qml/PokedexPage.qml</file>
         <file>qml/PokemonPage.qml</file>
         <file>icons/back.svg</file>

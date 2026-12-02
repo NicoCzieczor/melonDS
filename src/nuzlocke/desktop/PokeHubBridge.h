@@ -65,6 +65,18 @@ public:
     // caught, turn } → { catchRate, maxHp, balls: [{ key, name, probability, throws, note, multiplier }] }
     Q_INVOKABLE QVariantMap catchChances(const QVariantMap& input) const;
 
+    // Schadensrechner – Auswahllisten als [{ value, text }]
+    Q_INVOKABLE QVariantList natureOptions() const;
+    Q_INVOKABLE QVariantList abilityOptions(int species, int form) const;
+    Q_INVOKABLE QVariantList itemOptions(int species, bool attacker) const;
+    // Schadens-Attacken: leere Suche = was das Pokémon lernen kann, sonst alle passenden
+    // [{ id, name, type, cat, power, varPower, learn }]
+    Q_INVOKABLE QVariantList moveOptions(int species, int form, const QString& query) const;
+    // input = { atk: Seite, def: Seite, move, power, burn, screens, weather: "none|sun|rain", pinch, hp }
+    // Seite = { species, form, level, nature, iv: [6], ev: [6], stageAtk, stageSpA, stageDef, stageSpD, stageSpe,
+    //           ability, item, par } → fertige Anzeige-Texte und Zahlen
+    Q_INVOKABLE QVariantMap damage(const QVariantMap& input) const;
+
 private:
     const nuzlocke::GameData* data() const;
 

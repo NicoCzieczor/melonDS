@@ -71,11 +71,12 @@ ApplicationWindow {
     }
 
     // Fertige Seiten; alles andere zeigt den Platzhalter
-    readonly property var pages: ({ types: typesPage, pokedex: pokedexPage, pokemon: pokemonPage, catch: catchPage })
+    readonly property var pages: ({ types: typesPage, pokedex: pokedexPage, pokemon: pokemonPage, catch: catchPage, damage: damagePage })
     Component { id: typesPage; TypesPage { } }
     Component { id: pokedexPage; PokedexPage { } }
     Component { id: pokemonPage; PokemonPage { } }
     Component { id: catchPage; CatchPage { } }
+    Component { id: damagePage; DamagePage { } }
     Component { id: placeholder; PlaceholderPage { } }
 
     // Seite öffnen. props: Eigenschaften der Seite (für Platzhalter: title, step). Auch für Bildschirmfotos aus C++.

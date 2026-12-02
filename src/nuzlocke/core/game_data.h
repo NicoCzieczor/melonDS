@@ -29,6 +29,7 @@ enum class MoveCategory { Status, Physical, Special };
 struct MoveInfo
 {
     int id = 0;
+    std::string key;         // wie PokeAPI/Hub: "dragon-rage"
     std::string de, en;
     int type = 0;
     MoveCategory category = MoveCategory::Status;
@@ -46,6 +47,7 @@ struct MoveInfo
 struct AbilityInfo
 {
     int id = 0;
+    std::string key;         // wie PokeAPI/Hub: "huge-power"
     std::string de, en, descDe, descEn;
 };
 
@@ -147,6 +149,7 @@ public:
     std::vector<NamePair> eggGroups;
     std::vector<NamePair> growthRates;
     std::vector<std::vector<int>> expTables;      // expTables[Wachstum][Level 0–100]
+    std::vector<NamePair> natures;                // 25 Wesen in Spiel-Reihenfolge (Nr. = PID % 25)
     std::vector<Machine> machines;
     std::vector<NamePair> items;
     std::vector<AbilityInfo> abilities;

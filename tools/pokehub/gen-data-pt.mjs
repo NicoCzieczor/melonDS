@@ -158,6 +158,10 @@ const CAT = { CLASS_STATUS: 'status', CLASS_PHYSICAL: 'phys', CLASS_SPECIAL: 'sp
 const CAT_DATA_PT = { status: 1, phys: 2, spec: 3 };   // Kodierung in data-pt.js moveInfo[4]
 // Bekannte, geprüfte Abweichungen zu data-pt.js – pret = Platin gewinnt.
 // (Scheinwerfer 295 und Fluch 174 waren in data-pt.js falsch, im Hub korrigiert per SaveViewer/tools/fix-data-pt-gen4.js)
+// Schlüssel wie bei PokeAPI/Hub ("self-destruct", "huge-power") – aus den PokeAPI-Tabellen nach Nummer (in Gen 4 gleich).
+// pret schreibt manche anders (MOVE_SELFDESTRUCT), deshalb nicht aus den pret-Namen ableiten.
+const apiMoveKey = new Map(parseCsv(path.join(CSV_DIR, "moves.csv")).map(r => [Number(r.id), r.identifier]));
+const apiAbilityKey = new Map(parseCsv(path.join(CSV_DIR, "abilities.csv")).map(r => [Number(r.id), r.identifier]));
 const KNOWN_DIFF = {
   174: 'Fluch: Typ ??? ist hier Nr. 17 (es gibt keine Fee), in data-pt.js Nr. 18 (hinter Fee)',
   386: 'Strafattacke: variable Stärke (60 + 20 je Statuswert-Stufe), data-pt nennt den Grundwert',
@@ -171,6 +175,7 @@ for (let id = 1; id < MOVES.list.length; id++) {
   const varPower = d.class !== 'CLASS_STATUS' && d.power === 1;
   const move = {
     id,
+    key: apiMoveKey.get(id) || key.replace(/^MOVE_/, "").toLowerCase(),   // wie PokeAPI/Hub: "dragon-rage"
     de: PT.text.de.moves[id],
     en: PT.text.en.moves[id],
     type: typeIndex(d.type),
@@ -204,6 +209,7 @@ const abilities = [null];
 for (let id = 1; id < ABILITIES.list.length; id++) {
   abilities.push({
     id,
+    key: apiAbilityKey.get(id) || ABILITIES.list[id].replace(/^ABILITY_/, "").toLowerCase(),   // wie PokeAPI/Hub: "huge-power"
     de: PT.text.de.abilities[id],
     en: PT.text.en.abilities[id],
     descDe: abilityDescDe.get(String(id)) || '',
@@ -413,6 +419,8 @@ const expTables = EXP_RATES.list.slice(0, 6).map(k => {
   if (col < 0) { warn(`EP-Tabelle ${k} fehlt`); return []; }
   return expRows.map(r => r[col]);
 });
+// Wesen in Spiel-Reihenfolge (Nr. = PID % 25): steigt Nr./5, sinkt Nr.%5 in der Reihenfolge Ang, Vert, Init, SpAng, SpVert
+const natures = PT.text.de.natures.map((de, i) => ({ de, en: PT.text.en.natures[i] }));
 const items = [];
 for (let id = 0; id < ITEMS.list.length; id++) items.push({ de: PT.text.de.items[id] || '', en: PT.text.en.items[id] || '' });
 
@@ -425,9 +433,9 @@ const data = {
   game: 'platinum',           // Schlüssel wie in src/nuzlocke/core/games.cpp
   gameName: 'Platin',
   generatedBy: 'tools/pokehub/gen-data-pt.mjs',
-  types, typeChart, eggGroups, growthRates, expTables, machines, tutors, items, abilities, moves, locations, species,
+  types, typeChart, eggGroups, growthRates, expTables, natures, machines, tutors, items, abilities, moves, locations, species,
 };
-const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'machines', 'tutors', 'items', 'abilities', 'moves', 'locations', 'species']);
+const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'tutors', 'items', 'abilities', 'moves', 'locations', 'species']);
 const body = Object.entries(data).map(([k, v]) => {
   if (listKeys.has(k)) return `  ${JSON.stringify(k)}: [\n${v.map(x => '    ' + JSON.stringify(x)).join(',\n')}\n  ]`;
   return `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`;

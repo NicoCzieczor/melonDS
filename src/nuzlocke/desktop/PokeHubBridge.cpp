@@ -3,6 +3,7 @@
 #include "nuzlocke/desktop/PokeHubBridge.h"
 #include "nuzlocke/desktop/PokeHubData.h"
 #include "nuzlocke/core/catch_calc.h"
+#include "nuzlocke/core/damage_calc.h"
 #include "nuzlocke/core/game_data.h"
 #include "nuzlocke/core/games.h"
 #include "nuzlocke/core/log.h"
@@ -379,6 +380,197 @@ QVariantMap PokeHubBridge::catchChances(const QVariantMap& input) const
         {"catchRate", b.catchRate},
         {"maxHp", nuzlocke::estimateMaxHp(b.stats[0], std::max(1, in.level))},
         {"balls", balls},
+    };
+}
+
+QVariantList PokeHubBridge::natureOptions() const
+{
+    QVariantList out;
+    const nuzlocke::GameData* d = data();
+    if (!d)
+        return out;
+    // Steigt Nr./5, sinkt Nr.%5 in der Reihenfolge Ang, Vert, Init, SpAng, SpVert
+    static const char* SHORT[5] = {"Ang.", "Vert.", "Init.", "Sp.Ang.", "Sp.Vert."};
+    for (int i = 0; i < int(d->natures.size()); i++)
+    {
+        QString text = qs(d->natures[i].de);
+        if (i / 5 != i % 5)
+            text += QString(" (+%1 −%2)").arg(SHORT[i / 5], SHORT[i % 5]);
+        out.append(QVariantMap{{"value", i}, {"text", text}});
+    }
+    return out;
+}
+
+QVariantList PokeHubBridge::abilityOptions(int species, int form) const
+{
+    QVariantList out;
+    const nuzlocke::GameData* d = data();
+    if (!d || species <= 0 || species > d->speciesCount())
+        return out;
+    const auto& s = d->species[species];
+    const nuzlocke::BattleData& b = form >= 0 && form < int(s.forms.size())
+        ? static_cast<const nuzlocke::BattleData&>(s.forms[form]) : static_cast<const nuzlocke::BattleData&>(s);
+    for (int a : b.abilities)
+        if (a > 0 && a < int(d->abilities.size()))
+        {
+            const auto& ab = d->abilities[a];
+            const bool fx = nuzlocke::abilityHasEffect(ab.key);
+            out.append(QVariantMap{{"value", qs(ab.key)}, {"text", qs(ab.de) + (fx ? "" : " (ohne Wirkung)")},
+                                   {"pinch", qs(nuzlocke::abilityPinchType(ab.key))}});
+        }
+    return out;
+}
+
+QVariantList PokeHubBridge::itemOptions(int species, bool attacker) const
+{
+    QVariantList out{QVariantMap{{"value", QString()}, {"text", "Kein Item"}}};
+    for (const auto& it : nuzlocke::damageItems())
+    {
+        if (attacker ? !it.attacker : !it.defender)
+            continue;
+        if (!it.onlySpecies.empty() && std::find(it.onlySpecies.begin(), it.onlySpecies.end(), species) == it.onlySpecies.end())
+            continue;
+        out.append(QVariantMap{{"value", QString(it.key)}, {"text", QString::fromUtf8(it.nameDe)}});
+    }
+    return out;
+}
+
+QVariantList PokeHubBridge::moveOptions(int species, int form, const QString& query) const
+{
+    QVariantList out;
+    const nuzlocke::GameData* d = data();
+    if (!d)
+        return out;
+    // Was kann das Pokémon lernen? (Level, TM/VM, Tutor, Ei)
+    std::vector<int> learn;
+    if (species > 0 && species <= d->speciesCount())
+    {
+        const auto& s = d->species[species];
+        const nuzlocke::BattleData& b = form >= 0 && form < int(s.forms.size())
+            ? static_cast<const nuzlocke::BattleData&>(s.forms[form]) : static_cast<const nuzlocke::BattleData&>(s);
+        for (const auto& [lv, m] : b.learnset.level) learn.push_back(m);
+        for (int t : b.learnset.tm) if (t >= 0 && t < int(d->machines.size())) learn.push_back(d->machines[t].move);
+        for (int m : b.learnset.tutor) learn.push_back(m);
+        for (int m : nuzlocke::eggMoves(*d, species)) learn.push_back(m);
+    }
+    auto learns = [&](int id) { return std::find(learn.begin(), learn.end(), id) != learn.end(); };
+    const QString q = query.trimmed().toLower();
+    for (int id = 1; id < int(d->moves.size()); id++)
+    {
+        const auto& m = d->moves[id];
+        if (m.category == nuzlocke::MoveCategory::Status)
+            continue;
+        const bool hit = q.isEmpty() ? learns(id) : qs(m.de).toLower().contains(q) || qs(m.en).toLower().contains(q);
+        if (!hit)
+            continue;
+        out.append(QVariantMap{
+            {"id", id}, {"name", qs(m.de)}, {"type", m.type},
+            {"cat", m.category == nuzlocke::MoveCategory::Physical ? "phys" : "spec"},
+            {"power", m.power}, {"varPower", m.varPower}, {"learn", learns(id)},
+        });
+    }
+    // Lernbare zuerst, dann nach Stärke
+    std::stable_sort(out.begin(), out.end(), [](const QVariant& a, const QVariant& b) {
+        const auto ma = a.toMap(), mb = b.toMap();
+        if (ma["learn"].toBool() != mb["learn"].toBool()) return ma["learn"].toBool();
+        return ma["power"].toInt() > mb["power"].toInt();
+    });
+    return out;
+}
+
+QVariantMap PokeHubBridge::damage(const QVariantMap& input) const
+{
+    const nuzlocke::GameData* d = data();
+    if (!d)
+        return {{"ok", false}, {"message", "Spieldaten fehlen."}};
+    auto side = [](const QVariantMap& m) {
+        nuzlocke::DamageSide s;
+        s.species = m.value("species").toInt();
+        s.form = m.value("form", -1).toInt();
+        s.level = std::max(1, std::min(100, m.value("level", 50).toInt()));
+        s.nature = std::max(0, std::min(24, m.value("nature", 0).toInt()));
+        const QVariantList iv = m.value("iv").toList(), ev = m.value("ev").toList();
+        for (int i = 0; i < 6; i++)
+        {
+            if (i < iv.size()) s.iv[i] = std::max(0, std::min(31, iv[i].toInt()));
+            if (i < ev.size()) s.ev[i] = std::max(0, std::min(252, ev[i].toInt()));
+        }
+        s.stageAtk = m.value("stageAtk").toInt();
+        s.stageSpA = m.value("stageSpA").toInt();
+        s.stageDef = m.value("stageDef").toInt();
+        s.stageSpD = m.value("stageSpD").toInt();
+        s.stageSpe = m.value("stageSpe").toInt();
+        s.ability = m.value("ability").toString().toStdString();
+        s.item = m.value("item").toString().toStdString();
+        s.paralyzed = m.value("par").toBool();
+        return s;
+    };
+    nuzlocke::DamageInput in;
+    in.atk = side(input.value("atk").toMap());
+    in.def = side(input.value("def").toMap());
+    in.move = input.value("move").toInt();
+    in.powerOverride = input.value("power").toInt();
+    in.burn = input.value("burn").toBool();
+    in.screens = input.value("screens").toBool();
+    const QString w = input.value("weather").toString();
+    in.weather = w == "sun" ? nuzlocke::Weather::Sun : w == "rain" ? nuzlocke::Weather::Rain : nuzlocke::Weather::None;
+    in.pinch = input.value("pinch").toBool();
+    in.defHpPercent = std::max(1, std::min(100, input.value("hp", 100).toInt()));
+
+    const nuzlocke::DamageResult r = nuzlocke::calculateDamage(*d, in);
+    if (!r.ok)
+        return {{"ok", false}, {"message", qs(r.message)}};
+
+    const QLocale de(QLocale::German);
+    auto pct = [&](int dmg) { return de.toString(dmg * 100.0 / std::max(1, r.hp), 'f', 1); };
+    auto ko = [&](const nuzlocke::KoInfo& k, const std::vector<int>& later, const std::vector<int>& first) {
+        if (std::max(later.back(), first.back()) <= 0)
+            return QVariantMap{{"title", "Keine Wirkung"}, {"sub", QString()}, {"hits", 0}};
+        if (!k.hits)
+            return QVariantMap{{"title", "Kein KO in 8 Treffern"}, {"sub", QString()}, {"hits", 0}};
+        QString sub = k.chance >= 1 ? QStringLiteral("garantiert")
+                                    : de.toString(k.chance * 100, 'f', 1) + " % Chance"
+                                      + (k.sureHits && k.sureHits <= 8 ? QString(" · sicher nach %1 Treffern").arg(k.sureHits) : QString());
+        return QVariantMap{{"title", QString("%1-Treffer-KO").arg(k.hits)}, {"sub", sub}, {"hits", k.hits}};
+    };
+    QVariantList rolls;
+    for (int v : r.rolls)
+        rolls.append(v);
+
+    const auto& atkName = d->species[in.atk.species].de;
+    const auto& defName = d->species[in.def.species].de;
+    QString speed;
+    if (r.priority > 0)
+        speed = qs(atkName) + " zieht zuerst (Priorität)";
+    else if (r.speedAtk == r.speedDef)
+        speed = "Gleich schnell – der Zufall entscheidet";
+    else
+        speed = qs(r.speedAtk > r.speedDef ? atkName : defName) + " zieht zuerst";
+
+    QString immune;
+    for (const auto& a : d->abilities)
+        if (!r.immuneBy.empty() && a.key == r.immuneBy)
+            immune = qs(a.de);
+
+    return {
+        {"ok", true},
+        {"min", r.rolls.front()}, {"max", r.rolls.back()},
+        {"minPct", pct(r.rolls.front())}, {"maxPct", pct(r.rolls.back())},
+        {"critMin", r.crits.front()}, {"critMax", r.crits.back()},
+        {"critMinPct", pct(r.crits.front())}, {"critMaxPct", pct(r.crits.back())},
+        {"hp", r.hp}, {"hpCur", r.hpCur},
+        {"leftMin", std::max(0, r.hpCur - r.rolls.back())}, {"leftMax", std::max(0, r.hpCur - r.rolls.front())},
+        {"barMin", r.rolls.front() / double(std::max(1, r.hp))}, {"barMax", r.rolls.back() / double(std::max(1, r.hp))},
+        {"barCur", r.hpCur / double(std::max(1, r.hp))},
+        {"ko", ko(r.ko, r.later, r.rolls)}, {"koCrit", ko(r.koCrit, r.laterCrits, r.crits)},
+        {"eff", r.eff},
+        {"effText", r.eff == 0 ? "Keine Wirkung" : r.eff < 1 ? "Nicht sehr effektiv" : r.eff == 1 ? "Neutral" : "Sehr effektiv"},
+        {"stab", r.stab}, {"fixed", r.fixed},
+        {"immuneBy", immune},
+        {"firstOnly", r.firstOnly.empty() ? QString() : qs(r.firstOnly.front()) + " wirkt nur beim ersten Treffer"},
+        {"speed", speed}, {"speedValues", QString("Initiative %1 gegen %2").arg(r.speedAtk).arg(r.speedDef)},
+        {"rolls", rolls},
+        {"physical", r.physical},
     };
 }
 

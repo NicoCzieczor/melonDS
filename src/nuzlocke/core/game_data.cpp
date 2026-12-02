@@ -83,6 +83,8 @@ std::unique_ptr<GameData> GameData::fromJson(const std::string& text, std::strin
         d->eggGroups = namePairs(j.at("eggGroups"));
         d->growthRates = namePairs(j.at("growthRates"));
         d->expTables = j.at("expTables").get<std::vector<std::vector<int>>>();
+        if (auto n = j.find("natures"); n != j.end())
+            d->natures = namePairs(*n);
         for (const json& m : j.at("machines"))
             d->machines.push_back({get<std::string>(m, "name"), get<int>(m, "move")});
         d->items = namePairs(j.at("items"));
@@ -93,6 +95,7 @@ std::unique_ptr<GameData> GameData::fromJson(const std::string& text, std::strin
             if (!a.is_null())
             {
                 info.id = get<int>(a, "id");
+                info.key = get<std::string>(a, "key");
                 info.de = get<std::string>(a, "de");
                 info.en = get<std::string>(a, "en");
                 info.descDe = get<std::string>(a, "descDe");
@@ -107,6 +110,7 @@ std::unique_ptr<GameData> GameData::fromJson(const std::string& text, std::strin
             if (!m.is_null())
             {
                 info.id = get<int>(m, "id");
+                info.key = get<std::string>(m, "key");
                 info.de = get<std::string>(m, "de");
                 info.en = get<std::string>(m, "en");
                 info.type = get<int>(m, "type");

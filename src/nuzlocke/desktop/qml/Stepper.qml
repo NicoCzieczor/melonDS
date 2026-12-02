@@ -9,6 +9,8 @@ Rectangle {
     property int value: 1
     property int from: 1
     property int to: 100
+    property int step: 1               // z. B. 4 bei EVs
+    property bool signedValue: false     // Stufen: „+2“ statt „2“
     signal edited(int value)
 
     function set(v) { edited(Math.max(from, Math.min(to, v))) }
@@ -34,16 +36,16 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             spacing: 4
-            StepButton { text: "−"; enabled: stepper.value > stepper.from; onClicked: stepper.set(stepper.value - 1) }
+            StepButton { text: "−"; enabled: stepper.value > stepper.from; onClicked: stepper.set(stepper.value - stepper.step) }
             Label {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                text: stepper.value
+                text: stepper.value > 0 && stepper.signedValue ? "+" + stepper.value : stepper.value
                 font.pixelSize: 18
                 font.weight: Font.Black
                 color: Theme.text
             }
-            StepButton { text: "+"; enabled: stepper.value < stepper.to; onClicked: stepper.set(stepper.value + 1) }
+            StepButton { text: "+"; enabled: stepper.value < stepper.to; onClicked: stepper.set(stepper.value + stepper.step) }
         }
     }
 
