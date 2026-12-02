@@ -155,10 +155,10 @@ const machineIndex = Object.fromEntries(machines.map((m, i) => [m.name, i]));
 // ── Attacken ─────────────────────────────────────────────────────────────────
 const CAT = { CLASS_STATUS: 'status', CLASS_PHYSICAL: 'phys', CLASS_SPECIAL: 'spec' };
 const CAT_DATA_PT = { status: 1, phys: 2, spec: 3 };   // Kodierung in data-pt.js moveInfo[4]
-// Bekannte, geprüfte Abweichungen zu data-pt.js (PKHeX nimmt hier Werte späterer Generationen) – pret = Platin gewinnt
+// Bekannte, geprüfte Abweichungen zu data-pt.js – pret = Platin gewinnt.
+// (Scheinwerfer 295 und Fluch 174 waren in data-pt.js falsch, im Hub korrigiert per SaveViewer/tools/fix-data-pt-gen4.js)
 const KNOWN_DIFF = {
-  174: 'Fluch: in Gen 4 Typ ???, erst ab Gen 5 Geist',
-  295: 'Scheinwerfer: Stärke 70 in Gen 3–6, 95 erst ab Gen 7',
+  174: 'Fluch: Typ ??? ist hier Nr. 17 (es gibt keine Fee), in data-pt.js Nr. 18 (hinter Fee)',
   386: 'Strafattacke: variable Stärke (60 + 20 je Statuswert-Stufe), data-pt nennt den Grundwert',
 };
 const moves = [null];
