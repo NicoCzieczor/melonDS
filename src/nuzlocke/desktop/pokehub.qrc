@@ -10,6 +10,7 @@
         <file>qml/MenuRow.qml</file>
         <file>qml/PlaceholderPage.qml</file>
         <file>qml/TypeChip.qml</file>
+        <file>qml/TypeIcon.qml</file>
         <file>qml/TypesPage.qml</file>
         <file>icons/back.svg</file>
         <file>icons/close.svg</file>

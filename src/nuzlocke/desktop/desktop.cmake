@@ -7,7 +7,7 @@
 set(POKEHUB_DESKTOP_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
 # Die PokéHub-Seiten sind QML (Qt Quick, Material-Stil) → braucht Qt 6 mit Qt Declarative
-find_package(Qt6 REQUIRED COMPONENTS Qml Quick)
+find_package(Qt6 REQUIRED COMPONENTS Qml Quick Network)
 
 target_sources(melonDS PRIVATE
     "${POKEHUB_DESKTOP_DIR}/PokeHub.h"
@@ -20,9 +20,11 @@ target_sources(melonDS PRIVATE
     "${POKEHUB_DESKTOP_DIR}/PokeHubData.cpp"
     "${POKEHUB_DESKTOP_DIR}/PokeHubBridge.h"
     "${POKEHUB_DESKTOP_DIR}/PokeHubBridge.cpp"
+    "${POKEHUB_DESKTOP_DIR}/PokeHubNet.h"
+    "${POKEHUB_DESKTOP_DIR}/PokeHubNet.cpp"
     "${POKEHUB_DESKTOP_DIR}/pokehub.qrc"     # QML-Seiten und Symbole, werden in die .exe eingebaut
 )
-target_link_libraries(melonDS PRIVATE nuzlocke_core Qt6::Qml Qt6::Quick)
+target_link_libraries(melonDS PRIVATE nuzlocke_core Qt6::Qml Qt6::Quick Qt6::Network)
 
 # Quelltexte sind UTF-8 (Umlaute, „é“ in PokéHub). GCC/Clang nehmen das ohnehin an, MSVC (CI) braucht den Schalter.
 if (MSVC)

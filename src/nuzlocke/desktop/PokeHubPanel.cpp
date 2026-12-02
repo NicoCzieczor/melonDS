@@ -3,6 +3,7 @@
 #include "nuzlocke/desktop/PokeHubPanel.h"
 #include "nuzlocke/desktop/PokeHubData.h"
 #include "nuzlocke/desktop/PokeHubBridge.h"
+#include "nuzlocke/desktop/PokeHubNet.h"
 #include "nuzlocke/core/log.h"
 
 #include <algorithm>
@@ -70,7 +71,7 @@ void PokeHubPanel::preload()
                 visit(quickWindow->contentItem());
             });
         }
-        QTimer::singleShot(800, this, [this, shot] {
+        QTimer::singleShot(2000, this, [this, shot] {
             const bool ok = quickWindow && quickWindow->grabWindow().save(shot);
             nuzlocke::Log::write(std::string("Bildschirmfoto ") + (ok ? "gespeichert: " : "fehlgeschlagen: ") + shot.toStdString());
         });
@@ -90,6 +91,7 @@ bool PokeHubPanel::ensureCreated()
     timer.start();
 
     engine = new QQmlApplicationEngine(this);
+    pokehub::installNetworkCache(engine);
     // QML-Fehler und -Warnungen ins PokéHub-Log (das Programm hat kein Konsolenfenster)
     connect(engine, &QQmlEngine::warnings, this, [](const QList<QQmlError>& list) {
         for (const QQmlError& e : list)

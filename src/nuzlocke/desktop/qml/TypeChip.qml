@@ -1,62 +1,50 @@
-// PokéHub Emu – farbiges Typ-Kärtchen („Feuer“). Antippbar; markiert, wenn ausgewählt.
+// PokéHub Emu – Typ-Kärtchen wie im Hub (.chip): dezent in der Typfarbe getönt, mit Symbol.
+// Ausgewählt: kräftiger getönt und heller Rand. Nicht antippbare Kärtchen (enabled: false) sind reine Anzeige.
 import QtQuick
 import QtQuick.Controls.Material
+import QtQuick.Layouts
 
 AbstractButton {
     id: chip
     property int typeId: -1
     property bool selected: false
     property bool small: false
-    property bool removable: false   // zeigt ein ✕ (z. B. in den Auswahlfeldern)
-    property string badge: ""        // kleine Markierung oben rechts, z. B. „A“ / „V“
 
-    implicitHeight: small ? 28 : 38
-    implicitWidth: label.implicitWidth + (small ? 18 : 24)
+    readonly property color tc: Theme.typeColor(typeId)
+
+    implicitHeight: small ? 30 : 42
+    implicitWidth: row.implicitWidth + leftPadding + rightPadding
+    leftPadding: small ? 5 : 6
+    rightPadding: small ? 10 : 12
     focusPolicy: Qt.NoFocus
+    hoverEnabled: enabled
+
+    scale: down ? 0.97 : 1
+    Behavior on scale { NumberAnimation { duration: 90 } }
 
     background: Rectangle {
-        radius: chip.small ? 7 : 9
-        color: Theme.typeColor(chip.typeId)
-        border.width: chip.selected ? 2 : 0
-        border.color: Theme.text
-
-        // Hell-Schimmer beim Drüberfahren/Drücken
-        Rectangle {
-            anchors.fill: parent
-            radius: parent.radius
-            color: "white"
-            opacity: chip.down ? 0.22 : (chip.hovered ? 0.10 : 0)
-        }
-
-        Rectangle {
-            visible: chip.badge !== ""
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.rightMargin: -5
-            anchors.topMargin: -6
-            width: Math.max(18, badgeText.implicitWidth + 8)
-            height: 18
-            radius: 9
-            color: Theme.text
-            Label {
-                id: badgeText
-                anchors.centerIn: parent
-                text: chip.badge
-                font.pixelSize: 10
-                font.weight: Font.Bold
-                color: Theme.bg
-            }
-        }
+        radius: chip.small ? 9 : 12
+        color: Qt.rgba(chip.tc.r, chip.tc.g, chip.tc.b, chip.selected ? 0.48 : chip.hovered ? 0.30 : 0.16)
+        border.width: 1
+        border.color: chip.selected ? Qt.rgba(1, 1, 1, 0.8)
+                                    : Qt.rgba(chip.tc.r, chip.tc.g, chip.tc.b, chip.hovered ? 0.75 : 0.45)
+        Behavior on color { ColorAnimation { duration: 120 } }
     }
 
-    contentItem: Label {
-        id: label
-        text: chip.text + (chip.removable ? "  ✕" : "")
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
-        font.pixelSize: chip.small ? 12 : 13
-        font.weight: Font.DemiBold
-        color: Theme.onColor(Theme.typeColor(chip.typeId))
-        elide: Text.ElideRight
+    contentItem: RowLayout {
+        id: row
+        spacing: chip.small ? 6 : 8
+        TypeIcon {
+            typeId: chip.typeId
+            size: chip.small ? 20 : 28
+        }
+        Label {
+            Layout.fillWidth: true
+            text: chip.text
+            font.pixelSize: chip.small ? 12 : 13
+            font.weight: Font.Bold
+            color: Theme.text
+            elide: Text.ElideRight
+        }
     }
 }

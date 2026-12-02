@@ -4,15 +4,23 @@
 #   z. B. scripts/shot.sh /tmp/typen.png types '{"atk":9,"def1":11,"def2":3}' 400
 # Hinweis: Das Spielfenster blitzt dabei kurz auf.
 # Umgebungsvariablen kommen aus Git Bash nicht in MSYS2 an → sie stehen direkt im Befehl.
+# Läuft PokeHubEmu schon (z. B. Nico spielt), bricht das Skript ab – es beendet nie fremde Instanzen.
 set -u
+pids() { tasklist //FI "IMAGENAME eq PokeHubEmu.exe" //FO CSV //NH 2>/dev/null | grep -i pokehubemu | cut -d'"' -f4; }
+if [ -n "$(pids)" ]; then
+    echo "PokeHubEmu läuft bereits – Abbruch (bitte zuerst schließen)." >&2
+    exit 1
+fi
+
 target="$1"; page="${2:-}"; props="${3:-}"; scroll="${4:-0}"
 rm -f "$target"
 wtarget="$(cygpath -w "$(realpath -m "$target")")"
 vars="POKEHUB_SHOT='$wtarget' POKEHUB_SHOT_PAGE='$page' POKEHUB_SHOT_PROPS='$props' POKEHUB_SHOT_SCROLL='$scroll'"
 MSYSTEM=UCRT64 /c/msys64/usr/bin/bash.exe -lc "cd \"\$(cygpath -u '$(pwd -W)')\" && $vars ./build/PokeHubEmu.exe" > /dev/null 2>&1 &
-for _ in $(seq 1 20); do
+for _ in $(seq 1 25); do
     ping -n 2 127.0.0.1 > /dev/null
     grep -q "Bildschirmfoto" build/pokehub.log 2> /dev/null && break
 done
-taskkill //IM PokeHubEmu.exe //F > /dev/null 2>&1
+# nur die selbst gestartete Instanz beenden (vorher lief keine – siehe oben)
+for pid in $(pids); do taskkill //PID "$pid" //F > /dev/null 2>&1; done
 grep -E "QML|Bildschirmfoto|Oberfläche|Spieldaten" build/pokehub.log
