@@ -223,6 +223,7 @@ QVariantMap PokeHubBridge::speciesDetail(int id, int form) const
         note = s.forms[form].types != s.types ? "Anderer Typ, sonst Werte wie die Grundform."
                                               : "Nur das Aussehen ist anders – Werte wie die Grundform.";
     out["formNote"] = note;
+    out["hasFemale"] = s.femaleSprite && !hasForm;   // ♂/♀-Umschalter (nur Grundform)
 
     // Formen (nur wenn es welche mit eigenen Werten gibt)
     QVariantList forms;

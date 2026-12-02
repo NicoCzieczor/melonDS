@@ -39,7 +39,7 @@ QtObject {
         [4, 0, 104.5, 110],   // Normal
         [0, 1, 114, 108],     // Kampf
         [1, 2, 105, 102],     // Flug
-        [3, 2, 113, 103],     // Gift
+        [2, 3, 118.9, 95.8],  // Gift (magenta Totenkopf – im Hub fälschlich die Psycho-Spirale)
         [0, 3, 108, 96.5],    // Boden
         [1, 3, 104, 94],      // Gestein
         [0, 2, 111, 102.5],   // Käfer
@@ -49,7 +49,7 @@ QtObject {
         [2, 0, 115, 110.5],   // Wasser
         [0, 0, 115, 109],     // Pflanze
         [3, 0, 112, 111],     // Elektro
-        [4, 2, 105, 105],     // Psycho
+        [3, 2, 112.8, 102.7], // Psycho (rosa Spirale – im Hub fälschlich das TCG-Auge [4, 2])
         [3, 3, 116, 95.5],    // Eis
         [3, 1, 112, 108],     // Drache
         [1, 1, 106, 107],     // Unlicht
@@ -58,8 +58,13 @@ QtObject {
 
     // Pokémon-Sprites aus Platin (PokeAPI, wie im Hub online geladen und zwischengespeichert). Formen haben eigene
     // PokeAPI-Nummern (z. B. 10007 = Giratina-Urform).
-    function spriteUrl(id) {
-        return id > 0 ? "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iv/platinum/" + id + ".png" : ""
+    // id: Zahl oder Name („392“, „10007“, „493-flying“, „201-b“). female: weibliches Sprite (nur Grundform, 93 Pokémon)
+    function spriteUrl(id, female) {
+        const name = String(id ?? "")
+        if (name === "" || name === "0" || name === "undefined")
+            return ""
+        return "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iv/platinum/"
+             + (female ? "female/" : "") + name + ".png"
     }
     // Wertebalken wie im Hub (PokemonInfo statBarColor)
     function statColor(v) { return v < 50 ? "#F87171" : v < 80 ? "#FBBF24" : v < 100 ? "#A3E635" : "#34D399" }
@@ -71,9 +76,10 @@ QtObject {
              : [tint(window, "#488488", 0.40), "#6dd8d8", "Status"]
     }
 
-    // Typfarben wie im Hub (TYPE_HEX in SaveViewer/main.js), Reihenfolge 0 Normal … 16 Unlicht, 17 ???
-    readonly property var typeColors: ['#bbbbaa', '#bb5544', '#96caff', '#9553cd', '#a67439', '#bbaa66', '#92c12a',
-        '#6e4370', '#aaaabb', '#ff421c', '#2c9be3', '#62bc5a', '#ffdc00', '#ff6380', '#74cfc0', '#5670be', '#4e4545', '#68a090']
+    // Typfarben = Kreisfarbe des jeweiligen Typ-Symbols in Types.png (ausgelesen, Median eines Rings im Kreis) –
+    // so passen Plakette und Symbol zusammen. Reihenfolge 0 Normal … 16 Unlicht, 17 ???
+    readonly property var typeColors: ["#eeece1", "#d84f19", "#baa6fc", "#cc49e2", "#e5ba60", "#b47307", "#9bce2f",
+        "#6c3eca", "#9ba1a8", "#eb2e26", "#0784e7", "#21a34c", "#f4e411", "#fd509a", "#87dbec", "#ccb001", "#1f495f", "#68a190"]
     function typeColor(t) { return t >= 0 && t < typeColors.length ? typeColors[t] : "#888888" }
     // Schrift auf einer farbigen Fläche: dunkel auf hellen Farben (Elektro, Eis …), sonst weiß
     function onColor(c) {

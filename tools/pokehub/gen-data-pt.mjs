@@ -320,6 +320,8 @@ for (let id = 1; id < SPECIES.list.length; id++) {
     categoryDe: d.pokedex_data?.de?.category || '',
     categoryEn: (d.pokedex_data?.en?.category || '').replace(/ Pokémon$/, ''),
     heightDm: api ? Number(api.height) : null,
+    // Weibchen sieht anders aus (Gen 4: 93 Pokémon, Liste aus Hub data-pt.js femaleSprites) → eigenes Sprite
+    ...(PT.femaleSprites.includes(id) ? { femaleSprite: true } : {}),
     weightHg: api ? Number(api.weight) : null,
     ...speciesEntry(d),
     evolutions: (d.evolutions || []).map(evolution),

@@ -116,6 +116,7 @@ struct SpeciesInfo : BattleData
     std::string de, en;
     std::string categoryDe, categoryEn;  // „Flamme“ (Flamme-Pokémon)
     std::string formDe, formEn;          // Name der Grundform, falls es Formen gibt („Wandelform“)
+    bool femaleSprite = false;           // Weibchen sieht anders aus (eigenes Sprite, z. B. Hippopotas)
     std::vector<Evolution> evolutions;
     std::vector<FormInfo> forms;         // nur Formen mit eigenen Werten (Deoxys, Burmadame, Giratina, Shaymin, Rotom)
     std::vector<WildEncounter> wild;     // leer = nicht wild anzutreffen

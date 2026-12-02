@@ -1,5 +1,7 @@
-// PokéHub Emu – Umschalter aus einem Stück (Formen, Attacken-Reiter): gewählter Teil in Akzentfarbe, alles deckend.
-// options: [{ value, text }], current: gewählter value. fill: true = volle Breite mit gleich breiten Teilen.
+// PokéHub Emu – Umschalter aus einem Stück (Formen, Attacken-Reiter, ♂/♀): gewählter Teil in Akzentfarbe, alles deckend.
+// options: [{ value, text }], current: gewählter value.
+// fill: true = volle Breite mit gleich breiten Teilen. maxWidth: passt der Umschalter nicht hinein (Burmy: drei lange
+// Namen), werden die Teile gleich breit und schmaler statt über den Rand zu ragen.
 import QtQuick
 import QtQuick.Controls.Material
 
@@ -8,10 +10,21 @@ Rectangle {
     property var options: []
     property var current
     property bool fill: false
+    property real maxWidth: 0
+    property int partMinWidth: 96
     signal picked(var value)
 
+    FontMetrics {
+        id: metrics
+        font.pixelSize: 13
+        font.weight: Font.Bold
+    }
+    function naturalPart(text) { return Math.max(partMinWidth, Math.ceil(metrics.advanceWidth(text)) + 28) }
+    readonly property real naturalWidth: options.reduce((sum, o) => sum + naturalPart(o.text), 0) + 8
+    readonly property bool squeeze: !fill && maxWidth > 0 && naturalWidth > maxWidth
+
     implicitHeight: 38
-    implicitWidth: fill ? 0 : row.implicitWidth + 8
+    implicitWidth: fill ? 0 : squeeze ? maxWidth : naturalWidth
     radius: height / 2
     color: Theme.surface
     border.color: Theme.line
@@ -20,14 +33,14 @@ Rectangle {
         id: row
         x: 4
         y: 4
-        width: seg.fill ? seg.width - 8 : implicitWidth
+        width: seg.width - 8
         Repeater {
             model: seg.options
             AbstractButton {
                 id: part
                 required property var modelData
                 readonly property bool on: modelData.value === seg.current
-                width: seg.fill ? row.width / Math.max(1, seg.options.length) : Math.max(96, label.implicitWidth + 28)
+                width: seg.fill || seg.squeeze ? row.width / Math.max(1, seg.options.length) : seg.naturalPart(modelData.text)
                 height: seg.height - 8
                 hoverEnabled: true
                 focusPolicy: Qt.NoFocus
@@ -38,13 +51,13 @@ Rectangle {
                     Behavior on color { ColorAnimation { duration: 120 } }
                 }
                 contentItem: Label {
-                    id: label
                     text: part.modelData.text
+                    leftPadding: seg.squeeze ? 4 : 0
+                    rightPadding: seg.squeeze ? 4 : 0
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
-                    font.pixelSize: 13
-                    font.weight: Font.Bold
+                    font: metrics.font
                     color: part.on ? Theme.accentText : Theme.muted
                 }
             }

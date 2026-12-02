@@ -143,6 +143,7 @@ std::unique_ptr<GameData> GameData::fromJson(const std::string& text, std::strin
                 info.categoryEn = get<std::string>(s, "categoryEn");
                 info.formDe = get<std::string>(s, "formDe");
                 info.formEn = get<std::string>(s, "formEn");
+                info.femaleSprite = get<bool>(s, "femaleSprite");
                 readBattleData(s, info);
                 for (const json& e : s.at("evolutions"))
                 {

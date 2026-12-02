@@ -1,5 +1,5 @@
 // PokéHub Emu – Typ-Plakette: volle Typfarbe mit rundem Symbol, Schrift dunkel auf hellen Typen (Elektro, Eis …).
-// Ausgewählt: weißer Ring. Nicht antippbare Plaketten (enabled: false) sind reine Anzeige.
+// Ausgewählt: weißer Ring mit Abstand. Nicht antippbare Plaketten (enabled: false) sind reine Anzeige.
 import QtQuick
 import QtQuick.Controls.Material
 import QtQuick.Layouts
@@ -22,11 +22,22 @@ AbstractButton {
     scale: down ? 0.97 : 1
     Behavior on scale { NumberAnimation { duration: 90 } }
 
-    background: Rectangle {
-        radius: height / 2
-        color: chip.hovered ? Qt.lighter(chip.tc, 1.12) : chip.tc
-        border.width: chip.selected ? 3 : 0
-        border.color: "#ffffff"
+    background: Item {
+        // Auswahl: weißer Ring mit kleinem Abstand – sichtbar auf jeder Typfarbe (auch auf dem fast weißen Normal)
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -4
+            radius: height / 2
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.text
+            visible: chip.selected
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: height / 2
+            color: chip.hovered ? Qt.lighter(chip.tc, 1.12) : chip.tc
+        }
     }
 
     contentItem: RowLayout {

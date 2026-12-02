@@ -10,6 +10,7 @@ Page {
     property int speciesId: 1
     property int form: -1
     property string moveTab: "level"
+    property bool female: false      // weibliches Sprite zeigen (nur bei Pokémon mit Geschlechtsunterschied)
 
     readonly property var info: Hub.speciesDetail(speciesId, form)
     title: info.name || ""
@@ -37,15 +38,30 @@ Page {
 
             // ── Steckbrief ──
             Card {
-                // Nur das Sprite, groß und mittig (Nico: kein Kreis, kein Schein – einfach das Bild)
-                Image {
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: 160
+                // Nur das Sprite, groß und mittig (Nico: kein Kreis, kein Schein – einfach das Bild).
+                // Oben rechts ♂/♀, wenn das Weibchen anders aussieht (Gen 4: 93 Pokémon, z. B. Hippopotas)
+                Item {
+                    Layout.fillWidth: true
                     Layout.preferredHeight: 160
-                    source: Theme.spriteUrl(page.info.sprite)
-                    asynchronous: true
-                    smooth: false        // Pixelgrafik scharf auf das Doppelte vergrößern
-                    fillMode: Image.PreserveAspectFit
+                    Image {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 160
+                        height: 160
+                        source: Theme.spriteUrl(page.info.sprite, page.female && page.info.hasFemale)
+                        asynchronous: true
+                        smooth: false        // Pixelgrafik scharf auf das Doppelte vergrößern
+                        fillMode: Image.PreserveAspectFit
+                    }
+                    Segmented {
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        visible: page.info.hasFemale === true
+                        height: 32
+                        partMinWidth: 36
+                        options: [{ value: false, text: "♂" }, { value: true, text: "♀" }]
+                        current: page.female
+                        onPicked: (value) => page.female = value
+                    }
                 }
                 Label {
                     Layout.fillWidth: true
@@ -84,6 +100,7 @@ Page {
                 // beides mittig
                 Segmented {
                     Layout.alignment: Qt.AlignHCenter
+                    maxWidth: parent ? parent.width : 0
                     visible: forms.length > 0 && forms.length <= 3
                     readonly property var forms: page.info.forms || []
                     options: forms.map(f => ({ value: f.index, text: f.name }))
