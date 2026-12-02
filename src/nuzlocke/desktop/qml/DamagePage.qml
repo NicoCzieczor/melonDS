@@ -28,6 +28,17 @@ Page {
     property var move: null            // { id, name, type, cat, power, varPower }
     property int power: 0              // eigene Stärke bei variabler Stärke
     property bool pickingMove: move === null
+
+    // Datenquelle umgeschaltet → gewählte Attacke mit den neuen Werten (Typ/Stärke können in der ROM anders sein)
+    Connections {
+        target: Hub
+        function onDataChanged() {
+            if (!page.move)
+                return
+            const m = Hub.damageMove(page.move.id)
+            page.move = m.id ? m : null
+        }
+    }
     // ── Verteidiger ──
     property int defSpecies: 0
     property int defForm: -1
@@ -50,18 +61,18 @@ Page {
     property bool pinch: false
 
     readonly property bool physical: move ? move.cat === "phys" : true
-    readonly property var atkAbilities: atkSpecies > 0 ? Hub.abilityOptions(atkSpecies, atkForm) : []
-    readonly property var defAbilities: defSpecies > 0 ? Hub.abilityOptions(defSpecies, defForm) : []
+    readonly property var atkAbilities: atkSpecies > 0 ? (Hub.revision, Hub.abilityOptions(atkSpecies, atkForm)) : []
+    readonly property var defAbilities: defSpecies > 0 ? (Hub.revision, Hub.abilityOptions(defSpecies, defForm)) : []
     readonly property string moveTypeKey: move && Hub.types[move.type] ? Hub.types[move.type].key : ""
     readonly property bool pinchPossible: atkAbilities.some(a => a.value === atkAbilityEff && a.pinch !== "" && a.pinch === moveTypeKey)
-    readonly property var moves: Hub.moveOptions(atkSpecies, atkForm, moveSearch.text)
-    readonly property var result: atkSpecies > 0 && defSpecies > 0 && move ? Hub.damage({
+    readonly property var moves: (Hub.revision, Hub.moveOptions(atkSpecies, atkForm, moveSearch.text))
+    readonly property var result: atkSpecies > 0 && defSpecies > 0 && move ? (Hub.revision, Hub.damage({
         atk: { species: atkSpecies, form: atkForm, level: atkLevel, nature: atkNature, iv: atkIv, ev: atkEv,
                stageAtk: atkStageAtk, stageSpA: atkStageSpA, stageSpe: atkStageSpe, ability: atkAbilityEff, item: atkItem, par: atkPar },
         def: { species: defSpecies, form: defForm, level: defLevel, nature: defNature, iv: defIv, ev: defEv,
                stageDef: defStageDef, stageSpD: defStageSpD, stageSpe: defStageSpe, ability: defAbilityEff, item: defItem, par: defPar },
         move: move.id, power: power, burn: burn, screens: screens, weather: weather, pinch: pinchPossible && pinch, hp: defHp
-    }) : null
+    })) : null
 
     // Wirksame Fähigkeit: die gewählte, wenn das Pokémon sie hat, sonst seine erste. Berechnet statt in einem
     // Änderungs-Handler gesetzt – das hätte während der Ergebnis-Berechnung geschrieben (Bindungsschleife).
@@ -120,7 +131,7 @@ Page {
                     Picker {
                         Layout.fillWidth: true
                         label: "Item"
-                        options: Hub.itemOptions(page.atkSpecies, true)
+                        options: (Hub.revision, Hub.itemOptions(page.atkSpecies, true))
                         current: page.atkItem
                         onPicked: (v) => page.atkItem = v
                     }
@@ -186,7 +197,7 @@ Page {
                             color: Theme.muted
                         }
                     }
-                    SmallButton { text: "Ändern"; onClicked: { page.pickingMove = true; moveSearch.forceActiveFocus() } }
+                    SmallButton { text: "Ändern"; onClicked: { page.pickingMove = true; moveSearch.focusInput() } }
                 }
                 Stepper {
                     visible: !page.pickingMove && page.move !== null && page.move.varPower
@@ -197,29 +208,12 @@ Page {
                     step: 5
                     onEdited: (v) => page.power = v
                 }
-                Rectangle {
-                    Layout.fillWidth: true
+                SearchBox {
+                    id: moveSearch
                     visible: page.pickingMove
-                    implicitHeight: 46
-                    radius: 23
-                    color: Theme.surface
-                    border.width: moveSearch.activeFocus ? 2 : 1
-                    border.color: moveSearch.activeFocus ? Theme.accent : Theme.line
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 16
-                        anchors.rightMargin: 12
-                        spacing: 8
-                        Label { text: "⌕"; font.pixelSize: 20; color: Theme.muted }
-                        TextField {
-                            id: moveSearch
-                            Layout.fillWidth: true
-                            placeholderText: text === "" ? (page.atkSpecies > 0 ? "Attacke suchen (lernbare zuerst)" : "Attacke suchen") : ""
-                            background: null
-                            font.pixelSize: 15
-                            selectByMouse: true
-                        }
-                    }
+                    placeholder: page.atkSpecies > 0 ? "Attacke suchen (lernbare zuerst)" : "Attacke suchen"
+                    actionText: page.move !== null ? "Abbrechen" : ""
+                    onAction: { page.pickingMove = false; moveSearch.clear() }
                 }
                 Label {
                     visible: page.pickingMove && moveSearch.text === "" && page.atkSpecies === 0
@@ -355,7 +349,7 @@ Page {
                     Picker {
                         Layout.fillWidth: true
                         label: "Item"
-                        options: Hub.itemOptions(page.defSpecies, false)
+                        options: (Hub.revision, Hub.itemOptions(page.defSpecies, false))
                         current: page.defItem
                         onPicked: (v) => page.defItem = v
                     }

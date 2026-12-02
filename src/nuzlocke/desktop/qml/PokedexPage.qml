@@ -10,7 +10,7 @@ Page {
     background: Rectangle { color: Theme.bg }
 
     property alias query: search.text      // auch zum Vorbelegen (z. B. Bildschirmfotos)
-    readonly property var results: Hub.searchSpecies(search.text)
+    readonly property var results: (Hub.revision, Hub.searchSpecies(search.text))
 
     function open(id) {
         page.StackView.view.push(Qt.resolvedUrl("PokemonPage.qml"), { speciesId: id })
@@ -21,45 +21,12 @@ Page {
         spacing: 0
 
         // Suche
-        Rectangle {
-            Layout.fillWidth: true
+        SearchBox {
+            id: search
             Layout.margins: Theme.pad
             Layout.bottomMargin: 8
-            implicitHeight: 46
-            radius: 23
-            color: Theme.window
-            border.width: search.activeFocus ? 2 : 1
-            border.color: search.activeFocus ? Theme.accent : Theme.line
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 16
-                anchors.rightMargin: 8
-                spacing: 8
-                Label {
-                    text: "⌕"
-                    font.pixelSize: 20
-                    color: Theme.muted
-                }
-                TextField {
-                    id: search
-                    Layout.fillWidth: true
-                    // Platzhalter nur bei leerem Feld (sonst schiebt Material ihn nach oben und schneidet ihn ab)
-                    placeholderText: text === "" ? "Name oder Nummer" : ""
-                    background: null
-                    font.pixelSize: 15
-                    selectByMouse: true
-                    Keys.onReturnPressed: if (page.results.length > 0) page.open(page.results[0].id)
-                }
-                ToolButton {
-                    visible: search.text !== ""
-                    icon.source: "qrc:/pokehub/icons/close.svg"
-                    icon.color: Theme.muted
-                    icon.width: 16
-                    icon.height: 16
-                    onClicked: search.clear()
-                }
-            }
+            placeholder: "Name oder Nummer"
+            onAccepted: if (page.results.length > 0) page.open(page.results[0].id)
         }
 
         Label {

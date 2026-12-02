@@ -14,8 +14,8 @@ ColumnLayout {
     signal chosen(int id)
     signal formChosen(int form)
 
-    readonly property var info: speciesId > 0 ? Hub.speciesDetail(speciesId, form) : null
-    readonly property var matches: picking ? Hub.searchSpecies(search.text).slice(0, 6) : []
+    readonly property var info: speciesId > 0 ? (Hub.revision, Hub.speciesDetail(speciesId, form)) : null
+    readonly property var matches: picking ? (Hub.revision, Hub.searchSpecies(search.text)).slice(0, 6) : []
 
     Layout.fillWidth: true
     spacing: 8
@@ -73,7 +73,7 @@ ColumnLayout {
             focusPolicy: Qt.NoFocus
             hoverEnabled: true
             text: "Ändern"
-            onClicked: { picker.picking = true; search.forceActiveFocus() }
+            onClicked: { picker.picking = true; search.focusInput() }
             background: Rectangle { radius: 16; color: change.hovered ? Theme.surfaceHover : Theme.surface }
             contentItem: Label {
                 text: change.text
@@ -95,44 +95,13 @@ ColumnLayout {
     }
 
     // suchen
-    Rectangle {
-        Layout.fillWidth: true
+    SearchBox {
+        id: search
         visible: picker.picking
-        implicitHeight: 46
-        radius: 23
-        color: Theme.surface
-        border.width: search.activeFocus ? 2 : 1
-        border.color: search.activeFocus ? Theme.accent : Theme.line
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 16
-            anchors.rightMargin: 12
-            spacing: 8
-            Label { text: "⌕"; font.pixelSize: 20; color: Theme.muted }
-            TextField {
-                id: search
-                Layout.fillWidth: true
-                // Platzhalter nur bei leerem Feld (sonst schiebt Material ihn nach oben und schneidet ihn ab)
-                placeholderText: text === "" ? picker.placeholder : ""
-                background: null
-                font.pixelSize: 15
-                selectByMouse: true
-                Keys.onReturnPressed: if (picker.matches.length > 0) picker.choose(picker.matches[0].id)
-            }
-            Label {
-                visible: picker.speciesId > 0
-                text: "Abbrechen"
-                font.pixelSize: 12
-                font.weight: Font.Bold
-                color: Theme.muted
-                MouseArea {
-                    anchors.fill: parent
-                    anchors.margins: -8
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: { picker.picking = false; search.clear() }
-                }
-            }
-        }
+        placeholder: picker.placeholder
+        actionText: picker.speciesId > 0 ? "Abbrechen" : ""
+        onAccepted: if (picker.matches.length > 0) picker.choose(picker.matches[0].id)
+        onAction: { picker.picking = false; search.clear() }
     }
     Repeater {
         model: picker.matches

@@ -1,4 +1,4 @@
-// PokéHub Emu – Pokédex-Detailseite (Vorlage: Hub PokemonInfo/). Platin-Originaldaten aus nuzlocke-core (Hub.speciesDetail).
+// PokéHub Emu – Pokédex-Detailseite (Vorlage: Hub PokemonInfo/). Daten (Original oder aus der ROM) aus nuzlocke-core (Hub.speciesDetail).
 // Reihenfolge wie im Hub: Steckbrief, Basiswerte, Typ-Wirkung, Fähigkeiten, Entwicklung, Attacken, Fundorte, Details.
 import QtQuick
 import QtQuick.Controls.Material
@@ -12,7 +12,7 @@ Page {
     property string moveTab: "level"
     property bool female: false      // weibliches Sprite zeigen (nur bei Pokémon mit Geschlechtsunterschied)
 
-    readonly property var info: Hub.speciesDetail(speciesId, form)
+    readonly property var info: (Hub.revision, Hub.speciesDetail(speciesId, form))
     title: info.name || ""
     background: Rectangle { color: Theme.bg }
 
@@ -354,7 +354,7 @@ Page {
                 kicker: "Fundorte in " + Hub.gameName
                 sub: (page.info.encounters || []).length === 0
                      ? "Nicht wild anzutreffen – z. B. Starter, Geschenk, Entwicklung, Ei oder besondere Begegnung."
-                     : "Wilde Pokémon (Originaldaten)"
+                     : "Wilde Pokémon (" + Hub.dataLabel + ")"
                 Repeater {
                     model: page.info.encounters || []
                     ColumnLayout {

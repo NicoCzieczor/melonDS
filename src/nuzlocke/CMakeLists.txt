@@ -10,7 +10,9 @@ add_library(nuzlocke_core STATIC
     core/game_data.cpp
     core/games.cpp
     core/log.cpp
+    core/nds_rom.cpp
     core/pokedex.cpp
+    core/rom_data.cpp
     core/session.cpp
     core/type_calc.cpp
 )

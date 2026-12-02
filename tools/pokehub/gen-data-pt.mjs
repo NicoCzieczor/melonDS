@@ -245,7 +245,8 @@ function speciesEntry(d) {
   return {
     types: [...new Set(d.types.map(typeIndex))],
     stats: STAT_ORDER.map(k => d.base_stats[k]),
-    abilities: d.abilities.filter(a => a !== 'ABILITY_NONE').map(a => ABILITIES.id[a]),
+    // gleiche Fähigkeit doppelt (Aquana, Libelldra …) nur einmal – so steht es auch in der ROM
+    abilities: [...new Set(d.abilities.filter(a => a !== 'ABILITY_NONE').map(a => ABILITIES.id[a]))],
     catchRate: d.catch_rate,
     baseExp: d.base_exp_reward,
     evYield: STAT_ORDER.map(k => d.ev_yields[k]),

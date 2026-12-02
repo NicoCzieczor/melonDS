@@ -14,7 +14,11 @@
 #include "nuzlocke/core/catch_calc.h"
 #include "nuzlocke/core/damage_calc.h"
 #include "nuzlocke/core/game_data.h"
+#include "nuzlocke/core/rom_data.h"
 #include "nuzlocke/core/type_calc.h"
+
+#include <cstdlib>
+#include <iterator>
 #include "nuzlocke/third_party/nlohmann/json.hpp"
 
 using namespace nuzlocke;
@@ -137,6 +141,49 @@ static int checkDamage(const GameData& data, const char* casesFile)
     return 0;
 }
 
+// ROM lesen und mit den Originaldaten vergleichen (Original-ROM → überall 0 Abweichungen)
+static int checkRom(const GameData& data, const char* romFile)
+{
+    std::ifstream in(romFile, std::ios::binary);
+    if (!in)
+    {
+        std::cerr << "ROM nicht lesbar: " << romFile << "\n";
+        return 2;
+    }
+    const std::vector<uint8_t> rom((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    RomDataReport rep;
+    std::string error;
+    auto d = gameDataFromRom(data, rom.data(), rom.size(), &rep, &error);
+    if (!d)
+    {
+        std::cerr << "Fehler: " << error << "\n";
+        return 1;
+    }
+    // Felder, die der Bericht nicht zählt, zusätzlich einzeln prüfen
+    int ev = 0, held = 0, hatch = 0, friend_ = 0, forms = 0, firstWild = 0;
+    for (int id = 1; id <= data.speciesCount(); id++)
+    {
+        const auto& a = data.species[id];
+        const auto& b = d->species[id];
+        ev += a.evYield != b.evYield;
+        held += a.heldItems != b.heldItems;
+        hatch += a.hatchCycles != b.hatchCycles;
+        friend_ += a.friendship != b.friendship;
+        for (size_t f = 0; f < a.forms.size(); f++)
+            forms += a.forms[f].stats != b.forms[f].stats || a.forms[f].types != b.forms[f].types
+                     || a.forms[f].abilities != b.forms[f].abilities || a.forms[f].learnset.level != b.forms[f].learnset.level;
+        if (std::getenv("POKEHUB_DIFF") && (a.stats != b.stats || a.types != b.types || a.abilities != b.abilities || a.catchRate != b.catchRate || a.baseExp != b.baseExp || a.gender != b.gender || a.growth != b.growth || a.eggGroups != b.eggGroups))
+            std::cerr << id << " " << a.de << ": stats " << (a.stats != b.stats) << " types " << (a.types != b.types) << " abil " << (a.abilities != b.abilities) << "(" << a.abilities.size() << "/" << b.abilities.size() << ") catch " << (a.catchRate != b.catchRate) << " exp " << (a.baseExp != b.baseExp) << " gender " << (a.gender != b.gender) << " growth " << (a.growth != b.growth) << " egg " << (a.eggGroups != b.eggGroups) << "(" << a.eggGroups.size() << "/" << b.eggGroups.size() << ")\n";
+        if (!firstWild && a.wild.size() != b.wild.size())
+            firstWild = id;
+    }
+    std::cout << "{\"code\":\"" << rep.gameCode << "\",\"species\":" << rep.speciesChanged << ",\"learnsets\":" << rep.learnsetsChanged
+              << ",\"evolutions\":" << rep.evolutionsChanged << ",\"moves\":" << rep.movesChanged << ",\"wild\":" << rep.wildChanged
+              << ",\"evYield\":" << ev << ",\"heldItems\":" << held << ",\"hatch\":" << hatch << ",\"friendship\":" << friend_
+              << ",\"forms\":" << forms << ",\"firstWildDiff\":" << firstWild << "}\n";
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 3)
@@ -168,6 +215,8 @@ int main(int argc, char** argv)
         return checkCatch(*data, argv[3]);
     if (what == "damage" && argc >= 4)
         return checkDamage(*data, argv[3]);
+    if (what == "rom" && argc >= 4)
+        return checkRom(*data, argv[3]);
 
     std::cerr << "Unbekannte Prüfung: " << what << "\n";
     return 2;

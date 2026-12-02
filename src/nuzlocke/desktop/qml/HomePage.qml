@@ -38,8 +38,31 @@ Page {
                     color: Theme.text
                 }
                 Label {
-                    text: Hub.gameName + " · Originaldaten"
+                    text: Hub.gameName + " · " + Hub.dataLabel
                     font.pixelSize: 13
+                    color: Theme.muted
+                }
+            }
+
+            // Datenquelle: nur sichtbar, wenn das geladene Spiel lesbare Daten hat (z. B. randomisiertes Platin)
+            Card {
+                visible: Hub.romAvailable
+                kicker: "Daten"
+                Segmented {
+                    Layout.alignment: Qt.AlignHCenter
+                    options: [{ value: "original", text: "Original" }, { value: "rom", text: "Aus dem Spiel" }]
+                    current: Hub.dataSource
+                    onPicked: value => Hub.dataSource = value
+                }
+                Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: Hub.dataSource !== "rom"
+                          ? "Werte, Attacken, Entwicklungen und Fundorte wie im normalen " + Hub.gameName + "."
+                          : "Werte, Attacken, Entwicklungen und Fundorte aus der geladenen ROM. "
+                            + (Hub.romSummary === "" ? "Sie sind identisch mit dem Original." : "Anders als im Original: " + Hub.romSummary + ".")
+                    font.pixelSize: 12
                     color: Theme.muted
                 }
             }

@@ -24,14 +24,14 @@ Page {
     property bool picking: speciesId === 0
     property alias query: search.text
 
-    readonly property var mon: speciesId > 0 ? Hub.speciesDetail(speciesId, -1) : null
-    readonly property var result: speciesId > 0 ? Hub.catchChances({
+    readonly property var mon: speciesId > 0 ? (Hub.revision, Hub.speciesDetail(speciesId, -1)) : null
+    readonly property var result: speciesId > 0 ? (Hub.revision, Hub.catchChances({
         species: speciesId, level: level, hp: hp, falseSwipe: falseSwipe, status: status,
-        firstTurn: firstTurn, dark: dark, diving: diving, caught: caught, turn: turn }) : null
+        firstTurn: firstTurn, dark: dark, diving: diving, caught: caught, turn: turn })) : null
     // nach Chance sortiert, bei Gleichstand in Spiel-Reihenfolge (die JS-Sortierung in QML ist nicht stabil)
     readonly property var balls: result ? result.balls.map((b, i) => Object.assign({ order: i }, b))
                                           .sort((a, b) => (b.probability - a.probability) || (a.order - b.order)) : []
-    readonly property var matches: picking ? Hub.searchSpecies(search.text).slice(0, 8) : []
+    readonly property var matches: picking ? (Hub.revision, Hub.searchSpecies(search.text)).slice(0, 8) : []
 
     function choose(id) {
         speciesId = id
@@ -118,7 +118,7 @@ Page {
                         focusPolicy: Qt.NoFocus
                         hoverEnabled: true
                         text: "Ändern"
-                        onClicked: { page.picking = true; search.forceActiveFocus() }
+                        onClicked: { page.picking = true; search.focusInput() }
                         background: Rectangle { radius: 16; color: change.hovered ? Theme.surfaceHover : Theme.surface }
                         contentItem: Label {
                             text: change.text
@@ -131,31 +131,11 @@ Page {
                 }
 
                 // suchen
-                Rectangle {
-                    Layout.fillWidth: true
+                SearchBox {
+                    id: search
                     visible: page.picking
-                    implicitHeight: 46
-                    radius: 23
-                    color: Theme.surface
-                    border.width: search.activeFocus ? 2 : 1
-                    border.color: search.activeFocus ? Theme.accent : Theme.line
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 16
-                        anchors.rightMargin: 12
-                        spacing: 8
-                        Label { text: "⌕"; font.pixelSize: 20; color: Theme.muted }
-                        TextField {
-                            id: search
-                            Layout.fillWidth: true
-                            // Platzhalter nur bei leerem Feld (sonst schiebt Material ihn nach oben und schneidet ihn ab)
-                            placeholderText: text === "" ? "Welches Pokémon? Name oder Nummer" : ""
-                            background: null
-                            font.pixelSize: 15
-                            selectByMouse: true
-                            Keys.onReturnPressed: if (page.matches.length > 0) page.choose(page.matches[0].id)
-                        }
-                    }
+                    placeholder: "Welches Pokémon? Name oder Nummer"
+                    onAccepted: if (page.matches.length > 0) page.choose(page.matches[0].id)
                 }
                 Repeater {
                     model: page.matches

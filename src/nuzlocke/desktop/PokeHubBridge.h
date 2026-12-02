@@ -21,9 +21,21 @@ class PokeHubBridge : public QObject
     // [{ id, key, de, en }] – nur echte Typen (ohne „???“)
     Q_PROPERTY(QVariantList types READ types CONSTANT)
     // Spiel, aus dem die angezeigten Daten stammen („Platin“)
-    Q_PROPERTY(QString gameName READ gameName CONSTANT)
+    Q_PROPERTY(QString gameName READ gameName NOTIFY dataChanged)
     // Im Emulator geladenes Spiel: { code: "CPUD", key, name, hasData } – leer, wenn keins geladen ist
     Q_PROPERTY(QVariantMap loadedGame READ loadedGame NOTIFY loadedGameChanged)
+
+    // Datenquelle: "original" (eingebaut) oder "rom" (aus dem geladenen Spiel, z. B. randomisiert)
+    Q_PROPERTY(QString dataSource READ dataSource WRITE setDataSource NOTIFY dataChanged)
+    // Gibt es lesbare Daten aus der ROM? (nur Platin)
+    Q_PROPERTY(bool romAvailable READ romAvailable NOTIFY dataChanged)
+    // Was in der ROM anders ist als im Original („490 Pokémon mit anderen Fundorten, …“)
+    Q_PROPERTY(QString romSummary READ romSummary NOTIFY dataChanged)
+    // „Originaldaten“ / „Daten aus dem Spiel“
+    Q_PROPERTY(QString dataLabel READ dataLabel NOTIFY dataChanged)
+    // Zählt bei jedem Datenwechsel hoch. QML-Bindungen, die Hub-Methoden aufrufen, lesen sie mit
+    // (z. B. „(Hub.revision, Hub.speciesDetail(id, form))“), damit sie beim Umschalten neu rechnen.
+    Q_PROPERTY(int revision READ revision NOTIFY dataChanged)
 
 public:
     explicit PokeHubBridge(QObject* parent = nullptr);
@@ -42,8 +54,16 @@ public:
     QString gameName() const;
     QVariantMap loadedGame() const { return loaded; }
 
+    QString dataSource() const { return useRom ? QStringLiteral("rom") : QStringLiteral("original"); }
+    void setDataSource(const QString& source);
+    bool romAvailable() const { return rom != nullptr; }
+    QString romSummary() const { return romText; }
+    QString dataLabel() const;
+    int revision() const { return rev; }
+
 signals:
     void loadedGameChanged();
+    void dataChanged();
 
 public:
 
@@ -72,6 +92,8 @@ public:
     // Schadens-Attacken: leere Suche = was das Pokémon lernen kann, sonst alle passenden
     // [{ id, name, type, cat, power, varPower, learn }]
     Q_INVOKABLE QVariantList moveOptions(int species, int form, const QString& query) const;
+    // Eine Schadens-Attacke { id, name, type, cat, power, varPower } – leer, wenn es keine (mehr) ist
+    Q_INVOKABLE QVariantMap damageMove(int id) const;
     // input = { atk: Seite, def: Seite, move, power, burn, screens, weather: "none|sun|rain", pinch, hp }
     // Seite = { species, form, level, nature, iv: [6], ev: [6], stageAtk, stageSpA, stageDef, stageSpD, stageSpe,
     //           ability, item, par } → fertige Anzeige-Texte und Zahlen
@@ -82,4 +104,8 @@ private:
 
     EmuInstance* emu = nullptr;
     QVariantMap loaded;
+    const nuzlocke::GameData* rom = nullptr;    // gehört pokehub::romData (Zwischenspeicher)
+    QString romText;
+    bool useRom = true;                         // Standard: Daten aus dem Spiel, sobald es welche gibt
+    int rev = 0;
 };

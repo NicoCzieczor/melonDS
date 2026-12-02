@@ -44,10 +44,19 @@ void PokeHubPanel::preload()
     //   POKEHUB_SHOT_PAGE=types                → diese Seite öffnen
     //   POKEHUB_SHOT_PROPS={"atk":9,"def1":11}  → Eigenschaften der Seite setzen (JSON)
     //   POKEHUB_SHOT_SCROLL=600                 → so weit nach unten scrollen
+    //   POKEHUB_SHOT_SOURCE=original|rom        → Datenquelle wie mit dem Schalter auf der Startseite
     const QString shot = qEnvironmentVariable("POKEHUB_SHOT");
     if (!shot.isEmpty())
     {
         quickWindow->setGeometry(0, 0, kPhoneWidth, kPhoneHeight);
+        // Mit ROM gestartet (scripts/shot.sh … rom=<Datei>) → deren Daten wie beim Öffnen von PokéHub lesen
+        if (mainWindow)
+        {
+            PokeHubBridge::instance()->setEmuInstance(mainWindow->getEmuInstance());
+            PokeHubBridge::instance()->refreshLoadedGame();
+        }
+        if (qEnvironmentVariableIsSet("POKEHUB_SHOT_SOURCE"))
+            PokeHubBridge::instance()->setDataSource(qEnvironmentVariable("POKEHUB_SHOT_SOURCE"));
         const QString page = qEnvironmentVariable("POKEHUB_SHOT_PAGE");
         if (!page.isEmpty())
         {

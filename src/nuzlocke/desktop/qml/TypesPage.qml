@@ -23,7 +23,7 @@ Page {
     readonly property var defense: hasDef ? Hub.defenseProfile(def1, def2) : ({})
     readonly property var offense: hasAtk ? Hub.offenseProfile(atk) : ({})
     readonly property real matchup: hasAtk && hasDef ? Hub.effectiveness(atk, def1, def2) : -1
-    readonly property var examples: hasDef ? Hub.speciesWithTypes(def1, def2) : []
+    readonly property var examples: hasDef ? (Hub.revision, Hub.speciesWithTypes(def1, def2)) : []
 
     function typeName(t) { return t >= 0 && t < types.length ? types[t].de : "" }
     function defName() { return typeName(def1) + (def2 >= 0 ? " / " + typeName(def2) : "") }
@@ -196,7 +196,7 @@ Page {
             Card {
                 visible: page.hasDef && page.examples.length > 0
                 heading: "Pokémon mit " + page.defName()
-                sub: page.examples.length + " in " + Hub.gameName + " (Originaldaten)"
+                sub: page.examples.length + " in " + Hub.gameName + " (" + Hub.dataLabel + ")"
                 Flow {
                     Layout.fillWidth: true
                     spacing: 6

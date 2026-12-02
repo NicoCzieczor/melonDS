@@ -107,19 +107,25 @@ void PokeHubBridge::setEmuInstance(EmuInstance* inst)
 void PokeHubBridge::refreshLoadedGame()
 {
     QVariantMap now;
+    const nuzlocke::GameData* original = pokehub::originalData();
+    const nuzlocke::GameData* romNow = nullptr;
+    std::string summary;
     melonDS::NDS* nds = emu ? emu->getNDS() : nullptr;
     auto* cart = nds ? nds->NDSCartSlot.GetCart() : nullptr;
     if (cart)
     {
         const QString code = QString::fromLatin1(cart->GetHeader().GameCode, 4);
         const nuzlocke::GameId game = nuzlocke::identifyGame(code.toStdString());
-        const nuzlocke::GameData* d = data();
+        const bool hasData = original && !game.key.empty() && original->game == game.key;
         now = {
             {"code", code},
             {"key", qs(game.key)},
             {"name", game.key.empty() ? QStringLiteral("kein Pokémon-Spiel") : qs(game.nameDe)},
-            {"hasData", d && !game.key.empty() && d->game == game.key},
+            {"hasData", hasData},
         };
+        // Daten aus der ROM gibt es (noch) nur für Platin
+        if (hasData)
+            romNow = pokehub::romData(emu, &summary);
     }
     if (now != loaded)
     {
@@ -130,6 +136,36 @@ void PokeHubBridge::refreshLoadedGame()
                                  + (loaded["hasData"].toBool() ? "" : " – keine eigenen Daten, gezeigt wird " + gameName().toStdString()));
         emit loadedGameChanged();
     }
+    // Ohne geladenes Spiel bleiben die zuletzt gelesenen ROM-Daten stehen (Spiel nur beendet, nicht gewechselt)
+    if (!cart)
+        return;
+    const QString text = qs(summary);
+    if (romNow != rom || text != romText)
+    {
+        if (romNow != rom)
+            rev++;
+        rom = romNow;
+        romText = text;
+        emit dataChanged();
+    }
+}
+
+void PokeHubBridge::setDataSource(const QString& source)
+{
+    const bool wantRom = source == QLatin1String("rom");
+    if (wantRom == useRom)
+        return;
+    useRom = wantRom;
+    // Die angezeigten Daten ändern sich nur, wenn es ROM-Daten gibt
+    if (rom)
+        rev++;
+    nuzlocke::Log::write(std::string("Datenquelle: ") + (useRom ? "Spiel (ROM)" : "Original"));
+    emit dataChanged();
+}
+
+QString PokeHubBridge::dataLabel() const
+{
+    return useRom && rom ? QStringLiteral("Daten aus dem Spiel") : QStringLiteral("Originaldaten");
 }
 
 QString PokeHubBridge::gameName() const
@@ -140,6 +176,8 @@ QString PokeHubBridge::gameName() const
 
 const nuzlocke::GameData* PokeHubBridge::data() const
 {
+    if (useRom && rom)
+        return rom;
     return pokehub::originalData();
 }
 
@@ -435,6 +473,19 @@ QVariantList PokeHubBridge::itemOptions(int species, bool attacker) const
     return out;
 }
 
+QVariantMap PokeHubBridge::damageMove(int id) const
+{
+    const nuzlocke::GameData* d = data();
+    if (!d || id <= 0 || id >= int(d->moves.size()) || d->moves[id].category == nuzlocke::MoveCategory::Status)
+        return {};
+    const auto& m = d->moves[id];
+    return {
+        {"id", id}, {"name", qs(m.de)}, {"type", m.type},
+        {"cat", m.category == nuzlocke::MoveCategory::Physical ? "phys" : "spec"},
+        {"power", m.power}, {"varPower", m.varPower},
+    };
+}
+
 QVariantList PokeHubBridge::moveOptions(int species, int form, const QString& query) const
 {
     QVariantList out;
@@ -463,11 +514,9 @@ QVariantList PokeHubBridge::moveOptions(int species, int form, const QString& qu
         const bool hit = q.isEmpty() ? learns(id) : qs(m.de).toLower().contains(q) || qs(m.en).toLower().contains(q);
         if (!hit)
             continue;
-        out.append(QVariantMap{
-            {"id", id}, {"name", qs(m.de)}, {"type", m.type},
-            {"cat", m.category == nuzlocke::MoveCategory::Physical ? "phys" : "spec"},
-            {"power", m.power}, {"varPower", m.varPower}, {"learn", learns(id)},
-        });
+        QVariantMap e = damageMove(id);
+        e["learn"] = learns(id);
+        out.append(e);
     }
     // Lernbare zuerst, dann nach Stärke
     std::stable_sort(out.begin(), out.end(), [](const QVariant& a, const QVariant& b) {

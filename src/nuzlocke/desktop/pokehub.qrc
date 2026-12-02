@@ -19,6 +19,7 @@
         <file>qml/Stepper.qml</file>
         <file>qml/CatchPage.qml</file>
         <file>qml/Picker.qml</file>
+        <file>qml/SearchBox.qml</file>
         <file>qml/MonPicker.qml</file>
         <file>qml/DamagePage.qml</file>
         <file>qml/PokedexPage.qml</file>
