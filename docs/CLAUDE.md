@@ -45,10 +45,11 @@
 - Kommunikation: **lockeres Deutsch, direkt, ohne Füllsätze.** Kurz antworten, nur erklären, wo es wirklich hilft.
 - **Git-Neuling.** Bisher hat er GitHub nur über die Webseite benutzt (Dateien hochladen), lokal VS Code ohne Git.
   - Du führst die Git-Befehle aus und sagst in einem Satz, was passiert.
-  - **Vorher fragen** bei: `push`, `reset --hard`, `rebase`, allem mit `--force`, Branches löschen, Submodule ändern.
+  - **Vorher fragen** bei: **`commit`** und `push` (am Ende jedes Schritts: „Soll ich committen und pushen?“ – erst nach seinem
+    Test), `reset --hard`, `rebase`, allem mit `--force`, Branches löschen, Submodule ändern.
   - Kleine Commits mit klaren deutschen Commit-Messages („Team-Panel: KP-Balken ergänzt“).
-- **Testen macht Nico auf seinem PC** (Windows 11, RTX 3070, 1440p/144 Hz). Nach jeder Änderung, die er prüfen soll, eine nummerierte
-  Testanleitung geben: „1. Starte … 2. Fang ein Pokémon auf Route 202 … 3. Erwartet: …“. Danach auf sein Ergebnis warten, nicht raten.
+- **Testen macht Nico auf seinem PC** (Windows 11, RTX 3070, 1440p/144 Hz). **Am Ende jedes Schritts** eine nummerierte
+  Testanleitung geben – auch wenn sich in der App kaum etwas ändert (dann prüfen, dass nichts kaputt ist): „1. Starte … 2. Fang ein Pokémon auf Route 202 … 3. Erwartet: …“. Danach auf sein Ergebnis warten, nicht raten.
 - **Ein Punkt nach dem anderen:** einen Schritt umsetzen, berichten, auf Nicos OK warten, dann erst der nächste.
 - **Direkt bauen:** keine Testbilder/Mockups vorab, außer er fragt danach. Screenshots für ihn als VS-Code-Tab öffnen (`code -r <png>`).
 - UI-Gestaltung darfst du selbst entscheiden; bei Kleinkram nicht nachfragen, bei größeren Richtungsentscheidungen kurz Optionen zeigen.
@@ -318,7 +319,8 @@ Quelle: Hub `SaveViewer/pt-save.js` (selbst nach PKHeX) – dort ist alles getes
   Entwicklung, Box-Umzug, Spitznamenänderung gleich.
 - **Formen:** Das Spiel speichert eine Form-Nummer (0x40, Bits 3–7). In unseren Daten stehen die Formen seit 3a in
   Spiel-Reihenfolge mit Feld `game` (`forms[i].game == i + 1`, beim Laden geprüft); `GameData::formIndex()` übersetzt.
-  Rotom 1 Hitze … 5 Schneid, Arceus 9 = „???“ (wie Hub `SaveViewer/main.js`).
+  Rotom 1 Hitze … 5 Schneid, Arceus 9 = „???“ (wie Hub `SaveViewer/main.js`). **Anzeige** (Nico): „???“ steht in der
+  Formen-Auswahl ganz unten (`speciesDetail` in `PokeHubBridge.cpp`; ausgewählt wird über `index`, nicht über die Position).
 - Getauscht (TID/SID ≠ Spieler) → nie automatisch verknüpfen.
 - **Plausibilität Team-Eintrag** (aus Hub `live-mem.js`, siehe 13): Level 1–100, alle 6 Werte 1–999, KP ≤ KP max. Ohne Basiswerte (Randomizer!).
 
@@ -528,8 +530,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   (3a–3d unten), **3a fertig** (Pokémon/Spielstand lesen, 0 Abweichungen zum Hub) – kein UI, Nico muss nichts testen.
 - **Nächster Schritt: 3b – Locator + Live-Worker** (siehe „Nächster Schritt“ unten). Vorher Nicos OK abwarten.
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `6293bbff` (2e). **Lokal, noch nicht gepusht:** `c682322c` (2f), `c096fd88` (2g + Suchfeld), `01f3b208`
-  (`docs/CLAUDE.md`) und die 3a-Commits → vor dem Push Nico fragen (am 03.12. gefragt, noch keine Antwort). Hub (`PokemonHub-PWA`): alle Korrekturen gepusht (`f6cc8cd`, `a525063`).
+  **Alles gepusht (03.12.2026)**, inkl. 2f, 2g und 3a. Vor jedem Commit und Push Nico fragen (Abschnitt 2). Hub (`PokemonHub-PWA`): alle Korrekturen gepusht (`f6cc8cd`, `a525063`).
   Git-Anmeldung läuft über den Credential Manager. Fork-Config `core.safecrlf=false`.
 
 ### Was gebaut ist (Phase 1–2)

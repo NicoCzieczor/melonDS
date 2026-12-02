@@ -265,13 +265,16 @@ QVariantMap PokeHubBridge::speciesDetail(int id, int form) const
     out["formNote"] = note;
     out["hasFemale"] = s.femaleSprite && !hasForm;   // ♂/♀-Umschalter (nur Grundform)
 
-    // Formen (nur wenn es welche mit eigenen Werten gibt)
+    // Formen (nur wenn es welche mit eigenen Werten gibt). Daten stehen in Spiel-Reihenfolge (Arceus: „???“ = Form 9);
+    // zur Anzeige kommt „???“ ans Ende – kein richtiger Typ. Ausgewählt wird über "index", nicht über die Position.
     QVariantList forms;
     if (!s.forms.empty())
     {
         forms.append(QVariantMap{{"index", -1}, {"name", s.formDe.empty() ? QStringLiteral("Normal") : qs(s.formDe)}});
+        QVariantList last;
         for (int i = 0; i < int(s.forms.size()); i++)
-            forms.append(QVariantMap{{"index", i}, {"name", qs(s.forms[i].de)}});
+            (s.forms[i].key == "unknown" ? last : forms).append(QVariantMap{{"index", i}, {"name", qs(s.forms[i].de)}});
+        forms.append(last);
     }
     out["forms"] = forms;
 
