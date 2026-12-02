@@ -75,15 +75,16 @@ ApplicationWindow {
         PlaceholderPage { }
     }
 
-    // Esc / Maus-Zurücktaste: eine Seite zurück, auf der Startseite zurück zum Spiel
+    // Esc / Maus-Zurücktaste: eine Seite zurück, auf der Startseite zurück zum Spiel.
+    // Esc und Strg+P fängt PokeHubPanel (C++) ab – bewusst KEIN QML-Shortcut: Dieses Fenster „gehört“ zum Spielfenster und
+    // gilt für Qt deshalb als aktiv, sobald das Spielfenster aktiv ist. Ein Shortcut hier würde Strg+P mit dem Menü im
+    // Spielfenster teilen → mehrdeutig → keiner löst aus.
     function back() {
         if (stack.depth > 1)
             stack.pop()
         else
             root.hide()
     }
-    Shortcut { sequences: [StandardKey.Back, "Esc"]; onActivated: root.back() }
-    Shortcut { sequence: "Ctrl+P"; onActivated: root.hide() }
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.BackButton

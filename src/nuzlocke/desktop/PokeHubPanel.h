@@ -26,6 +26,10 @@ public:
     void open();
     void close();
 
+protected:
+    // Esc / Strg+P im PokéHub-Fenster (bekommt nur Tasten, wenn es wirklich den Fokus hat)
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
     bool ensureCreated();
     void placeNextToGame();

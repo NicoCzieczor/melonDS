@@ -6,6 +6,7 @@
 #include <algorithm>
 
 #include <QElapsedTimer>
+#include <QKeyEvent>
 #include <QQmlApplicationEngine>
 #include <QQmlError>
 #include <QQuickWindow>
@@ -74,8 +75,11 @@ bool PokeHubPanel::ensureCreated()
         return false;
     }
 
+    quickWindow->installEventFilter(this);
+
     // Wird das PokéHub-Fenster geschlossen (X, Esc, Strg+P), geht der Fokus zurück ans Spiel
     connect(quickWindow, &QWindow::visibleChanged, this, [this](bool visible) {
+        nuzlocke::Log::write(visible ? "PokéHub-Fenster sichtbar" : "PokéHub-Fenster versteckt");
         if (!visible && mainWindow)
         {
             mainWindow->raise();
@@ -85,6 +89,25 @@ bool PokeHubPanel::ensureCreated()
 
     nuzlocke::Log::write("PokéHub-Oberfläche geladen (" + std::to_string(timer.elapsed()) + " ms)");
     return true;
+}
+
+bool PokeHubPanel::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == quickWindow && event->type() == QEvent::KeyPress)
+    {
+        auto* key = static_cast<QKeyEvent*>(event);
+        if (key->key() == Qt::Key_P && (key->modifiers() & Qt::ControlModifier))
+        {
+            close();
+            return true;
+        }
+        if (key->key() == Qt::Key_Escape || key->key() == Qt::Key_Back)
+        {
+            QMetaObject::invokeMethod(quickWindow, "back");   // Funktion back() in Main.qml
+            return true;
+        }
+    }
+    return QObject::eventFilter(watched, event);
 }
 
 void PokeHubPanel::placeNextToGame()
@@ -131,6 +154,7 @@ void PokeHubPanel::close()
 
 void PokeHubPanel::toggle()
 {
+    nuzlocke::Log::write(std::string("PokéHub umschalten (") + (quickWindow && quickWindow->isVisible() ? "schließen" : "öffnen") + ")");
     if (quickWindow && quickWindow->isVisible())
         close();
     else
