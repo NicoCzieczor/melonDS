@@ -212,9 +212,17 @@ QVariantMap PokeHubBridge::speciesDetail(int id, int form) const
     out["name"] = qs(s.de);
     out["nameEn"] = qs(s.en);
     out["category"] = s.categoryDe.empty() ? QString() : qs(s.categoryDe) + "-Pokémon";
-    out["sprite"] = hasForm ? s.forms[form].sprite : id;
+    out["sprite"] = hasForm ? qs(s.forms[form].sprite) : QString::number(id);
     out["types"] = typeList(b.types);
     out["form"] = form;
+    // Hinweis zur gewählten Form, wenn sie keine eigenen Werte hat
+    QString note;
+    if (hasForm && s.forms[form].battleOnly)
+        note = "Diese Form gibt es nur im Kampf. Werte wie die Grundform.";
+    else if (hasForm && s.forms[form].look)
+        note = s.forms[form].types != s.types ? "Anderer Typ, sonst Werte wie die Grundform."
+                                              : "Nur das Aussehen ist anders – Werte wie die Grundform.";
+    out["formNote"] = note;
 
     // Formen (nur wenn es welche mit eigenen Werten gibt)
     QVariantList forms;

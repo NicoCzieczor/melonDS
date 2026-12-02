@@ -29,7 +29,7 @@ cd ..
 
 # PokeAPI-CSV-Tabellen
 mkdir -p pokeapi && cd pokeapi
-for f in pokemon pokemon_forms pokemon_form_names move_flavor_text ability_flavor_text egg_group_prose growth_rate_prose; do
+for f in pokemon pokemon_forms pokemon_form_names pokemon_types pokemon_form_types types move_flavor_text ability_flavor_text egg_group_prose growth_rate_prose; do
   curl -sfL -o $f.csv "https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/$f.csv"
 done
 ```

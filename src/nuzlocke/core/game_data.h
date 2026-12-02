@@ -86,9 +86,11 @@ struct BattleData
 
 struct FormInfo : BattleData
 {
-    std::string key;                     // "origin", "heat" …
-    std::string de, en;                  // "Urform", "Hitze-Rotom"
-    int sprite = 0;                      // PokeAPI-Nummer des Sprites (z. B. 10007 = Giratina-Urform)
+    std::string key;                     // "origin", "heat", "b" …
+    std::string de, en;                  // "Urform", "Hitze-Rotom", "B"
+    std::string sprite;                  // Sprite-Name bei PokeAPI: "10007" (Giratina-Urform), "201-b" (Icognito B)
+    bool look = false;                   // keine eigenen Werte (Werte der Grundform; ggf. andere Typen) – Formeo, Arceus, Icognito …
+    bool battleOnly = false;             // gibt es nur im Kampf (Formeo-Wetter, Kinoso-Sonne)
 };
 
 // Wo ein Pokémon wild vorkommt (aus der Hub-Karte)

@@ -29,6 +29,7 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) =>
   if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1]]);
   return acc;
 }, []));
+// (Vorbereitung: zusätzlich pokemon_types, pokemon_form_types, types aus PokeAPI – siehe README)
 for (const k of ['pret', 'pokeapi', 'hub']) {
   if (!args[k]) { console.error(`Fehlt: --${k} <ordner>`); process.exit(1); }
 }
@@ -257,6 +258,50 @@ function speciesEntry(d) {
   };
 }
 
+// ── Formen ohne eigene Werte (aus PokeAPI) ───────────────────────────────────
+// pret hat nur Formen mit eigenen Werten (Deoxys, Burmadame, Giratina, Shaymin, Rotom). Dazu kommen in Gen 4:
+// Formeo (Wetter, nur im Kampf, anderer Typ), Arceus (Typ je Tafel), Kinoso (Sonne, nur im Kampf), Icognito (Buchstaben),
+// Burmy (Umhänge), Schalellos/Gastrodon (Ost). Sie übernehmen die Werte der Grundform; nur Typ/Sprite/Name weichen ab.
+// Sprite: eigener PokeAPI-Pokémon-Eintrag → dessen Nummer (Formeo 10013 …), sonst „<Art>-<Form>“ (201-b, 493-fire).
+const VG_GEN4_LAST = 9;   // Platin – spätere Formen (Fee-Arceus …) nicht
+const apiTypeKey = new Map(parseCsv(path.join(CSV_DIR, 'types.csv')).map(r => [r.id, r.identifier === 'unknown' ? 'mystery' : r.identifier]));
+const typesByPokemon = new Map(), typesByForm = new Map();
+for (const r of parseCsv(path.join(CSV_DIR, 'pokemon_types.csv'))) (typesByPokemon.get(r.pokemon_id) || typesByPokemon.set(r.pokemon_id, []).get(r.pokemon_id)).push(r);
+for (const r of parseCsv(path.join(CSV_DIR, 'pokemon_form_types.csv'))) (typesByForm.get(r.pokemon_form_id) || typesByForm.set(r.pokemon_form_id, []).get(r.pokemon_form_id)).push(r);
+const typeIdx = (rows) => rows.sort((a, b) => a.slot - b.slot).map(r => TYPE_KEYS.indexOf(apiTypeKey.get(r.type_id))).filter(t => t >= 0);
+
+function addLookForms(id, entry) {
+  const known = new Set((entry.forms || []).map(f => f.key));
+  const extra = [];
+  let baseRow = null;
+  for (const f of pokeapiForms) {
+    const p = pokeapiPokemon.find(x => x.id === f.pokemon_id);
+    if (!p || p.species_id !== String(id) || +f.introduced_in_version_group_id > VG_GEN4_LAST) continue;
+    const ownPokemon = p.is_default === '0';          // eigener Pokémon-Eintrag (Formeo-Wetter, Deoxys …)
+    const isBase = !ownPokemon && f.is_default === '1';
+    if (isBase) { baseRow = f; continue; }
+    if (known.has(f.form_identifier)) continue;       // schon über pret drin (mit eigenen Werten)
+    const types = typeIdx([...(typesByForm.get(f.id) || (ownPokemon ? typesByPokemon.get(p.id) : null) || [])]);
+    extra.push({
+      order: +f.form_order,
+      key: f.form_identifier,
+      de: formNamesDe.get(f.id) || f.form_identifier,
+      en: formNamesEn.get(f.id) || f.form_identifier,
+      sprite: ownPokemon ? p.id : `${id}-${f.form_identifier}`,
+      look: true,                                     // keine eigenen Werte → Werte der Grundform
+      ...(f.is_battle_only === '1' ? { battleOnly: true } : {}),
+      ...(types.length && types.join() !== entry.types.join() ? { types } : {}),
+    });
+  }
+  if (!extra.length) return;
+  extra.sort((a, b) => a.order - b.order);           // Reihenfolge wie im Spiel (Arceus: Kampf, Flug, Gift …)
+  entry.forms = [...(entry.forms || []), ...extra.map(({ order, ...f }) => f)];
+  if (!entry.formDe && baseRow) {
+    entry.formDe = formNamesDe.get(baseRow.id) || '';
+    entry.formEn = formNamesEn.get(baseRow.id) || '';
+  }
+}
+
 const defaultPokemon = new Map(pokeapiPokemon.filter(r => r.is_default === '1').map(r => [r.species_id, r]));
 const pokemonByIdent = new Map(pokeapiPokemon.map(r => [r.identifier, r]));
 const formByIdent = new Map(pokeapiForms.map(r => [r.identifier, r]));
@@ -307,7 +352,7 @@ for (let id = 1; id < SPECIES.list.length; id++) {
         key: f,
         de: form ? formNamesDe.get(form.id) || f : f,
         en: form ? formNamesEn.get(form.id) || f : f,
-        sprite: apiForm ? Number(apiForm.id) : id,   // PokeAPI-Nummer des Sprites (z. B. 10007 = Giratina-Urform)
+        sprite: String(apiForm ? apiForm.id : id),   // Sprite-Name bei PokeAPI (z. B. 10007 = Giratina-Urform)
         heightDm: apiForm ? Number(apiForm.height) : entry.heightDm,
         weightHg: apiForm ? Number(apiForm.weight) : entry.weightHg,
         ...speciesEntry(fd),
@@ -319,6 +364,7 @@ for (let id = 1; id < SPECIES.list.length; id++) {
       entry.forms = forms;
     }
   }
+  addLookForms(id, entry);
   if (entry.heightDm == null) warn(`${id} ${entry.de}: keine Größe/Gewicht in PokeAPI`);
   species.push(entry);
 }

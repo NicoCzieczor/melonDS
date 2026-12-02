@@ -52,6 +52,7 @@ Rectangle {
             Layout.topMargin: -10
             visible: card.sub !== ""
             text: card.sub
+            wrapMode: Text.WordWrap
             font.pixelSize: 12
             color: Theme.muted
         }

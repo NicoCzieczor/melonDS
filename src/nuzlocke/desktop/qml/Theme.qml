@@ -65,9 +65,10 @@ QtObject {
     function statColor(v) { return v < 50 ? "#F87171" : v < 80 ? "#FBBF24" : v < 100 ? "#A3E635" : "#34D399" }
     // Attacken-Klasse wie im Hub (.move-cat-*): [Hintergrund, Schrift, Text]
     function moveCat(cat) {
-        return cat === "phys" ? [Qt.rgba(192 / 255, 48 / 255, 40 / 255, 0.25), "#f87171", "Phys."]
-             : cat === "spec" ? [Qt.rgba(96 / 255, 80 / 255, 160 / 255, 0.25), "#a78bfa", "Spez."]
-             : [Qt.rgba(72 / 255, 132 / 255, 136 / 255, 0.25), "#6dd8d8", "Status"]
+        // Hintergrund deckend gemischt (wie Hub, aber ohne Durchsicht)
+        return cat === "phys" ? [tint(window, "#c03028", 0.35), "#f87171", "Phys."]
+             : cat === "spec" ? [tint(window, "#6050a0", 0.45), "#a78bfa", "Spez."]
+             : [tint(window, "#488488", 0.40), "#6dd8d8", "Status"]
     }
 
     // Typfarben wie im Hub (TYPE_HEX in SaveViewer/main.js), Reihenfolge 0 Normal … 16 Unlicht, 17 ???

@@ -48,16 +48,20 @@ Page {
                     fillMode: Image.PreserveAspectFit
                 }
                 Label {
-                    Layout.alignment: Qt.AlignHCenter
+                    Layout.fillWidth: true
                     Layout.topMargin: 2
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
                     text: page.info.name || ""
                     font.pixelSize: 26
                     font.weight: Font.Black
                     color: Theme.text
                 }
                 Label {
-                    Layout.alignment: Qt.AlignHCenter
+                    Layout.fillWidth: true
                     Layout.topMargin: -8
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
                     text: "#" + String(page.speciesId).padStart(3, "0") + (page.info.category ? "  ·  " + page.info.category : "")
                     font.pixelSize: 13
                     color: Theme.muted
@@ -125,6 +129,17 @@ Page {
                         font.pixelSize: 14
                         color: Theme.muted
                     }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    Layout.topMargin: -4
+                    visible: text !== ""
+                    text: page.info.formNote || ""
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: Theme.muted
                 }
 
                 // Kurzinfos
@@ -330,6 +345,8 @@ Page {
                         Layout.fillWidth: true
                         spacing: 4
                         Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
                             text: modelData.location + (modelData.area ? " · " + modelData.area : "")
                             font.pixelSize: 14
                             font.weight: Font.Bold

@@ -161,11 +161,21 @@ std::unique_ptr<GameData> GameData::fromJson(const std::string& text, std::strin
                     for (const json& fj : *f)
                     {
                         FormInfo form;
+                        form.look = get<bool>(fj, "look");
+                        if (form.look)
+                        {
+                            // Werte der Grundform übernehmen, nur Typen können abweichen
+                            static_cast<BattleData&>(form) = static_cast<const BattleData&>(info);
+                            if (fj.contains("types"))
+                                form.types = get<std::vector<int>>(fj, "types");
+                        }
+                        else
+                            readBattleData(fj, form);
                         form.key = get<std::string>(fj, "key");
                         form.de = get<std::string>(fj, "de");
                         form.en = get<std::string>(fj, "en");
-                        form.sprite = get<int>(fj, "sprite");
-                        readBattleData(fj, form);
+                        form.sprite = get<std::string>(fj, "sprite");
+                        form.battleOnly = get<bool>(fj, "battleOnly");
                         info.forms.push_back(std::move(form));
                     }
                 }
