@@ -2,6 +2,7 @@
 
 #include "nuzlocke/desktop/PokeHubBridge.h"
 #include "nuzlocke/desktop/PokeHubData.h"
+#include "nuzlocke/core/catch_calc.h"
 #include "nuzlocke/core/game_data.h"
 #include "nuzlocke/core/games.h"
 #include "nuzlocke/core/log.h"
@@ -342,6 +343,43 @@ QVariantMap PokeHubBridge::speciesDetail(int id, int form) const
     out["encounters"] = places;
 
     return out;
+}
+
+QVariantMap PokeHubBridge::catchChances(const QVariantMap& input) const
+{
+    const nuzlocke::GameData* d = data();
+    nuzlocke::CatchInput in;
+    in.species = input.value("species").toInt();
+    in.form = input.value("form", -1).toInt();
+    in.level = input.value("level", 20).toInt();
+    in.hpPercent = input.value("hp", 100).toDouble();
+    in.falseSwipe = input.value("falseSwipe").toBool();
+    const QString st = input.value("status").toString();
+    in.status = st == "sleep" ? nuzlocke::CatchStatus::SleepFreeze
+              : st == "other" ? nuzlocke::CatchStatus::Other : nuzlocke::CatchStatus::None;
+    in.firstTurn = input.value("firstTurn").toBool();
+    in.darkOrCave = input.value("dark").toBool();
+    in.diving = input.value("diving").toBool();
+    in.caughtBefore = input.value("caught").toBool();
+    in.turn = input.value("turn", 1).toInt();
+    if (!d || in.species <= 0 || in.species > d->speciesCount())
+        return {};
+
+    const nuzlocke::SpeciesInfo& s = d->species[in.species];
+    const nuzlocke::BattleData& b = in.form >= 0 && in.form < int(s.forms.size())
+        ? static_cast<const nuzlocke::BattleData&>(s.forms[in.form]) : static_cast<const nuzlocke::BattleData&>(s);
+
+    QVariantList balls;
+    for (const auto& c : nuzlocke::catchChances(*d, in))
+        balls.append(QVariantMap{
+            {"key", qs(c.key)}, {"name", qs(c.name)}, {"probability", c.probability},
+            {"throws", c.throwsFor90}, {"note", qs(c.note)}, {"multiplier", c.multiplier},
+        });
+    return {
+        {"catchRate", b.catchRate},
+        {"maxHp", nuzlocke::estimateMaxHp(b.stats[0], std::max(1, in.level))},
+        {"balls", balls},
+    };
 }
 
 QVariantList PokeHubBridge::speciesWithTypes(int t1, int t2) const

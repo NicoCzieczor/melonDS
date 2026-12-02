@@ -191,7 +191,7 @@ Page {
                         }
                         Rectangle {
                             Layout.fillWidth: true
-                            height: 8
+                            implicitHeight: 8
                             radius: 4
                             color: Theme.surface
                             Rectangle {

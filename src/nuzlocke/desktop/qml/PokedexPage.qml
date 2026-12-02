@@ -44,7 +44,8 @@ Page {
                 TextField {
                     id: search
                     Layout.fillWidth: true
-                    placeholderText: "Name oder Nummer"
+                    // Platzhalter nur bei leerem Feld (sonst schiebt Material ihn nach oben und schneidet ihn ab)
+                    placeholderText: text === "" ? "Name oder Nummer" : ""
                     background: null
                     font.pixelSize: 15
                     selectByMouse: true

@@ -61,6 +61,10 @@ public:
     // Alles für die Detailseite; form = -1 Grundform, sonst Index in den Formen
     Q_INVOKABLE QVariantMap speciesDetail(int id, int form) const;
 
+    // Fangrate: input = { species, form, level, hp, falseSwipe, status: "none|sleep|other", firstTurn, dark, diving,
+    // caught, turn } → { catchRate, maxHp, balls: [{ key, name, probability, throws, note, multiplier }] }
+    Q_INVOKABLE QVariantMap catchChances(const QVariantMap& input) const;
+
 private:
     const nuzlocke::GameData* data() const;
 

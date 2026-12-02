@@ -1,6 +1,6 @@
 // PokéHub Emu – Umschalter aus einem Stück (Formen, Attacken-Reiter, ♂/♀): gewählter Teil in Akzentfarbe, alles deckend.
 // options: [{ value, text }], current: gewählter value.
-// fill: true = volle Breite mit gleich breiten Teilen. maxWidth: passt der Umschalter nicht hinein (Burmy: drei lange
+// fill: true = volle Breite, Platz nach Textlänge verteilt. maxWidth: passt der Umschalter nicht hinein (Burmy: drei lange
 // Namen), werden die Teile gleich breit und schmaler statt über den Rand zu ragen.
 import QtQuick
 import QtQuick.Controls.Material
@@ -40,7 +40,9 @@ Rectangle {
                 id: part
                 required property var modelData
                 readonly property bool on: modelData.value === seg.current
-                width: seg.fill || seg.squeeze ? row.width / Math.max(1, seg.options.length) : seg.naturalPart(modelData.text)
+                // volle Breite: Platz nach Textlänge verteilen; zu eng (squeeze): gleich breit; sonst natürliche Breite
+                width: seg.fill ? row.width * seg.naturalPart(modelData.text) / Math.max(1, seg.naturalWidth - 8)
+                     : seg.squeeze ? row.width / Math.max(1, seg.options.length) : seg.naturalPart(modelData.text)
                 height: seg.height - 8
                 hoverEnabled: true
                 focusPolicy: Qt.NoFocus

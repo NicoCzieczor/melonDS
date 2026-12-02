@@ -11,10 +11,47 @@
 #include <sstream>
 #include <string>
 
+#include "nuzlocke/core/catch_calc.h"
 #include "nuzlocke/core/game_data.h"
 #include "nuzlocke/core/type_calc.h"
+#include "nuzlocke/third_party/nlohmann/json.hpp"
 
 using namespace nuzlocke;
+
+// Fälle aus einer JSON-Datei: [{ species, level, hp, falseSwipe, status: "none|sleep|other", firstTurn, dark,
+// diving, caught, turn }] → je Fall die Chancen aller Bälle in Spiel-Reihenfolge
+static int checkCatch(const GameData& data, const char* casesFile)
+{
+    std::ifstream in(casesFile, std::ios::binary);
+    if (!in)
+    {
+        std::cerr << "Fälle nicht lesbar: " << casesFile << "\n";
+        return 2;
+    }
+    const nlohmann::json cases = nlohmann::json::parse(in);
+    nlohmann::json out = nlohmann::json::array();
+    for (const auto& c : cases)
+    {
+        CatchInput i;
+        i.species = c.at("species");
+        i.level = c.at("level");
+        i.hpPercent = c.at("hp");
+        i.falseSwipe = c.value("falseSwipe", false);
+        const std::string st = c.value("status", "none");
+        i.status = st == "sleep" ? CatchStatus::SleepFreeze : st == "other" ? CatchStatus::Other : CatchStatus::None;
+        i.firstTurn = c.value("firstTurn", false);
+        i.darkOrCave = c.value("dark", false);
+        i.diving = c.value("diving", false);
+        i.caughtBefore = c.value("caught", false);
+        i.turn = c.value("turn", 1);
+        nlohmann::json row = nlohmann::json::object();
+        for (const BallChance& b : catchChances(data, i))
+            row[b.key] = b.probability;
+        out.push_back(row);
+    }
+    std::cout << out.dump() << "\n";
+    return 0;
+}
 
 static int checkTypes(const GameData& data)
 {
@@ -67,6 +104,8 @@ int main(int argc, char** argv)
     const std::string what = argv[2];
     if (what == "types")
         return checkTypes(*data);
+    if (what == "catch" && argc >= 4)
+        return checkCatch(*data, argv[3]);
 
     std::cerr << "Unbekannte Prüfung: " << what << "\n";
     return 2;

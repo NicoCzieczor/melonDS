@@ -66,6 +66,16 @@ QtObject {
         return "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iv/platinum/"
              + (female ? "female/" : "") + name + ".png"
     }
+    // Item-Bilder (Bälle …) von PokeAPI, Name wie „poke-ball“
+    function itemSpriteUrl(key) {
+        return key ? "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/" + key + ".png" : ""
+    }
+    // Fangchance und KP wie im Hub (Catchrate probColor / hpTextColor)
+    function probColor(p) {
+        return p >= 1 ? "#50e880" : p >= 0.5 ? "#80e060" : p >= 0.2 ? "#ffda08" : p >= 0.05 ? "#f09040" : "#f05050"
+    }
+    function hpColor(v) { return v > 50 ? "#50e880" : v > 20 ? "#ffda08" : "#f05050" }
+
     // Wertebalken wie im Hub (PokemonInfo statBarColor)
     function statColor(v) { return v < 50 ? "#F87171" : v < 80 ? "#FBBF24" : v < 100 ? "#A3E635" : "#34D399" }
     // Attacken-Klasse wie im Hub (.move-cat-*): [Hintergrund, Schrift, Text]
