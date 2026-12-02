@@ -313,7 +313,12 @@ Quelle: Hub `SaveViewer/pt-save.js` (selbst nach PKHeX) – dort ist alles getes
 - Ortsnamen: Tabellen `loc0`, `loc2000`, `loc3000` in `data-pt.js` (`text.de` / `text.en`); Lookup wie `HubSave.locName()`:
   ID ≥ 3000 → `loc3000[id-3000]`, ≥ 2000 → `loc2000[id-2000]`, sonst `loc0[id]`.
 - Shiny: `(TID ^ SID ^ (PID >> 16) ^ (PID & 0xFFFF)) < 8`.
-- **Dauerhafter Schlüssel eines Pokémon:** `PID-TID-SID` (hex) – bleibt bei Entwicklung, Box-Umzug, Spitznamenänderung gleich.
+- **Dauerhafter Schlüssel eines Pokémon:** `PID-TID-SID` – **PID hex (klein, ohne Nullen vorn), TID und SID dezimal**, genau wie
+  Hub `SoulLink.monKey` (z. B. `4fbba15c-13706-52857`; Pins/Duo hängen daran). `Pokemon::key()` in `core/pk4`. Bleibt bei
+  Entwicklung, Box-Umzug, Spitznamenänderung gleich.
+- **Formen:** Das Spiel speichert eine Form-Nummer (0x40, Bits 3–7). In unseren Daten stehen die Formen seit 3a in
+  Spiel-Reihenfolge mit Feld `game` (`forms[i].game == i + 1`, beim Laden geprüft); `GameData::formIndex()` übersetzt.
+  Rotom 1 Hitze … 5 Schneid, Arceus 9 = „???“ (wie Hub `SaveViewer/main.js`).
 - Getauscht (TID/SID ≠ Spieler) → nie automatisch verknüpfen.
 - **Plausibilität Team-Eintrag** (aus Hub `live-mem.js`, siehe 13): Level 1–100, alle 6 Werte 1–999, KP ≤ KP max. Ohne Basiswerte (Randomizer!).
 
@@ -333,8 +338,9 @@ Quelle: Hub `SaveViewer/pt-save.js` (selbst nach PKHeX) – dort ist alles getes
 - **Es gibt mehrere Kopien** (Erfahrung aus dem Hub): die aktuelle, Kopien vom letzten Speichern und bei Platin den vorletzten Stand
   (zweite Hälfte der Datei). Regel aus `live-mem.js`: Es gilt die Kopie, die sich **zuletzt geändert** hat; bei Gleichstand eine, die
   so in keiner Fassung der Datei steht; der vorletzte Stand zählt nie.
-- **Hypothese (zuerst prüfen!):** Der General-Block liegt im RAM 1:1 wie im Save. Dann gilt `blockBase = teamAdresse − 0xA0`, und an
-  `blockBase + 0x68` steht der Trainername, an `blockBase + 0x9C` die Team-Anzahl. Bestätigt sich das, sind alle Save-Offsets auch im RAM nutzbar.
+- **Bestätigt 03.12.2026** (Dump `test-phase1.bin`, Forschungsnotiz in 14): Der General-Block liegt im RAM 1:1 wie im Save, der
+  Storage-Block (Boxen) direkt dahinter. `blockBase = teamAdresse − 0xA0`; `+0x68` Trainername, `+0x9C` Team-Anzahl,
+  `+0xCF2C + 4` Box 1 Platz 1, Footer (Größe, Magic, Zähler) wie in der Datei. Alle Save-Offsets gelten also auch im RAM.
 - **Offen / zu erforschen:** Wird das Team **während eines Kampfes** aktualisiert oder erst danach (Kampf hat eigene Kopien)? Wo stehen
   aktuelle Map-ID und Kampfgegner? → Mit RAM-Diff (Abschnitt 11) herausfinden, Ergebnis in Abschnitt 14 eintragen.
 
@@ -413,8 +419,8 @@ Android-App. Paarbildung als C++-Port (`soul_link`), Sync über einen eigenen Cl
 4. **Hub-Logik mit Node gegenprüfen:** `pt-save.js` lässt sich direkt in Node laden (UMD). Für jedes C++-Feld einmal denselben Dump/
    dieselbe `.sav` mit Node und mit C++ decodieren und vergleichen.
 5. **Datentabellen generieren:** ✓ `tools/pokehub/gen-data-pt.mjs` → `src/nuzlocke/data/pt-original.json` (Quellen und Aufruf in
-   `tools/pokehub/README.md`). C++ und später Kotlin lesen dieselbe Datei. Nie Tabellen von Hand abtippen. Für Phase 3 fehlt
-   darin noch die **Gen-4-Zeichentabelle** (Spitznamen/OT im RAM) – aus Hub `data-pt.js` (`chars`) ergänzen.
+   `tools/pokehub/README.md`). C++ und später Kotlin lesen dieselbe Datei. Nie Tabellen von Hand abtippen. Enthält seit 3a auch
+   die Gen-4-Zeichentabelle (`chars`) und die Fang-/Ei-Ortsnamen (`metLocations`, Bereiche 0/2000/3000) aus Hub `data-pt.js`.
 6. **Eingebaute melonDS-Werkzeuge:** Menü „RAM search“ (`RAMInfoDialog`) für schnelle Wertsuchen; GDB-Stub (`ENABLE_GDBSTUB`,
    Ports in der Konfiguration unter `Gdb`) für Haltepunkte im Spielcode – nur falls RAM-Diff nicht reicht.
 7. **Headless-Runner (optional, später):** Kern ohne Oberfläche bauen (`-DBUILD_QT_SDL=OFF`, Bibliothek `core`), ROM + Savestate laden,
@@ -501,17 +507,29 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   **5 Team-Kopien** im RAM, darunter die ältere Hälfte der Save-Datei (Team vom vorletzten Speichern) → darf nie als live zählen.
   Vollscan des ganzen Prozess-Speichers (≈ 270 MB) ≈ 0,3 s – im Emulator (nur 4 MB Main-RAM) entsprechend schneller.
 - Damals **nicht** geklärt: ob KP während eines Kampfes sofort oder erst nach dem Kampf ins Team geschrieben werden (8.3).
+- 03.12.2026, `fixtures/test-phase1.bin` (4-MB-Main-RAM aus PokeHubEmu, DE-Random-ROM, Testspiel 8 Orden, kurz nach dem Laden),
+  Node-Skript mit Hub `pt-save.js`: Vollscan 4 MB / 4-Byte-Schritte → 95 gültige PK4, **2 Team-Reihen**, beide mit kompletter
+  Save-Struktur drumherum:
+  - **A @ `0x0227E390`** (General-Anfang): Storage byte-gleich mit der aktuellen Save-Hälfte, General weicht in 402 Byte ab,
+    **Spielzeit tickt** (56:45:19 statt gespeichert 56:44:01) → **das ist der Live-Spielstand.** 43 Box-Pokémon wie in der .sav.
+  - **B @ `0x0238C934`**: General bis `0x29AC` = Save-Stand, danach überschrieben; Storage ab `0x20E0` überschrieben (nur 39
+    Box-Pokémon gültig), Spielzeit steht → **übrig gebliebener Ladepuffer, nie live.**
+  - 1 Einzeltreffer `0x022A1E98` = Datenmüll (Lv 100, 3517 KP) – fällt durch die Team-Plausibilität.
+  - Die alte Save-Hälfte (vorletzter Stand) liegt **nicht** im Main-RAM (die steckte im Hub-LiveTest im Prozess-Speicher von melonDS).
+  - Folgerung: Live-Kopie = die mit der **höchsten Spielzeit** (Trainer `+0x22` u16 Std., `+0x24` Min., `+0x25` Sek.);
+    Ladepuffer bleiben auf dem Stand beim Laden stehen. Noch offen: Kampf-KP (8.3), Verhalten nach Savestate-Laden/Reset.
 
 ---
 
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz
-- **Stand 02.12.2026:** Phasen **0, 1 und 2 fertig und von Nico getestet** (2g + neues Suchfeld: „Jo ist ok“).
-- **Nächster Schritt: Phase 3 – Team & Boxen aus dem RAM** (siehe „Nächster Schritt“ unten). Erst planen, Plan zeigen, dann bauen.
+- **Stand 03.12.2026:** Phasen **0, 1 und 2 fertig und von Nico getestet**. **Phase 3 läuft:** Plan von Nico abgesegnet
+  (3a–3d unten), **3a fertig** (Pokémon/Spielstand lesen, 0 Abweichungen zum Hub) – kein UI, Nico muss nichts testen.
+- **Nächster Schritt: 3b – Locator + Live-Worker** (siehe „Nächster Schritt“ unten). Vorher Nicos OK abwarten.
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `6293bbff` (2e). **Lokal, noch nicht gepusht:** `c682322c` (2f), `c096fd88` (2g + Suchfeld) und die Kopie
-  `docs/CLAUDE.md` → vor dem Push Nico fragen. Hub (`PokemonHub-PWA`): alle Korrekturen gepusht (`f6cc8cd`, `a525063`).
+  Auf GitHub bis `6293bbff` (2e). **Lokal, noch nicht gepusht:** `c682322c` (2f), `c096fd88` (2g + Suchfeld), `01f3b208`
+  (`docs/CLAUDE.md`) und die 3a-Commits → vor dem Push Nico fragen (am 03.12. gefragt, noch keine Antwort). Hub (`PokemonHub-PWA`): alle Korrekturen gepusht (`f6cc8cd`, `a525063`).
   Git-Anmeldung läuft über den Credential Manager. Fork-Config `core.safecrlf=false`.
 
 ### Was gebaut ist (Phase 1–2)
@@ -547,7 +565,18 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   Original | Aus dem Spiel. Nicos Random-ROM: 490 Fundorte, 33 Entwicklungen, 342 getragene Items anders; Werte/Learnsets/Attacken gleich.
 - **Prüfungen gegen den Hub (Muster für jeden Rechner):** Kern-Funktion → `build/nuzlocke_check.exe <daten.json> <modus>` (JSON) →
   `tools/pokehub/check-*.mjs` schneidet den echten Hub-Code aus und vergleicht. Ergebnisse: Typen 5202 Kombinationen, Fangrate
-  4 493 Lagen, Schaden 6000 Fälle, ROM (`rom <nds>`, Original-ROM) – jeweils **0 Abweichungen**.
+  4 493 Lagen, Schaden 6000 Fälle, ROM (`rom <nds>`, Original-ROM) – jeweils **0 Abweichungen**. Random-ROM liefert bei `rom`
+  zusätzlich `forms: 5` (kommt von der ROM selbst, mit alter Formen-Reihenfolge gegengeprüft).
+
+### Was gebaut ist (Phase 3)
+- **3a (03.12.2026):** `core/pk4` (`decryptPk4`, `partyStatsPlausible`, `readPokemon` → `Pokemon` mit allen Feldern aus 8.1,
+  `key()`, `levelFromExp`, Box-Werte berechnet) und `core/save_block` (Platin-Offsets in `nuzlocke::pt`, `readSaveBlocks` →
+  Trainer/Team/Boxen/Pension/`badSlots`, `readTrainer`, `readPlayTime`, `crc16Gen4`, `findSaveFileBlocks` für .sav/.dsv/AR).
+  Gleicher Code für .sav und RAM (Blockanfang übergeben). Daten: `chars`, `metLocations`, Formen in Spiel-Reihenfolge (8.1).
+  `GameData::formIndex/battleData/metLocation`. Kaputte Pensions-Plätze landen (anders als im Hub) auch in `badSlots`.
+- Prüfung: `nuzlocke_check <daten> sav <datei.sav | ram.bin offset>` + `tools/pokehub/check-save.mjs` (Hub `PtSave.parse`,
+  `SoulLink.monKey`, `HubSave.locName`): Testspiel-.sav, RAM-Dump `test-phase1.bin @0x27E390` und `--random 40`
+  (≈ 10 000 Zufalls-Pokémon, verschlüsselt mit Hub `encryptPK4`) – **0 Abweichungen**.
 
 ### Werkzeuge & Abläufe
 - Bauen: `scripts/msys.sh "cmake --build build -j\$(nproc)"` (dauert → ggf. im Hintergrund, nach `error` filtern). Nur Kern:
@@ -596,12 +625,20 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   Für andere Spiele zeigt die Startseite einen Hinweis. Später je Spiel eine Datendatei `<spiel>-original.json` (HG/SS aus
   pret/pokeheartgold + Hub `Karte/hgss.json`; S/W über PokeAPI + Hub `Karte/unova*.json`). RAM-Tracking ist ebenfalls spielabhängig.
 
-### Nächster Schritt: Phase 3 – Team & Boxen (Plan erst Nico zeigen)
-1. `core/pk4`: PK4 entschlüsseln/entmischen/Prüfsumme + Felder (8.1), Port von Hub `SaveViewer/pt-save.js`; Gen-4-Zeichentabelle
-   für Spitznamen in die Daten aufnehmen (11.5). Gegenprobe: dieselbe `.sav` mit Node (`pt-save.js`) und C++ decodieren.
-2. `core/locator`: Team/Boxen im 4-MB-RAM finden (9, Vorlage `live-mem.js` aus Hub-Commit `41aeb58`), Kopien-Regel, „zweimal gleich“.
-3. Fixtures von Nico: RAM-Dumps (Menü PokéHub → Entwickler → RAM-Dump) an markanten Stellen (11.1); Hypothese 8.3 prüfen.
-4. Unit-Tests auf den Dumps (`nuzlocke_check` oder doctest), dann einfache Anzeige (Dev oder erste Team-Seite).
+### Nächster Schritt: Phase 3 – Team & Boxen (Plan von Nico abgesegnet 03.12.2026, je Schritt OK abwarten)
+- ~~3a~~ ✓ Pokémon/Spielstand lesen (siehe „Was gebaut ist (Phase 3)“).
+- **3b – Locator + Live-Worker:** `core/locator`: einmal Vollscan (4-Byte-Schritte, PK4-Prüfsumme) → Team-Reihen (Abstand 236,
+  Plausibilität); Kandidat = Team, vor dem Kapazität 6 (`+0x98`) und passende Anzahl (`+0x9C`) stehen → `blockBase = team − 0xA0`.
+  **Live = höchste Spielzeit** (14, Forschungsnotiz), danach nur noch diese Stelle lesen; neu suchen, wenn ungültig oder Spielzeit
+  rückwärts (Savestate/Reset). Boxen = `blockBase + 0xCF2C + 4`. Neuer Stand erst nach zweimal gleich gelesen.
+  Threads: Emu-Thread kopiert nur alle 15 Frames den RAM in einen wiederverwendeten Puffer (wenn der Worker frei ist); eigener
+  `std::thread` in `Session` sucht/decodiert und legt einen unveränderlichen Snapshot (`shared_ptr<const …>` + Revision) ab;
+  Bridge pollt per QTimer (250 ms). `pokehub::sessionFor` öffentlich machen. Test: `nuzlocke_check ram fixtures/test-phase1.bin`
+  → findet A, nicht B, Team = .sav-Team. Nico-Test: Log zeigt Fund, Spiel läuft flüssig.
+- **3c – Team-Seite (live):** Startseite-Eintrag „Team“; Karten mit Sprite, Spitzname/Art, Lv, KP-Balken + Zahl, Status, Item;
+  Umschalter Team | Boxen (6×5-Raster, Boxname mit Pfeilen); Zustände „kein Spiel“, „suche …“, „nur Platin“.
+- **3d – Fixtures:** Nico macht Dumps `kampf-schaden`, `nach-kampf`, `box-umgeraeumt`, `nach-savestate` → Kampf-KP (8.3) und
+  Savestate-Verhalten klären, als Tests in `nuzlocke_check`.
 - Kleinkram, falls Zeit: Datenquelle-Wahl speichern; Fangrate-Seite auf `MonPicker` umstellen.
 
 ### Offene Entscheidungen (Nico fragen, wenn sie relevant werden)
