@@ -13,10 +13,11 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
-#include <QFileDialog>
+#include <QInputDialog>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QRegularExpression>
 
 #include "EmuInstance.h"
 #include "EmuThread.h"
@@ -59,7 +60,7 @@ void saveRamDump(MainWindow* window)
         return;
     }
 
-    // Erst den RAM sichern (Stand beim Klick), danach nach dem Dateinamen fragen.
+    // Erst den RAM sichern (Stand beim Klick), danach nach dem Namen fragen.
     std::vector<uint8_t> ram;
     if (inst->getEmuThread()->emuIsRunning())
     {
@@ -78,10 +79,24 @@ void saveRamDump(MainWindow* window)
         ram.assign(nds->MainRAM, nds->MainRAM + size_t(nds->MainRAMMask) + 1);
     }
 
-    const QString suggestion = QDir(fixturesDir()).filePath(
-        "ram-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss") + ".bin");
-    const QString path = QFileDialog::getSaveFileName(window, "RAM-Dump speichern", suggestion, "RAM-Dump (*.bin)");
-    if (path.isEmpty())
+    // Nur nach einem Namen fragen – gespeichert wird immer in fixtures/, dort suchen später die Tests.
+    bool ok = false;
+    QString name = QInputDialog::getText(window, "RAM-Dump speichern",
+                                         "Name, z. B. vor-fang-route202:", QLineEdit::Normal,
+                                         "ram-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss"), &ok).trimmed();
+    if (!ok)
+        return;
+    if (name.endsWith(".bin", Qt::CaseInsensitive))
+        name.chop(4);
+    // Nur Buchstaben, Ziffern, - und _ → keine Pfade, keine Sonderzeichen im Dateinamen
+    name.replace(QRegularExpression("[^A-Za-z0-9_-]+"), "-");
+    if (name.isEmpty() || name == "-")
+        return;
+
+    const QString path = QDir(fixturesDir()).filePath(name + ".bin");
+    if (QFile::exists(path)
+        && QMessageBox::question(window, POKEHUB_APP_NAME, "„" + name + ".bin“ gibt es schon. Überschreiben?")
+               != QMessageBox::Yes)
         return;
 
     QFile file(path);
@@ -95,6 +110,7 @@ void saveRamDump(MainWindow* window)
 
     nuzlocke::Log::write("RAM-Dump gespeichert: " + QDir::toNativeSeparators(path).toStdString()
                          + " (" + std::to_string(size) + " Byte)");
+    inst->osdAddMessage(0, "RAM-Dump gespeichert: %s.bin", name.toUtf8().constData());
 }
 
 void showLog(MainWindow* window)
