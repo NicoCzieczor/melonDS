@@ -173,9 +173,15 @@ void addMenu(MainWindow* window, QMenuBar* menubar)
         // Fehlersuche: hängt der Live-Stand, landen automatische RAM-Dumps bei den anderen Fixtures
         const std::string diag = fixturesDir().toLocal8Bit().toStdString();
         // Runs (Fänge, Tote, Protokoll) außerhalb von build/, damit sie ein Neubauen überstehen: %APPDATA%\PokeHubEmu\runs
-        const QString appData = qEnvironmentVariable("APPDATA");
-        const QString runs = (appData.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) : appData)
-                             + "/PokeHubEmu/runs";
+        // Nicht nur auf APPDATA verlassen: aus MSYS2 gestartet fehlt die Variable (dann wären die Runs auf zwei Ordner verteilt)
+        QString appData = qEnvironmentVariable("APPDATA");
+#ifdef _WIN32
+        if (appData.isEmpty())
+            appData = QDir::homePath() + "/AppData/Roaming";
+#endif
+        if (appData.isEmpty())
+            appData = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+        const QString runs = appData + "/PokeHubEmu/runs";
         nuzlocke::Log::write("Run-Dateien: " + QDir::toNativeSeparators(runs).toStdString());
         // Spieldaten für den Run (Box-Level, Log-Zeilen) – liegen für die ganze Laufzeit fest im Speicher
         const nuzlocke::GameData* data = pokehub::originalData();

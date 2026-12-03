@@ -19,6 +19,8 @@
 #include "NDS.h"
 #include "NDSCart.h"
 
+#include <algorithm>
+
 #include <QCoreApplication>
 #include <QLocale>
 #include <QQmlEngine>
@@ -195,6 +197,28 @@ QVariantMap PokeHubBridge::monMap(const nuzlocke::GameData& d, const nuzlocke::P
 void PokeHubBridge::pollLive()
 {
     nuzlocke::Session* session = emu ? pokehub::sessionFor(emu) : nullptr;
+    const bool liveDirty = refreshLive(session);
+    // Run (Tote, Protokoll): neu, wenn die Session einen neuen Stand hat oder die Daten wechseln
+    const uint64_t rr = session ? session->runRevision() : 0;
+    const bool runDirty = rr != runSeen || rev != runDataRev || session != runSession;
+    if (runDirty)
+    {
+        runSeen = rr;
+        runDataRev = rev;
+        runSession = session;
+        runState = session ? session->run() : nullptr;
+        buildRunLog();
+    }
+    // Level-Cap hängt am Team (live) und an den Toten (Run)
+    if (liveDirty || runDirty)
+    {
+        buildRunMap();
+        emit runChanged();
+    }
+}
+
+bool PokeHubBridge::refreshLive(nuzlocke::Session* session)
+{
     const bool running = emu && emu->getEmuThread() && emu->getEmuThread()->emuIsActive();
     const nuzlocke::Session::Live l = session ? session->live() : nuzlocke::Session::Live{};
 
@@ -210,7 +234,7 @@ void PokeHubBridge::pollLive()
     const nuzlocke::GameData* d = data();
     const bool newSave = l.save != liveSave;
     if (!newSave && state == liveState && rev == liveDataRev)
-        return;
+        return false;
     liveState = state;
     if (newSave || rev != liveDataRev)
     {
@@ -266,6 +290,110 @@ void PokeHubBridge::pollLive()
     liveMap = out;
     liveRev++;
     emit liveChanged();
+    return true;
+}
+
+namespace {
+QString playTimeText(long long seconds)
+{
+    return QString("%1:%2").arg(seconds / 3600).arg(seconds / 60 % 60, 2, 10, QChar('0'));
+}
+} // namespace
+
+void PokeHubBridge::buildRunLog()
+{
+    runLogList.clear();
+    const nuzlocke::GameData* d = data();
+    if (!runState || !d)
+        return;
+    auto species = [&](int id) { return id > 0 && id <= d->speciesCount() ? qs(d->species[id].de) : QString("#%1").arg(id); };
+    auto place = [&](int id) { const nuzlocke::NamePair* n = d->metLocation(id); return n ? qs(n->de) : QString(); };
+    auto item = [&](int id) { return id > 0 && id < int(d->items.size()) ? qs(d->items[id].de) : QString(); };
+
+    for (const nuzlocke::RunLogEntry& e : runState->log)
+    {
+        const QString type = qs(e.type);
+        QVariantMap m{{"type", type}, {"time", playTimeText(e.playTime)}, {"chapter", e.badges}};
+        QStringList sub;
+        // Mit Spitzname: der steht als Name, die Art kommt nach vorn in die Zeile darunter
+        const bool nick = !e.nick.empty();
+        const QString name = nick ? qs(e.nick) : species(e.species);
+        if (type == "start")
+        {
+            m["name"] = QStringLiteral("Run begonnen");
+            sub << QString("%1 Pokémon übernommen").arg(e.from);
+        }
+        else if (type == "badge")
+        {
+            m["name"] = QString("Orden Nr. %1").arg(e.badges);
+            if (e.badges >= 1 && e.badges <= int(d->levelCaps.size()))
+                sub << qs(d->levelCaps[e.badges - 1].de);     // Arenen in Platin fest in Cap-Reihenfolge
+            m["badge"] = e.bit;                                // Bild: Orden-Nr. im Spiel
+        }
+        else if (type == "rewind")
+        {
+            m["name"] = QStringLiteral("Älterer Stand geladen");
+            sub << "Savestate? Spielzeit zurück auf " + playTimeText(e.playTime);
+        }
+        else if (type == "egg")
+        {
+            m["name"] = QStringLiteral("Ei");
+            m["species"] = 0;                                  // was drin ist, verrät erst das Schlüpfen
+            if (e.met) sub << place(e.met);
+        }
+        else
+        {
+            m["name"] = name;
+            m["species"] = e.species;
+            if (nick && type != "evolve") sub << species(e.species);
+            if (type == "catch" || type == "starter" || type == "gift")
+            {
+                if (e.level) sub << QString("Lv %1").arg(e.level);
+                if (e.met) sub << place(e.met);
+                if (type != "gift" && e.ball) sub << item(e.ball);
+            }
+            else if (type == "hatch") { if (e.met) sub << place(e.met); }
+            else if (type == "evolve") sub << "aus " + species(e.from) + QString(" · Lv %1").arg(e.level);
+            else if (type == "death") sub << QString("Lv %1").arg(e.level);
+            else if (type == "revive") sub << QStringLiteral("Tod zurückgenommen");
+            else if (type == "level") sub << QString("Lv %1 → %2").arg(e.from).arg(e.level);
+            else if (type == "gone") sub << (e.from == 1 ? QStringLiteral("war tot – freigelassen") : QString("Lv %1").arg(e.level));
+        }
+        sub.removeAll(QString());
+        m["sub"] = sub.join(" · ");
+        runLogList.append(m);
+    }
+}
+
+void PokeHubBridge::buildRunMap()
+{
+    QVariantMap out;
+    QVariantMap dead;
+    if (runState)
+        for (const auto& [id, m] : runState->mons)
+            if (m.fate == nuzlocke::MonFate::Dead)
+                dead[qs(id)] = QVariantMap{{"level", m.deathLevel}, {"time", playTimeText(m.deathPlayTime)}};
+    out["dead"] = dead;
+
+    // Nächster Level-Cap: Eintrag Nr. „Anzahl Orden“ (ab 8 Orden die Top Vier). Drüber zählen nur lebende Team-Pokémon.
+    const nuzlocke::GameData* d = data();
+    if (d && liveContents && !d->levelCaps.empty())
+    {
+        const int index = std::min(liveContents->trainer.badgeCount, int(d->levelCaps.size()) - 1);
+        const nuzlocke::LevelCap& c = d->levelCaps[index];
+        QVariantList over;
+        for (const nuzlocke::Pokemon& p : liveContents->party)
+            if (!p.egg && p.level > c.cap && !dead.contains(qs(p.key())))
+                over.append(QVariantMap{{"nick", qs(p.nickname)}, {"level", p.level}});
+        out["cap"] = QVariantMap{{"level", c.cap}, {"name", qs(c.de)}, {"final", c.final}, {"over", over}};
+    }
+    runMap = out;
+}
+
+void PokeHubBridge::reviveMon(const QString& key)
+{
+    if (nuzlocke::Session* s = emu ? pokehub::sessionFor(emu) : nullptr)
+        s->reviveMon(key.toStdString());
 }
 
 void PokeHubBridge::log(const QString& text) const

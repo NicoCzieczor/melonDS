@@ -76,6 +76,11 @@ QtObject {
         return "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-vii/icons/"
              + name + ".png"
     }
+    // Orden-Bilder (PokeAPI sprites/badges): Sinnoh = 25 … 32 in Orden-Reihenfolge des Spiels (pret generated/badges.txt:
+    // 0 Kohle, 1 Wald, 2 Kumpel, 3 Sumpf, 4 Relikt, 5 Mine, 6 Eiszapfen, 7 Leucht – gegen die Bilder geprüft)
+    function badgeUrl(bit) {
+        return bit >= 0 && bit < 8 ? "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/" + (25 + bit) + ".png" : ""
+    }
     // Item-Bilder (Bälle …) von PokeAPI, Name wie „poke-ball“
     function itemSpriteUrl(key) {
         return key ? "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/" + key + ".png" : ""
@@ -87,8 +92,9 @@ QtObject {
     function hpColor(v) { return v > 50 ? "#50e880" : v > 20 ? "#ffda08" : "#f05050" }
     // Statusprobleme wie im Spiel (Kürzel aus Hub.live): Grundfarbe der Plakette
     readonly property color faintRed: "#f05050"
+    readonly property color deadRed: "#b0384c"   // tot (bleibt tot) – dunkler als K.O.
     function statusColor(label) {
-        return label === "K.O." ? faintRed : label === "PAR" ? "#c9b02e" : label === "GIF" ? "#a050c0"
+        return label === "☠ TOT" ? "#6e2232" : label === "K.O." ? faintRed : label === "PAR" ? "#c9b02e" : label === "GIF" ? "#a050c0"
              : label === "BRT" ? "#e06030" : label === "GFR" ? "#60b0e0" : "#8090a0"
     }
 

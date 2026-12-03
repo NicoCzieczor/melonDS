@@ -385,6 +385,23 @@ static int checkLocator(const char* file)
     expect(loc.status().address == A, "… Adresse weiter A");
     expect(loc.status().ticking, "… und jetzt „läuft“ (Run darf mitzählen)");
 
+    // Titelbild → „Weiter“ (Nicos Tests 03.12.2026, „Gefangen: Elevoltek“): Erst stehen nur Ladepuffer still, A ist
+    // gewählt. Dann läuft B los → Wechsel auf B, aber bis „zweimal gleich“ steckt in save() noch A. Der Run darf A nie
+    // bekommen – ein Ladepuffer kann ältere Boxen haben als das echte Spiel.
+    {
+        Locator l;
+        std::vector<uint8_t> r = base;
+        l.update(r.data(), r.size(), 1);
+        l.update(r.data(), r.size(), 2);
+        expect(l.save() && l.save()->address == A && !l.runSave(), "Titelbild: Stand A da, aber nichts für den Run (Spielzeit steht)");
+        tickTime(r, b.offset, 1);
+        l.update(r.data(), r.size(), 3);
+        expect(l.status().address == B && l.status().ticking && l.save() && l.save()->address == A && !l.runSave(),
+               "B läuft los: gewählt B, in save() noch A → Run bekommt nichts");
+        l.update(r.data(), r.size(), 4);
+        expect(l.runSave() && l.runSave()->address == B, "… nach zweimal gleich: Run bekommt B");
+    }
+
     // Ein Box-Byte in A ändern (zählt als neuer Inhalt, macht keinen Kandidaten ungültig)
     ram[a.offset + pt::STORAGE_OFFSET + pt::BOX_NAMES] ^= 0x01;
     expect(!loc.update(ram.data(), ram.size(), ++frame), "Inhalt geändert, 1. Lesen: noch nicht übernommen");

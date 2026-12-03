@@ -125,6 +125,12 @@ public:
     std::shared_ptr<const LiveSave> save() const { return published; }
     const LocatorStatus& status() const { return st; }
 
+    // Stand für den Run-Zustand: nur der bestätigte Stand der gerade gewählten Kopie, und nur wenn deren Spielzeit
+    // läuft. Nach einem Wechsel der Kopie steckt in save() bis „zweimal gleich“ noch der alte Stand – beim Start oft
+    // der Ladepuffer vom Titelbild, und der kann ältere Boxen haben als das echte Spiel (das Spiel speichert den
+    // Box-Block nur bei Änderungen, er kann in der anderen Hälfte der Datei neuer sein). Sonst nullptr.
+    std::shared_ptr<const LiveSave> runSave() const;
+
     // Diagnose: Lesevorgänge in Folge ohne bestätigten Stand (erst ab dem ersten Fund) und Grund beim letzten.
     // Ab 8 in Folge (≈ 2 s) schreibt der Locator den Grund ins Log, danach alle ≈ 5 s eine Zusammenfassung.
     int unstableReads() const { return unstable; }

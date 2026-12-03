@@ -332,6 +332,13 @@ void Locator::mergeParty(const std::vector<PartyCopy>& parties, size_t saveHeade
     }
 }
 
+std::shared_ptr<const LiveSave> Locator::runSave() const
+{
+    if (st.state != LiveState::Live || !st.ticking || !published || published->address != st.address)
+        return nullptr;
+    return published;
+}
+
 bool Locator::update(const uint8_t* ram, size_t size, uint64_t frame)
 {
     const auto t0 = std::chrono::steady_clock::now();

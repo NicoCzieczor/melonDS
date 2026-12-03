@@ -137,6 +137,15 @@ struct Machine
     int move = 0;
 };
 
+// Level-Cap eines Pflichtkampfs (Hub Duo/level-caps.js, deutsche Namen aus dem Run-Dashboard), in Spielreihenfolge
+struct LevelCap
+{
+    int cap = 0;
+    std::string de, en;      // „Veit“ / „Roark“
+    std::string type;        // Typ-Schlüssel der Arena („rock“), leer bei Top Vier
+    bool final = false;      // Top Vier / Champion
+};
+
 class GameData
 {
 public:
@@ -163,6 +172,8 @@ public:
     std::vector<std::string> chars;
     // Fang-/Ei-Orte im Pokémon-Datensatz: (erste Nummer, Namen), absteigend sortiert (3000, 2000, 0)
     std::vector<std::pair<int, std::vector<NamePair>>> metLocationTables;
+    // Level-Caps; der nächste Kampf ist Eintrag Nr. „Anzahl Orden“ (ab 8 Orden: Top Vier)
+    std::vector<LevelCap> levelCaps;
 
     int speciesCount() const { return species.empty() ? 0 : int(species.size()) - 1; }
     int moveCount() const { return moves.empty() ? 0 : int(moves.size()) - 1; }

@@ -57,6 +57,14 @@ Pk4Date dateFrom(const json& j)
     return d;
 }
 
+int countBadges(const std::array<bool, 8>& b)
+{
+    int n = 0;
+    for (bool x : b)
+        n += x;
+    return n;
+}
+
 const char* areaName(MonArea a) { return a == MonArea::Party ? "party" : a == MonArea::Box ? "box" : "daycare"; }
 
 json snapJson(const MonSnap& m)
@@ -104,6 +112,7 @@ json entryJson(const RunLogEntry& e)
     if (e.metLevel) j["metLevel"] = e.metLevel;
     if (e.ball) j["ball"] = e.ball;
     if (e.bit >= 0) j["bit"] = e.bit;
+    j["badges"] = e.badges;
     return j;
 }
 
@@ -122,6 +131,7 @@ RunLogEntry entryFrom(const json& j)
     e.metLevel = j.value("metLevel", 0);
     e.ball = j.value("ball", 0);
     e.bit = j.value("bit", -1);
+    e.badges = j.value("badges", 0);
     return e;
 }
 
@@ -279,6 +289,7 @@ RunLogEntry RunTracker::entry(const std::string& type, const MonSnap& m, int64_t
 
 void RunTracker::add(std::vector<RunLogEntry>& out, RunLogEntry e)
 {
+    e.badges = badgeCount;
     run.log.push_back(e);
     out.push_back(std::move(e));
     changed = true;
@@ -333,6 +344,7 @@ void RunTracker::openRun(const RunSnapshot& snap, int64_t nowMs, std::vector<Run
     run.haveLast = true;
     have = true;
     logWritten = 0;
+    badgeCount = countBadges(snap.badges);
     RunLogEntry e;
     e.ms = nowMs;
     e.playTime = snap.time;
@@ -362,6 +374,7 @@ std::vector<RunLogEntry> RunTracker::update(const RunSnapshot& snap, int64_t now
         // geladener Run: weiter unten mit seinem letzten Abzug vergleichen (Fänge zwischen zwei Sitzungen)
     }
 
+    badgeCount = countBadges(snap.badges);
     const std::vector<RunEvent> events = diffSnapshots(run.last, snap);
     const bool rewind = events.size() == 1 && events[0].type == EventType::Rewind;
     if (rewind)
@@ -433,8 +446,12 @@ std::vector<RunLogEntry> RunTracker::update(const RunSnapshot& snap, int64_t now
                 break;
             }
             case EventType::Hatch:
-                add(out, entry("hatch", m, nowMs));
+            {
+                RunLogEntry e = entry("hatch", m, nowMs);
+                e.met = m.met;
+                add(out, e);
                 break;
+            }
             case EventType::Evolve:
             {
                 RunLogEntry e = entry("evolve", m, nowMs);
@@ -513,6 +530,7 @@ void RunTracker::checkGone(long long playTime, int64_t nowMs, std::vector<RunLog
 std::vector<RunLogEntry> RunTracker::tick(long long playTime, int64_t nowMs)
 {
     std::vector<RunLogEntry> out;
+    badgeCount = countBadges(run.badges);
     if (have && playTime >= run.playTime)
         checkGone(playTime, nowMs, out);
     return out;
@@ -524,6 +542,7 @@ bool RunTracker::revive(const std::string& id, int64_t nowMs)
     if (it == run.mons.end() || it->second.fate != MonFate::Dead)
         return false;
     RunMon& rm = it->second;
+    badgeCount = countBadges(run.badges);
     rm.fate = MonFate::Alive;
     rm.deathMs = 0;
     rm.deathPlayTime = 0;

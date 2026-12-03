@@ -69,7 +69,7 @@ void PokeHubPanel::preload()
         const QString page = qEnvironmentVariable("POKEHUB_SHOT_PAGE");
         if (!page.isEmpty())
         {
-            const QVariant props = QJsonDocument::fromJson(qgetenv("POKEHUB_SHOT_PROPS")).toVariant();
+            const QVariant props = QJsonDocument::fromJson(qEnvironmentVariable("POKEHUB_SHOT_PROPS").toUtf8()).toVariant();
             QMetaObject::invokeMethod(quickWindow, "openPage", Q_ARG(QVariant, page), Q_ARG(QVariant, props));
         }
         const int scroll = qEnvironmentVariableIntValue("POKEHUB_SHOT_SCROLL");

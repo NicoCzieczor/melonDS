@@ -59,8 +59,9 @@ struct RunLogEntry
     std::string nick;
     int level = 0;
     int from = 0;                       // evolve: alte Art; level: altes Level; start: Anzahl Pokémon; gone: 1 = war tot
-    int met = 0, metLevel = 0, ball = 0;
-    int bit = -1;                       // badge
+    int met = 0, metLevel = 0, ball = 0;   // Fang/Geschenk/Ei: Ort, Level, Ball; hatch: Ort
+    int bit = -1;                       // badge: Orden-Nr. im Spiel (0 Kohle … 7 Leucht, pret badges.txt)
+    int badges = 0;                     // Anzahl Orden zu dem Zeitpunkt
 };
 
 struct RunState
@@ -110,6 +111,7 @@ private:
     bool have = false;
     bool changed = false;
     size_t logWritten = 0;              // so viele Einträge stehen schon in …events.jsonl
+    int badgeCount = 0;                 // Orden beim gerade verarbeiteten Stand (für RunLogEntry::badges)
 };
 
 // Lesbare Zeile fürs Log („Gefangen: Staralili (Lv 3) auf Route 201 im Pokéball“)

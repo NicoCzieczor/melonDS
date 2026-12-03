@@ -456,6 +456,23 @@ const chars = Array.from({ length: PT.chars.length }, (_, i) => PT.chars.charAt(
 const metLocations = Object.fromEntries([0, 2000, 3000].map(b => [String(b),
   PT.text.de['loc' + b].map((de, i) => ({ de, en: PT.text.en['loc' + b][i] || '' }))]));
 
+// Level-Caps in Platin-Arenenreihenfolge (Werte, Typ, Top Vier aus Hub Duo/level-caps.js 'platin') mit deutschen Namen
+// (Hub RunDashboard/app.js, platin.de – gleiche Reihenfolge, über die englischen Namen geprüft).
+// Nächster Cap im Spiel = Eintrag Nr. „Anzahl Orden“ (die Arenen in Platin sind fest in dieser Reihenfolge).
+const capCtx = { document: { addEventListener() {}, getElementById() { return null; } }, window: {},
+  localStorage: { getItem() { return null; }, setItem() {} } };
+vm.createContext(capCtx);
+vm.runInContext(fs.readFileSync(path.join(HUB, 'Duo', 'level-caps.js'), 'utf8') + '\nthis.LEVEL_CAPS = LEVEL_CAPS;', capCtx);
+const dashNames = fs.readFileSync(path.join(HUB, 'RunDashboard', 'app.js'), 'utf8')
+  .match(/platin:\s*\{\s*de:\s*(\[[^\]]*\]),\s*en:\s*(\[[^\]]*\])/);
+if (!dashNames) throw new Error('Deutsche Namen der Arenaleiter in RunDashboard/app.js nicht gefunden');
+const nameList = s => JSON.parse(s.replace(/'/g, '"'));
+const leadersDe = nameList(dashNames[1]), leadersEn = nameList(dashNames[2]);
+const levelCaps = capCtx.LEVEL_CAPS.platin.entries.map((e, i) => {
+  if (leadersEn[i] !== e.name) warn(`Level-Cap ${i}: ${e.name} ≠ Run-Dashboard ${leadersEn[i]}`);
+  return { cap: e.cap, de: leadersDe[i] || e.name, en: e.name, type: e.type || '', final: !!e.isE4 };
+});
+
 // ── Schreiben (ein Eintrag pro Zeile, damit Änderungen in Git lesbar bleiben) ─
 const data = {
   format: 1,
@@ -463,9 +480,9 @@ const data = {
   gameName: 'Platin',
   generatedBy: 'tools/pokehub/gen-data-pt.mjs',
   types, typeChart, eggGroups, growthRates, expTables, natures, machines, tutors, items, abilities, moves, locations,
-  chars, metLocations, species,
+  chars, metLocations, levelCaps, species,
 };
-const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'tutors', 'items', 'abilities', 'moves', 'locations', 'species']);
+const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'tutors', 'items', 'abilities', 'moves', 'locations', 'levelCaps', 'species']);
 const list = (v, indent) => `[\n${v.map(x => indent + JSON.stringify(x)).join(',\n')}\n${indent.slice(2)}]`;
 const body = Object.entries(data).map(([k, v]) => {
   if (listKeys.has(k)) return `  ${JSON.stringify(k)}: ${list(v, '    ')}`;

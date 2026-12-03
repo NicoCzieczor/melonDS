@@ -13,7 +13,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 
-namespace nuzlocke { class GameData; struct LiveSave; struct Pokemon; struct SaveContents; }
+namespace nuzlocke { class GameData; class Session; struct LiveSave; struct Pokemon; struct RunState; struct SaveContents; }
 class EmuInstance;
 
 class PokeHubBridge : public QObject
@@ -47,6 +47,11 @@ class PokeHubBridge : public QObject
     // Zählt bei jedem neuen Live-Stand hoch (für Bindungen an liveBox)
     Q_PROPERTY(int liveRevision READ liveRevision NOTIFY liveChanged)
 
+    // Run-Zustand für die Team-Seite: { dead: { Schlüssel: { level, time } }, cap: { level, name, final, over: [{ nick, level }] } }
+    Q_PROPERTY(QVariantMap run READ run NOTIFY runChanged)
+    // Protokoll für „Verlauf“ (älteste zuerst): [{ type, name, sub, species, time, chapter, badge }]
+    Q_PROPERTY(QVariantList runLog READ runLog NOTIFY runChanged)
+
 public:
     explicit PokeHubBridge(QObject* parent = nullptr);
 
@@ -72,6 +77,11 @@ public:
     int revision() const { return rev; }
     QVariantMap live() const { return liveMap; }
     int liveRevision() const { return liveRev; }
+    QVariantMap run() const { return runMap; }
+    QVariantList runLog() const { return runLogList; }
+
+    // Tod von Hand zurücknehmen (Nico: K.O. = sofort tot, aber rücknehmbar)
+    Q_INVOKABLE void reviveMon(const QString& key);
 
     // Eine Box des Live-Spielstands: 30 Einträge, Pokémon oder null (leerer Platz)
     Q_INVOKABLE QVariantList liveBox(int box) const;
@@ -83,6 +93,7 @@ signals:
     void loadedGameChanged();
     void dataChanged();
     void liveChanged();
+    void runChanged();
 
 public:
 
@@ -121,7 +132,18 @@ public:
 private:
     const nuzlocke::GameData* data() const;
     void pollLive();
+    bool refreshLive(nuzlocke::Session* session);   // true = neuer Live-Stand
+    void buildRunLog();
+    void buildRunMap();
     QVariantMap monMap(const nuzlocke::GameData& d, const nuzlocke::Pokemon& m, bool fromBattle) const;
+
+    // Run-Zustand (aus der Session, nur bei neuer Revision geholt)
+    std::shared_ptr<const nuzlocke::RunState> runState;
+    nuzlocke::Session* runSession = nullptr;
+    uint64_t runSeen = UINT64_MAX;
+    int runDataRev = -1;
+    QVariantMap runMap;
+    QVariantList runLogList;
 
     // Live-Spielstand: zuletzt gelesener roher Stand, entschlüsselt (mit den Daten von dataRevision)
     std::shared_ptr<const nuzlocke::LiveSave> liveSave;

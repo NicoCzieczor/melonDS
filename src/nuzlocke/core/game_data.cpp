@@ -207,6 +207,10 @@ std::unique_ptr<GameData> GameData::fromJson(const std::string& text, std::strin
 
         if (auto c = j.find("chars"); c != j.end())
             d->chars = c->get<std::vector<std::string>>();
+        if (auto lc = j.find("levelCaps"); lc != j.end())
+            for (const json& c : *lc)
+                d->levelCaps.push_back({get<int>(c, "cap"), get<std::string>(c, "de"), get<std::string>(c, "en"),
+                                        get<std::string>(c, "type"), get<bool>(c, "final")});
         if (auto m = j.find("metLocations"); m != j.end())
         {
             for (auto it = m->begin(); it != m->end(); ++it)

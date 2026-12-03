@@ -100,6 +100,12 @@ Page {
                                  : "Team und Boxen live aus dem Spiel."
                     onClicked: page.openPage("team", title, "3c")
                 }
+                MenuRow {
+                    iconSource: "qrc:/pokehub/icons/history.svg"
+                    title: "Verlauf"
+                    description: "Fänge, Tode und Entwicklungen dieses Runs."
+                    onClicked: page.openPage("history", title, "4c")
+                }
             }
 
             SectionLabel { text: "Nachschlagen" }

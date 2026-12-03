@@ -22,6 +22,12 @@ Page {
     readonly property int shownBox: box >= 0 ? box : (live.currentBox || 0)
     readonly property var boxMons: (Hub.liveRevision, Hub.revision, page.view === "boxes" ? Hub.liveBox(page.shownBox) : [])
 
+    // Run-Zustand (Hub.run): Tote (Schlüssel → { level, time }) und Level-Cap { level, name, final, over: [{ nick, level }] }.
+    // previewRun: nur für Bildschirmfotos (scripts/shot.sh … team '{"previewRun":{…}}')
+    property var previewRun: null
+    readonly property var run: previewRun || Hub.run || ({})
+    function deathOf(mon) { return mon && page.run.dead ? page.run.dead[mon.key] : undefined }
+
     Component.onCompleted: Hub.refreshLoadedGame()
 
     // ── Kein Stand: kurzer Hinweis statt leerer Seite ──
@@ -129,6 +135,45 @@ Page {
                 color: Theme.muted
             }
 
+            // Level-Cap des nächsten Kampfes; Warnung, wenn ein Team-Pokémon drüber ist
+            Rectangle {
+                id: capBox
+                readonly property var cap: page.run.cap
+                readonly property bool over: cap !== undefined && cap.over && cap.over.length > 0
+                readonly property color tone: over ? "#ff9944" : Theme.accent
+                visible: page.view === "team" && cap !== undefined
+                Layout.fillWidth: true
+                implicitHeight: capColumn.implicitHeight + 16
+                radius: 12
+                color: Theme.tint(Theme.window, tone, over ? 0.16 : 0.08)
+                border.color: Theme.tint(Theme.window, tone, over ? 0.6 : 0.3)
+                ColumnLayout {
+                    id: capColumn
+                    x: 12; y: 8
+                    width: parent.width - 24
+                    spacing: 2
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        textFormat: Text.StyledText
+                        text: capBox.cap ? "Level-Cap <b>" + capBox.cap.level + "</b> · " + capBox.cap.name
+                                                  + (capBox.cap.final ? " (Top Vier)" : "") : ""
+                        font.pixelSize: 13
+                        color: Theme.text
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: capBox.over
+                        wrapMode: Text.WordWrap
+                        text: capBox.over ? "▲ " + capBox.cap.over.length + (capBox.cap.over.length === 1 ? " Pokémon ist" : " Pokémon sind")
+                                            + " drüber" : ""
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        color: "#ffb37a"
+                    }
+                }
+            }
+
             // Team: 2 × 3 Kacheln
             GridLayout {
                 visible: page.view === "team"
@@ -209,6 +254,8 @@ Page {
         id: tile
         property var mon: ({})
         readonly property bool fainted: mon.fainted === true
+        readonly property var death: page.deathOf(mon)          // tot laut Run (bleibt auch nach dem Heilen)
+        readonly property bool dead: death !== undefined
         readonly property real ratio: mon.maxHp > 0 ? Math.max(0, Math.min(1, mon.hp / mon.maxHp)) : 0
 
         Layout.fillWidth: true
@@ -218,12 +265,15 @@ Page {
 
         background: Rectangle {
             radius: 14
-            border.width: tile.mon.fromBattle ? 2 : 1
-            border.color: tile.fainted ? Theme.tint(Theme.window, Theme.faintRed, 0.55)
+            border.width: tile.mon.fromBattle && !tile.dead ? 2 : 1
+            border.color: tile.dead ? Theme.tint(Theme.window, Theme.deadRed, 0.7)
+                        : tile.fainted ? Theme.tint(Theme.window, Theme.faintRed, 0.55)
                         : tile.mon.fromBattle ? Theme.accent : tile.hovered ? Theme.tint(Theme.line, Theme.accent, 0.3) : Theme.line
             gradient: Gradient {
-                GradientStop { position: 0; color: tile.fainted ? Theme.tint(Theme.cardTop, Theme.faintRed, 0.20) : tile.down ? Theme.windowHover : Theme.cardTop }
-                GradientStop { position: 1; color: tile.fainted ? Theme.tint(Theme.cardBottom, Theme.faintRed, 0.12) : Theme.cardBottom }
+                GradientStop { position: 0; color: tile.dead ? Theme.tint(Theme.cardTop, "#000000", 0.45)
+                                                    : tile.fainted ? Theme.tint(Theme.cardTop, Theme.faintRed, 0.20) : tile.down ? Theme.windowHover : Theme.cardTop }
+                GradientStop { position: 1; color: tile.dead ? Theme.tint(Theme.cardBottom, "#000000", 0.45)
+                                                    : tile.fainted ? Theme.tint(Theme.cardBottom, Theme.faintRed, 0.12) : Theme.cardBottom }
             }
         }
 
@@ -232,13 +282,14 @@ Page {
             Rectangle {
                 x: 10; y: 12
                 width: 50; height: 50; radius: 25
-                color: Theme.tint(Theme.window, tile.fainted ? Theme.faintRed : Theme.accent, 0.12)
+                color: tile.dead ? Theme.tint(Theme.window, "#000000", 0.3)
+                     : Theme.tint(Theme.window, tile.fainted ? Theme.faintRed : Theme.accent, 0.12)
             }
             MonIcon {
                 x: -5; y: 7
                 mon: tile.mon
                 scaleFactor: 2
-                grey: tile.fainted
+                grey: tile.fainted || tile.dead
             }
 
             // Name, Geschlecht, Level, Status
@@ -254,7 +305,7 @@ Page {
                         text: tile.mon.nick || ""
                         font.pixelSize: 14
                         font.weight: Font.Bold
-                        color: tile.fainted ? Theme.muted : Theme.text
+                        color: tile.fainted || tile.dead ? Theme.muted : Theme.text
                         wrapMode: Text.WrapAnywhere
                     }
                     GenderMark { gender: tile.mon.egg ? 2 : tile.mon.gender }
@@ -263,10 +314,12 @@ Page {
                     spacing: 6
                     visible: !tile.mon.egg
                     Label {
-                        text: "Lv " + tile.mon.level
+                        // Über dem Level-Cap: Level orange mit Pfeil (Nico: Cap-Info direkt am Pokémon)
+                        readonly property bool overCap: !tile.dead && page.run.cap !== undefined && tile.mon.level > page.run.cap.level
+                        text: "Lv " + tile.mon.level + (overCap ? " ▲" : "")
                         font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                        color: Theme.muted
+                        font.weight: overCap ? Font.Bold : Font.DemiBold
+                        color: overCap ? "#ff9944" : Theme.muted
                     }
                     Label {
                         visible: tile.mon.shiny === true
@@ -274,18 +327,31 @@ Page {
                         font.pixelSize: 12
                         color: Theme.highlight
                     }
-                    StatusBadge { label: tile.fainted ? "K.O." : (tile.mon.status || "") }
+                    StatusBadge { label: tile.dead ? "☠ TOT" : tile.fainted ? "K.O." : (tile.mon.status || "") }
                 }
             }
 
-            // KP-Balken über die ganze Breite
+            // KP-Balken über die ganze Breite – bei Toten stattdessen, mit welchem Level sie gestorben sind
+            // (nach dem Pokémon-Center wären die KP sonst wieder voll)
             HpBar {
-                visible: !tile.mon.egg
+                visible: !tile.mon.egg && !tile.dead
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.margins: 10
                 mon: tile.mon
+            }
+            Label {
+                visible: tile.dead
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: 12
+                text: tile.dead ? "Gestorben mit Lv " + tile.death.level : ""
+                font.pixelSize: 12
+                font.italic: true
+                color: Theme.tint(Theme.muted, Theme.deadRed, 0.35)
+                wrapMode: Text.WordWrap
             }
         }
     }
@@ -458,7 +524,7 @@ Page {
                         source: detailColumn.m.egg ? "" : Theme.spriteUrl(detailColumn.m.sprite, detailColumn.m.female)
                         smooth: false
                         fillMode: Image.PreserveAspectFit
-                        layer.enabled: detailColumn.m.fainted === true
+                        layer.enabled: detailColumn.m.fainted === true || page.deathOf(detailColumn.m) !== undefined
                         layer.effect: MultiEffect { saturation: -1.0; brightness: -0.15 }
                     }
                     ColumnLayout {
@@ -504,10 +570,44 @@ Page {
                     }
                 }
 
+                // Tot laut Run: Hinweis + von Hand zurücknehmen (Nico: K.O. = sofort tot, aber rücknehmbar)
+                Rectangle {
+                    id: deathBox
+                    readonly property var death: page.deathOf(detailColumn.m)
+                    visible: death !== undefined
+                    Layout.fillWidth: true
+                    implicitHeight: deathRow.implicitHeight + 16
+                    radius: 12
+                    color: Theme.tint(Theme.window, Theme.deadRed, 0.22)
+                    border.color: Theme.tint(Theme.window, Theme.deadRed, 0.7)
+                    RowLayout {
+                        id: deathRow
+                        x: 12; y: 8
+                        width: parent.width - 24
+                        spacing: 8
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            textFormat: Text.StyledText
+                            text: deathBox.death ? "<b>☠ Tot</b> – gestorben mit Lv " + deathBox.death.level
+                                                        + " (Spielzeit " + deathBox.death.time + ")" : ""
+                            font.pixelSize: 13
+                            color: Theme.text
+                        }
+                        Button {
+                            text: "Zurücknehmen"
+                            flat: true
+                            font.pixelSize: 12
+                            Material.foreground: "#ff8f9f"
+                            onClicked: reviveConfirm.open()
+                        }
+                    }
+                }
+
                 // KP + Status
                 RowLayout {
                     Layout.fillWidth: true
-                    visible: !detailColumn.m.egg
+                    visible: !detailColumn.m.egg && page.deathOf(detailColumn.m) === undefined
                     spacing: 8
                     HpBar {
                         Layout.fillWidth: true
@@ -658,5 +758,43 @@ Page {
                 wrapMode: Text.WordWrap
             }
         }
+    }
+
+    // Rückfrage vor dem Zurücknehmen eines Todes
+    Dialog {
+        id: reviveConfirm
+        x: (page.width - width) / 2
+        y: page.height / 3
+        width: Math.min(page.width - 2 * Theme.pad, 360)
+        modal: true
+        dim: false
+        padding: Theme.pad
+        topPadding: 4
+        header: Label {
+            text: "Tod zurücknehmen?"
+            padding: Theme.pad
+            bottomPadding: 4
+            font.pixelSize: 18
+            font.weight: Font.Bold
+            color: Theme.text
+        }
+        background: Rectangle {
+            radius: 16
+            color: Theme.window
+            border.color: Theme.tint(Theme.line, Theme.accent, 0.4)
+        }
+        Label {
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: (detail.mon ? detail.mon.nick : "") + " gilt dann wieder als lebendig. Nur machen, wenn der K.O. nicht zählen soll."
+            font.pixelSize: 14
+            color: Theme.text
+        }
+        footer: DialogButtonBox {
+            background: null
+            Button { text: "Abbrechen"; flat: true; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            Button { text: "Zurücknehmen"; flat: true; Material.foreground: "#ff8f9f"; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+        }
+        onAccepted: if (detail.mon) Hub.reviveMon(detail.mon.key)
     }
 }

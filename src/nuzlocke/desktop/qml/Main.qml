@@ -72,8 +72,9 @@ ApplicationWindow {
 
     // Fertige Seiten; alles andere zeigt den Platzhalter
     readonly property var pages: ({ types: typesPage, pokedex: pokedexPage, pokemon: pokemonPage, catch: catchPage, damage: damagePage,
-                                    team: teamPage })
+                                    team: teamPage, history: historyPage })
     Component { id: teamPage; TeamPage { } }
+    Component { id: historyPage; HistoryPage { } }
     Component { id: typesPage; TypesPage { } }
     Component { id: pokedexPage; PokedexPage { } }
     Component { id: pokemonPage; PokemonPage { } }

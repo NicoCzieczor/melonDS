@@ -124,17 +124,17 @@ void Session::trackRun()
     const int64_t now = nowMs();
     std::vector<RunLogEntry> entries;
     const LocatorStatus& st = locator.status();
-    // Nur der echte Spielstand zählt (Spielzeit läuft). Ladepuffer auf dem Titelbild stehen still und werden vom Spiel
-    // teils überschrieben – daraus kam ein falscher Grundstand (Nicos Test 03.12.2026: „Gefangen: Elevoltek“ beim Laden).
-    const bool canTrack = st.state == LiveState::Live && st.ticking;
-    const std::shared_ptr<const LiveSave> save = locator.save();
-    if (canTrack && save && save != trackedSave)
+    // Nur der echte Spielstand zählt (gewählte Kopie, Spielzeit läuft, Stand von genau dieser Kopie). Ladepuffer auf dem
+    // Titelbild stehen still, sind teils überschrieben und können ältere Boxen haben – daraus kam ein falscher
+    // Grundstand (Nicos Tests 03.12.2026: „Gefangen: Elevoltek“ direkt nach dem Laden, siehe Locator::runSave).
+    const std::shared_ptr<const LiveSave> save = locator.runSave();
+    if (save && save != trackedSave)
     {
         // Neuer bestätigter Stand (oder der erste, seit die Spielzeit läuft) → Abzug → Ereignisse (≈ 0,3 ms)
         trackedSave = save;
         entries = tracker.update(makeSnapshot(readSaveBlocks(*data, save->general.data(), save->storage.data())), now);
     }
-    else if (canTrack && st.playTime >= 0)
+    else if (save && st.playTime >= 0)
         entries = tracker.tick(st.playTime, now);   // fehlende Pokémon gelten nach 30 s Spielzeit als weg
 
     const RunState* run = tracker.state();
