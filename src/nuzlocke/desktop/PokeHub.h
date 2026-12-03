@@ -8,6 +8,7 @@
 class EmuInstance;
 class MainWindow;
 class QMenuBar;
+namespace nuzlocke { class Session; }
 
 // Programmname für Fenstertitel und Meldungen
 #define POKEHUB_APP_NAME "PokéHub Emu"
@@ -19,5 +20,8 @@ void onFrame(EmuInstance* inst);
 
 // UI-Thread, beim Aufbau der Menüleiste eines Hauptfensters
 void addMenu(MainWindow* window, QMenuBar* menubar);
+
+// Das Modul einer Emulator-Instanz (lebt bis Programmende; nullptr bei ungültiger Instanz)
+nuzlocke::Session* sessionFor(EmuInstance* inst);
 
 } // namespace pokehub

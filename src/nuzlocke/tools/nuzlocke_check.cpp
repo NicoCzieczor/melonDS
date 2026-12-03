@@ -5,7 +5,10 @@
 //
 //   nuzlocke_check <daten.json> types   → Wirkung jedes Angriffstyps gegen jede Typ-Kombination
 //   nuzlocke_check <daten.json> sav <datei.sav | ram.bin offset>   → Trainer, Team, Boxen, Pension als JSON
+//   nuzlocke_check <daten.json> ram <ram.bin>            → Kopien des Spielstands im RAM-Dump, Live-Kopie, Team
+//   nuzlocke_check <daten.json> locator-test <ram.bin>   → Szenarien für die Auswahl der Live-Kopie (ok/FEHLER)
 
+#include <chrono>
 #include <cstdio>
 #include <fstream>
 #include <iostream>
@@ -15,6 +18,7 @@
 #include "nuzlocke/core/catch_calc.h"
 #include "nuzlocke/core/damage_calc.h"
 #include "nuzlocke/core/game_data.h"
+#include "nuzlocke/core/locator.h"
 #include "nuzlocke/core/pk4.h"
 #include "nuzlocke/core/rom_data.h"
 #include "nuzlocke/core/save_block.h"
@@ -260,7 +264,7 @@ static int checkSave(const GameData& data, const char* file, const char* offsetT
     for (const BoxInfo& b : s.boxes)
     {
         nlohmann::json slots = nlohmann::json::array();
-        for (const auto& m : b.slots)
+        for (const auto& m : b.mons)
             slots.push_back(m ? monJson(data, *m) : nlohmann::json());
         out["boxes"].push_back({{"name", b.name}, {"wallpaper", b.wallpaper}, {"slots", slots}});
     }
@@ -278,6 +282,280 @@ static int checkSave(const GameData& data, const char* file, const char* offsetT
                                    {"box", b.box}, {"slot", b.slot}});
     std::cout << out.dump() << "\n";
     return 0;
+}
+
+static std::vector<uint8_t> readFile(const char* file)
+{
+    std::ifstream in(file, std::ios::binary);
+    return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+static std::string hexAddr(size_t v)
+{
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "0x%08X", unsigned(v));
+    return buf;
+}
+
+// RAM-Dump: alle Kopien des Spielstands, Dauer der Suche und was der Locator nach zwei Lesevorgängen liefert
+static int checkRam(const GameData& data, const char* file)
+{
+    const std::vector<uint8_t> ram = readFile(file);
+    if (ram.empty())
+    {
+        std::cerr << "Datei nicht lesbar: " << file << "\n";
+        return 2;
+    }
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto cands = findSaveBlocks(ram.data(), ram.size());
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+
+    nlohmann::json out = {{"file", file}, {"searchMs", ms}};
+    out["candidates"] = nlohmann::json::array();
+    for (const auto& c : cands)
+        out["candidates"].push_back({{"address", hexAddr(MAIN_RAM_BASE + c.offset)}, {"party", c.partyCount},
+                                     {"playTime", std::to_string(c.playTime.hours) + ":" + std::to_string(c.playTime.minutes)
+                                                      + ":" + std::to_string(c.playTime.seconds)}});
+    Locator loc;
+    const bool first = loc.update(ram.data(), ram.size(), 1);
+    const bool second = loc.update(ram.data(), ram.size(), 2);
+    out["firstRead"] = first;
+    out["secondRead"] = second;
+    if (auto s = loc.save())
+    {
+        const SaveContents c = readSaveBlocks(data, s->general.data(), s->storage.data());
+        out["live"] = hexAddr(s->address);
+        out["trainer"] = c.trainer.name;
+        out["party"] = nlohmann::json::array();
+        for (const Pokemon& m : c.party)
+            out["party"].push_back(m.nickname + " Lv" + std::to_string(m.level) + " " + std::to_string(m.hp) + "/"
+                                   + std::to_string(m.stats[0]) + " " + m.key());
+        int boxed = 0;
+        for (const auto& b : c.boxes)
+            for (const auto& m : b.mons)
+                boxed += m.has_value();
+        out["boxed"] = boxed;
+    }
+    std::cout << out.dump(2) << "\n";
+    return 0;
+}
+
+// Szenarien für die Auswahl der Live-Kopie (braucht einen Dump mit mindestens zwei Kopien, z. B. test-phase1.bin)
+static int checkLocator(const char* file)
+{
+    const std::vector<uint8_t> base = readFile(file);
+    const auto cands = findSaveBlocks(base.data(), base.size());
+    if (cands.size() < 2)
+    {
+        std::cerr << "Dump braucht mindestens zwei Kopien des Spielstands\n";
+        return 2;
+    }
+    // A = höhere Spielzeit (im Dump die echte Live-Kopie), B = die andere
+    const SaveCandidate a = cands[0].playTime.totalSeconds() >= cands[1].playTime.totalSeconds() ? cands[0] : cands[1];
+    const SaveCandidate b = a.offset == cands[0].offset ? cands[1] : cands[0];
+    auto tickTime = [](std::vector<uint8_t>& ram, size_t block, int seconds) {
+        uint8_t* t = ram.data() + block + pt::TRAINER + pt::PLAY_TIME;
+        int total = (t[0] | (t[1] << 8)) * 3600 + t[2] * 60 + t[3] + seconds;
+        t[0] = uint8_t((total / 3600) & 0xFF); t[1] = uint8_t((total / 3600) >> 8);
+        t[2] = uint8_t(total / 60 % 60); t[3] = uint8_t(total % 60);
+    };
+    int fails = 0;
+    auto expect = [&](bool ok, const std::string& what) {
+        std::cout << (ok ? "  ok      " : "  FEHLER  ") << what << "\n";
+        fails += !ok;
+    };
+    const uint32_t A = uint32_t(MAIN_RAM_BASE + a.offset), B = uint32_t(MAIN_RAM_BASE + b.offset);
+    std::cout << "A = " << hexAddr(A) << " (höhere Spielzeit), B = " << hexAddr(B) << "\n";
+
+    Locator loc;
+    std::vector<uint8_t> ram = base;
+    uint64_t frame = 0;
+    expect(!loc.update(ram.data(), ram.size(), ++frame), "1. Lesen: noch kein Stand (erst zweimal gleich)");
+    expect(loc.update(ram.data(), ram.size(), ++frame), "2. Lesen: Stand bestätigt");
+    expect(loc.save() && loc.save()->address == A, "Beim Start gewinnt die höhere Spielzeit (A)");
+    expect(!loc.update(ram.data(), ram.size(), ++frame), "Gleicher Inhalt: kein neuer Stand");
+
+    tickTime(ram, a.offset, 1);
+    expect(!loc.update(ram.data(), ram.size(), ++frame), "Nur Spielzeit von A läuft: kein neuer Stand, bleibt A");
+    expect(loc.status().address == A, "… Adresse weiter A");
+
+    // Ein Box-Byte in A ändern (zählt als neuer Inhalt, macht keinen Kandidaten ungültig)
+    ram[a.offset + pt::STORAGE_OFFSET + pt::BOX_NAMES] ^= 0x01;
+    expect(!loc.update(ram.data(), ram.size(), ++frame), "Inhalt geändert, 1. Lesen: noch nicht übernommen");
+    expect(loc.update(ram.data(), ram.size(), ++frame), "Inhalt geändert, 2. Lesen: neuer Stand");
+
+    // Reset-Fall: A bleibt stehen, B läuft weiter (z. B. neu geladenes Spiel) → B wird live
+    tickTime(ram, b.offset, 1);
+    loc.update(ram.data(), ram.size(), ++frame);
+    expect(loc.status().address == B, "B läuft weiter, A steht → B ist live");
+    expect(loc.update(ram.data(), ram.size(), ++frame) && loc.save()->address == B, "… und B wird nach zweimal gleich übernommen");
+
+    // Danach läuft wieder A → zurück zu A
+    tickTime(ram, a.offset, 1);
+    loc.update(ram.data(), ram.size(), ++frame);
+    expect(loc.status().address == A, "A läuft wieder → zurück zu A");
+
+    // Kein Spielstand mehr im RAM (Titelbild) → nach LOST_AFTER Lesevorgängen „verloren“, letzter Stand bleibt
+    std::vector<uint8_t> empty(base.size(), 0);
+    for (int i = 0; i < Locator::LOST_AFTER - 1; i++)
+        loc.update(empty.data(), empty.size(), ++frame);
+    expect(loc.status().state == LiveState::Live, "Kurz weg: noch live");
+    loc.update(empty.data(), empty.size(), ++frame);
+    expect(loc.status().state == LiveState::Lost && loc.save() != nullptr, "Lange weg: verloren, letzter Stand bleibt");
+    loc.update(ram.data(), ram.size(), ++frame);
+    loc.update(ram.data(), ram.size(), ++frame);
+    expect(loc.status().state == LiveState::Live, "Wieder da: live");
+
+    // Team-Eintrag kaputt (mitten im Schreiben gelesen) → Kopie gilt in dem Moment nicht, kein falscher Stand
+    std::vector<uint8_t> broken = ram;
+    broken[a.offset + pt::PARTY + 0x20] ^= 0xFF;
+    const auto c2 = findSaveBlocks(broken.data(), broken.size());
+    expect(c2.size() == cands.size() - 1, "Kaputtes Team-Pokémon: diese Kopie zählt nicht");
+    const std::string whyBroken = explainSaveBlock(broken.data(), broken.size(), a.offset);
+    std::cout << "          Diagnose: " << whyBroken << "\n";
+    expect(whyBroken.find("Team-Platz 1") != std::string::npos && whyBroken.find("verschlüsselt und offen") != std::string::npos,
+           "Diagnose erkennt kaputten Platz 1");
+
+    // Pokémon, an dem das Spiel gerade arbeitet: XOR-entschlüsselt (Blöcke bleiben umsortiert), Flags gesetzt
+    std::vector<uint8_t> plain = ram;
+    {
+        uint8_t* p = plain.data() + a.offset + pt::PARTY + PK4_PARTY_SIZE;   // Platz 2
+        uint32_t seed = uint32_t(p[6] | (p[7] << 8));
+        for (size_t i = 8; i < PK4_BOX_SIZE; i += 2)
+        {
+            seed = seed * 0x41C64E6Du + 0x6073u;
+            p[i] ^= uint8_t(seed >> 16);
+            p[i + 1] ^= uint8_t(seed >> 24);
+        }
+        p[4] = 0x03;
+    }
+    const auto cPlain = findSaveBlocks(plain.data(), plain.size());
+    expect(cPlain.size() == cands.size(), "Platz 2 liegt gerade unverschlüsselt (Spiel arbeitet daran): Kopie bleibt gültig");
+    {
+        // Gleicher Inhalt wie verschlüsselt? Locator setzt das Team sauber verschlüsselt ein → Fingerabdruck gleich
+        Locator l1, l2;
+        l1.update(ram.data(), ram.size(), 1);
+        l1.update(ram.data(), ram.size(), 2);
+        l2.update(plain.data(), plain.size(), 1);
+        l2.update(plain.data(), plain.size(), 2);
+        const size_t partyAt = pt::PARTY, partyLen = 6 * PK4_PARTY_SIZE;
+        expect(l1.save() && l2.save()
+                   && std::equal(l1.save()->general.begin() + partyAt, l1.save()->general.begin() + partyAt + partyLen,
+                                 l2.save()->general.begin() + partyAt),
+               "… und ergibt genau dasselbe Team wie verschlüsselt");
+    }
+
+    // A nur kurz ungültig (Spiel schreibt gerade), B gültig: nicht auf den alten Stand B wechseln
+    {
+        Locator l;
+        std::vector<uint8_t> r = base;
+        l.update(r.data(), r.size(), 1);
+        l.update(r.data(), r.size(), 2);                   // A bestätigt
+        tickTime(r, a.offset, 1);
+        l.update(r.data(), r.size(), 3);                   // Spielzeit von A läuft → A ist die frische Kopie
+        auto breakA = [&](std::vector<uint8_t> v) { v[a.offset + pt::PARTY + 0x20] ^= 0xFF; return v; };
+        std::vector<uint8_t> rBroken = breakA(r);
+        const bool pub = l.update(rBroken.data(), rBroken.size(), 4);
+        expect(!pub && l.status().address == A && l.save() && l.save()->address == A,
+               "A kurz ungültig, B gültig: bleibt bei A, zeigt keinen alten Stand");
+        expect(l.unstableReads() == 1 && l.lastProblem().find("Team-Platz 1") != std::string::npos,
+               "… Grund wird gezählt: " + l.lastProblem());
+
+        // Neuer Inhalt, dazwischen ein ungültiger Lesevorgang → trotzdem nach zweimal gleich übernommen
+        r[a.offset + pt::STORAGE_OFFSET + pt::BOX_NAMES] ^= 0x02;
+        expect(!l.update(r.data(), r.size(), 5), "Neuer Inhalt, 1. Lesen: noch nicht übernommen");
+        rBroken = breakA(r);
+        l.update(rBroken.data(), rBroken.size(), 6);
+        expect(l.update(r.data(), r.size(), 7) && l.save()->address == A,
+               "… ungültig dazwischen, dann gleich wie vorher: übernommen");
+        expect(l.unstableReads() == 0, "… Störung beendet");
+    }
+
+    // Dauer der Suche
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < 20; i++)
+        findSaveBlocks(base.data(), base.size());
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 20;
+    std::cout << "Suche über " << base.size() / 1024 << " KB: " << ms << " ms im Schnitt\n";
+    std::cout << (fails ? std::to_string(fails) + " FEHLER\n" : "Alles ok\n");
+    return fails ? 1 : 0;
+}
+
+// Kampf: Nicos Dumps vom 03.12.2026 in Aufnahme-Reihenfolge (fixtures/, nicht im Repo). Jeder Dump wird zweimal
+// gelesen (wie zwei Lesevorgänge ohne Änderung). Erwartet: Rossana 118/158 sofort aus der Kampf-Kopie.
+static int checkBattle(const GameData& data, const std::string& dir)
+{
+    int fails = 0;
+    auto expect = [&](bool ok, const std::string& what) {
+        std::cout << (ok ? "  ok      " : "  FEHLER  ") << what << "\n";
+        fails += !ok;
+    };
+    Locator loc;
+    uint64_t frame = 0;
+    auto feed = [&](const char* name) -> SaveContents {
+        const std::vector<uint8_t> ram = readFile((dir + "/" + name + ".bin").c_str());
+        if (ram.empty())
+        {
+            std::cout << "  FEHLT   " << name << ".bin\n";
+            fails++;
+            return {};
+        }
+        loc.update(ram.data(), ram.size(), ++frame);
+        loc.update(ram.data(), ram.size(), ++frame);
+        const auto s = loc.save();
+        if (!s)
+            return {};
+        SaveContents c = readSaveBlocks(data, s->general.data(), s->storage.data());
+        std::cout << "  " << name << " (" << loc.status().candidates << " Kopien):";
+        for (size_t i = 0; i < c.party.size(); i++)
+            std::cout << " " << c.party[i].nickname << " " << c.party[i].hp << "/" << c.party[i].stats[0]
+                      << (s->partyFromBattle[i] ? "*" : "");
+        std::cout << "   (* = aus Kampf-Kopie)\n";
+        return c;
+    };
+    auto hpOf = [](const SaveContents& c, const std::string& nick) {
+        for (const Pokemon& m : c.party)
+            if (m.nickname == nick)
+                return m.hp;
+        return -1;
+    };
+    auto fromBattle = [&](const SaveContents& c, const std::string& nick) {
+        for (size_t i = 0; i < c.party.size(); i++)
+            if (c.party[i].nickname == nick)
+                return loc.save()->partyFromBattle[i];
+        return false;
+    };
+
+    SaveContents c = feed("kampf-start");
+    expect(hpOf(c, "ROSSANA") == 158 && hpOf(c, "VULNONA") == 0, "Kampfbeginn: Rossana 158, Vulnona 0 (aus dem Kampf davor)");
+    c = feed("kampf-schaden");
+    expect(hpOf(c, "ROSSANA") == 118 && fromBattle(c, "ROSSANA"), "Im Kampf: Rossana 118/158 aus der Kampf-Kopie");
+    expect(hpOf(c, "MAMUTEL") == 200 && !fromBattle(c, "MAMUTEL"), "… unverändertes Mamutel weiter aus dem Spielstand");
+    {
+        // Bei jeder Aktion im Kampf fasst das Spiel alle Pokémon der Kampf-Kopie kurz an (Flags @0x04 gesetzt, Nico
+        // sah „(Kampf)“ bei Pokémon, die nie draußen waren). Das ist keine Änderung. Kampf-Kopie in diesen Dumps @0x2C9C2C.
+        std::vector<uint8_t> ram = readFile((dir + "/kampf-schaden.bin").c_str());
+        if (ram.size() > 0x2C9C34 + 6 * PK4_PARTY_SIZE)
+        {
+            ram[0x2C9C34 + 5 * PK4_PARTY_SIZE + 4] = 0x03;   // Milotic (Platz 6) „in Bearbeitung“
+            loc.update(ram.data(), ram.size(), ++frame);
+            loc.update(ram.data(), ram.size(), ++frame);
+            ram[0x2C9C34 + 5 * PK4_PARTY_SIZE + 4] = 0x00;
+            loc.update(ram.data(), ram.size(), ++frame);
+            loc.update(ram.data(), ram.size(), ++frame);
+            const auto s = loc.save();
+            const SaveContents cc = readSaveBlocks(data, s->general.data(), s->storage.data());
+            expect(!fromBattle(cc, "MILOTIC") && fromBattle(cc, "ROSSANA") && hpOf(cc, "ROSSANA") == 118,
+                   "Spiel fasst Milotic im Kampf nur an: kein „(Kampf)“; Rossana (Schaden) schon");
+        }
+    }
+    c = feed("nach-kampf");
+    expect(loc.status().candidates >= 1 && loc.status().address == loc.save()->address, "Nach dem Kampf: Spielstand trotz Zwischenstand gefunden");
+    expect(hpOf(c, "ROSSANA") == 118 && !fromBattle(c, "ROSSANA"), "… Rossana 118 jetzt aus dem Spielstand");
+    c = feed("nach-kampf-spaeter");
+    expect(hpOf(c, "ROSSANA") == 118 && hpOf(c, "GROUDON") == 243, "Später: Rossana 118, Groudon (lag offen im RAM) gelesen");
+    std::cout << (fails ? std::to_string(fails) + " FEHLER\n" : "Alles ok\n");
+    return fails ? 1 : 0;
 }
 
 int main(int argc, char** argv)
@@ -315,6 +593,12 @@ int main(int argc, char** argv)
         return checkRom(*data, argv[3]);
     if (what == "sav" && argc >= 4)
         return checkSave(*data, argv[3], argc >= 5 ? argv[4] : nullptr);
+    if (what == "ram" && argc >= 4)
+        return checkRam(*data, argv[3]);
+    if (what == "locator-test" && argc >= 4)
+        return checkLocator(argv[3]);
+    if (what == "battle-test" && argc >= 4)
+        return checkBattle(*data, argv[3]);
 
     std::cerr << "Unbekannte Prüfung: " << what << "\n";
     return 2;

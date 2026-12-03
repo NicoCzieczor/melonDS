@@ -9,6 +9,7 @@ add_library(nuzlocke_core STATIC
     core/damage_calc.cpp
     core/game_data.cpp
     core/games.cpp
+    core/locator.cpp
     core/log.cpp
     core/nds_rom.cpp
     core/pk4.cpp
@@ -21,6 +22,9 @@ add_library(nuzlocke_core STATIC
 # Includes immer mit Pfad: #include "nuzlocke/core/log.h"
 target_include_directories(nuzlocke_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_compile_features(nuzlocke_core PUBLIC cxx_std_17)
+# Session hat einen eigenen Hintergrund-Thread (std::thread)
+find_package(Threads REQUIRED)
+target_link_libraries(nuzlocke_core PUBLIC Threads::Threads)
 if (MSVC)
     target_compile_options(nuzlocke_core PRIVATE /utf-8)
 endif()

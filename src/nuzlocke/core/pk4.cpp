@@ -118,6 +118,71 @@ bool partyStatsPlausible(const uint8_t* d)
     return u16(d, 0x8E) <= u16(d, 0x90);
 }
 
+Pk4Status decodePk4(const uint8_t* src, size_t size, uint8_t* out)
+{
+    bool empty = true;
+    for (size_t i = 0; i < PK4_BOX_SIZE; i++)
+        if (src[i]) { empty = false; break; }
+    if (empty)
+        return Pk4Status::Empty;
+
+    const uint32_t pid = u32(src, 0);
+    const uint32_t chk = u16(src, 6);
+    const uint32_t sv = (pid >> 13) & 31;
+    auto boxPart = [&](bool encrypted) {
+        uint8_t b[PK4_BOX_SIZE];
+        std::memcpy(b, src, PK4_BOX_SIZE);
+        if (encrypted)
+            crypt(b, 8, PK4_BOX_SIZE, chk);
+        std::memcpy(out, b, 8);
+        for (int k = 0; k < 4; k++)
+            std::memcpy(out + 8 + k * 32, b + 8 + BLOCK_POSITION[sv * 4 + k] * 32, 32);
+        uint32_t sum = 0;
+        for (size_t j = 8; j < PK4_BOX_SIZE; j += 2)
+            sum = (sum + u16(out, j)) & 0xFFFF;
+        return sum == chk;
+    };
+    // Prüfsumme ist eine Summe – falsch positiv nur mit 1 : 65 536
+    const bool ok = boxPart(true) || boxPart(false);
+    if (!ok)
+        boxPart(true);   // für die Diagnose: Stand „verschlüsselt“ zurückgeben
+    // Flags @0x04 zeigen nur, dass das Spiel gerade daran arbeitet – kein Inhalt (sonst „ändert“ sich ein Pokémon,
+    // nur weil das Spiel es kurz anfasst; im Kampf bei jeder Aktion für alle Team-Pokémon gesehen)
+    out[4] = out[5] = 0;
+
+    if (size > PK4_BOX_SIZE)
+    {
+        // out: Kampfwerte offen gelesen; enc: verschlüsselt gelesen. Normalfall verschlüsselt (wie pt-save.js) –
+        // offen nur, wenn das verschlüsselt unglaubhaft und offen glaubhaft ist
+        std::memcpy(out + PK4_BOX_SIZE, src + PK4_BOX_SIZE, size - PK4_BOX_SIZE);
+        uint8_t enc[PK4_PARTY_SIZE];
+        std::memcpy(enc, out, size);
+        crypt(enc, PK4_BOX_SIZE, size, pid);
+        if (!(partyStatsPlausible(out) && !partyStatsPlausible(enc)))
+            std::memcpy(out + PK4_BOX_SIZE, enc + PK4_BOX_SIZE, size - PK4_BOX_SIZE);
+    }
+    return ok ? Pk4Status::Ok : Pk4Status::BadChecksum;
+}
+
+void encryptPk4(const uint8_t* dec, size_t size, uint8_t* out)
+{
+    uint8_t d[PK4_PARTY_SIZE];
+    std::memcpy(d, dec, size);
+    d[4] = d[5] = 0;   // Flags: Ruhezustand
+    uint32_t sum = 0;
+    for (size_t j = 8; j < PK4_BOX_SIZE; j += 2)
+        sum = (sum + u16(d, j)) & 0xFFFF;
+    d[6] = uint8_t(sum & 0xFF);
+    d[7] = uint8_t(sum >> 8);
+    const uint32_t pid = u32(d, 0), sv = (pid >> 13) & 31;
+    std::memcpy(out, d, size);
+    for (int k = 0; k < 4; k++)
+        std::memcpy(out + 8 + BLOCK_POSITION[sv * 4 + k] * 32, d + 8 + k * 32, 32);
+    crypt(out, 8, PK4_BOX_SIZE, sum);
+    if (size > PK4_BOX_SIZE)
+        crypt(out, PK4_BOX_SIZE, size, pid);
+}
+
 std::string decodeGen4String(const GameData& data, const uint8_t* src, size_t maxBytes)
 {
     std::string out;
@@ -164,11 +229,9 @@ std::optional<Pokemon> readPokemon(const GameData& data, const uint8_t* src, siz
         return fail(Pk4Status::Empty);
 
     uint8_t d[PK4_PARTY_SIZE];
-    bool ok = false;
-    if (!decryptPk4(src, size, d, &ok))
-        return fail(Pk4Status::Empty);
-    if (!ok)
-        return fail(Pk4Status::BadChecksum);
+    const Pk4Status decoded = decodePk4(src, size, d);   // versteht auch Zwischenstände (Spiel arbeitet gerade daran)
+    if (decoded != Pk4Status::Ok)
+        return fail(decoded);
     const int species = int(u16(d, 0x08));
     if (species == 0 || species > 493)
         return fail(Pk4Status::NoSpecies);

@@ -12,6 +12,8 @@ find_package(Qt6 REQUIRED COMPONENTS Qml Quick Network)
 target_sources(melonDS PRIVATE
     "${POKEHUB_DESKTOP_DIR}/PokeHub.h"
     "${POKEHUB_DESKTOP_DIR}/PokeHub.cpp"
+    "${POKEHUB_DESKTOP_DIR}/PokeHubLiveDialog.h"
+    "${POKEHUB_DESKTOP_DIR}/PokeHubLiveDialog.cpp"
     "${POKEHUB_DESKTOP_DIR}/PokeHubLogDialog.h"
     "${POKEHUB_DESKTOP_DIR}/PokeHubLogDialog.cpp"
     "${POKEHUB_DESKTOP_DIR}/PokeHubPanel.h"

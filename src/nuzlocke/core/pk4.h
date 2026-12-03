@@ -35,6 +35,20 @@ bool decryptPk4(const uint8_t* src, size_t size, uint8_t* out, bool* checksumOk)
 // KP ≤ KP max. Bewusst ohne Basiswerte/Erfahrungskurven (Randomizer). Wie reader() in Hub LiveTest/live-mem.js.
 bool partyStatsPlausible(const uint8_t* decrypted);
 
+enum class Pk4Status;
+
+// Wie decryptPk4, versteht aber auch Pokémon, an denen das Spiel gerade arbeitet: Es entschlüsselt Box-Teil und
+// Kampfwerte nacheinander direkt im RAM, ein Lesen kann jeden Zwischenstand treffen (an RAM-Dumps gesehen: Box-Teil
+// verschlüsselt + Kampfwerte offen und umgekehrt). Box-Teil: verschlüsselt, sonst offen – die Prüfsumme entscheidet.
+// Kampfwerte (236 Byte): verschlüsselt, außer sie sind so unglaubhaft und offen glaubhaft.
+// Ergebnis Ok, Empty oder BadChecksum; out = entschlüsselt und sortiert (bei BadChecksum: Versuch „verschlüsselt“).
+// Die Flags @0x04 (Spiel arbeitet gerade daran) stehen in out immer auf 0 – gleicher Inhalt ergibt gleiche Bytes.
+Pk4Status decodePk4(const uint8_t* src, size_t size, uint8_t* out);
+
+// Gegenstück: entschlüsseltes, sortiertes Pokémon → Prüfsumme setzen, Blöcke zurücksortieren, verschlüsseln.
+// Ergibt genau die Bytes, die das Spiel im Ruhezustand ablegt (Flags @0x04 = 0). Wie encryptPK4 in pt-save.js.
+void encryptPk4(const uint8_t* decrypted, size_t size, uint8_t* out);
+
 // Text im Gen-4-Zeichensatz (u16, Ende 0xFFFF oder 0) → UTF-8
 std::string decodeGen4String(const GameData& data, const uint8_t* src, size_t maxBytes);
 

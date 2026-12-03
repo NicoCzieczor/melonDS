@@ -140,7 +140,7 @@ SaveContents readSaveBlocks(const GameData& data, const uint8_t* g, const uint8_
             for (int sl = 0; sl < pt::BOX_SLOTS; sl++)
             {
                 const uint8_t* at = s + pt::BOXES + (b * pt::BOX_SLOTS + sl) * PK4_BOX_SIZE;
-                box.slots[sl] = readPokemon(data, at, PK4_BOX_SIZE, &st);
+                box.mons[sl] = readPokemon(data, at, PK4_BOX_SIZE, &st);
                 if (st == Pk4Status::BadChecksum) out.badSlots.push_back({BadSlot::Box, b, sl});
             }
         }

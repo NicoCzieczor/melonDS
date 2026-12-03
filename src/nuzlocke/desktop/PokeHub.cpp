@@ -1,6 +1,7 @@
 // PokéHub Emu – Teil des melonDS-Forks, GPL-3.0
 
 #include "nuzlocke/desktop/PokeHub.h"
+#include "nuzlocke/desktop/PokeHubLiveDialog.h"
 #include "nuzlocke/desktop/PokeHubLogDialog.h"
 #include "nuzlocke/desktop/PokeHubPanel.h"
 #include "nuzlocke/core/log.h"
@@ -31,16 +32,9 @@ namespace pokehub {
 namespace {
 
 // Eine Session pro Emulator-Instanz. 16 = kMaxEmuInstances aus main.cpp.
+// Leben bis Programmende; ihr Hintergrund-Thread wird im Destruktor beendet (dann läuft kein Spiel mehr).
 constexpr int kMaxInstances = 16;
 nuzlocke::Session g_sessions[kMaxInstances];
-
-nuzlocke::Session* sessionFor(EmuInstance* inst)
-{
-    const int id = inst->getInstanceID();
-    if (id < 0 || id >= kMaxInstances)
-        return nullptr;
-    return &g_sessions[id];
-}
 
 // RAM-Dumps landen in <Repo>/fixtures (steht in .gitignore). Die .exe liegt in <Repo>/build.
 QString fixturesDir()
@@ -129,7 +123,31 @@ void showLog(MainWindow* window)
     dialog->activateWindow();
 }
 
+void showLive(MainWindow* window)
+{
+    nuzlocke::Session* session = sessionFor(window->getEmuInstance());
+    if (!session)
+        return;
+    PokeHubLiveDialog* dialog = window->findChild<PokeHubLiveDialog*>();
+    if (!dialog)
+    {
+        dialog = new PokeHubLiveDialog(window, session);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+    }
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
+}
+
 } // namespace
+
+nuzlocke::Session* sessionFor(EmuInstance* inst)
+{
+    const int id = inst ? inst->getInstanceID() : -1;
+    if (id < 0 || id >= kMaxInstances)
+        return nullptr;
+    return &g_sessions[id];
+}
 
 void onFrame(EmuInstance* inst)
 {
@@ -150,6 +168,10 @@ void addMenu(MainWindow* window, QMenuBar* menubar)
         const QString logPath = QDir(QCoreApplication::applicationDirPath()).filePath("pokehub.log");
         nuzlocke::Log::setFile(QDir::toNativeSeparators(logPath).toLocal8Bit().toStdString());
         nuzlocke::Log::write(std::string(POKEHUB_APP_NAME) + " gestartet");
+        // Fehlersuche: hängt der Live-Stand, landen automatische RAM-Dumps bei den anderen Fixtures
+        const std::string diag = fixturesDir().toLocal8Bit().toStdString();
+        for (nuzlocke::Session& s : g_sessions)
+            s.setDiagnosticsDir(diag);
     }
 
     QMenu* menu = menubar->addMenu("PokéHub");
@@ -167,6 +189,9 @@ void addMenu(MainWindow* window, QMenuBar* menubar)
 
     QAction* actDump = dev->addAction("RAM-Dump speichern…");
     QObject::connect(actDump, &QAction::triggered, window, [window] { saveRamDump(window); });
+
+    QAction* actLive = dev->addAction("Live-Spielstand…");
+    QObject::connect(actLive, &QAction::triggered, window, [window] { showLive(window); });
 
     QAction* actLog = dev->addAction("Log anzeigen");
     QObject::connect(actLog, &QAction::triggered, window, [window] { showLog(window); });

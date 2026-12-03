@@ -70,7 +70,7 @@ struct BoxInfo
 {
     std::string name;
     int wallpaper = 0;
-    std::array<std::optional<Pokemon>, pt::BOX_SLOTS> slots;
+    std::array<std::optional<Pokemon>, pt::BOX_SLOTS> mons;   // nicht „slots“ – das ist in Qt ein Makro
 };
 
 struct DaycareMon
