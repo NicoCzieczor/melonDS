@@ -90,6 +90,10 @@ struct LocatorStatus
     int candidates = 0;              // Kopien beim letzten Lesen
     double scanMs = 0;               // Dauer des letzten Lesens (Suche + Auswahl + Vergleich)
     uint64_t reads = 0;
+    long long playTime = -1;         // Spielzeit der gewählten Kopie beim letzten Lesen (Sekunden), -1 = keine
+    // Spielzeit der gewählten Kopie lief schon weiter = echter Spielstand. Auf dem Titelbild gibt es nur Ladepuffer
+    // (stehen still und werden vom Spiel teils überschrieben) → für den Run-Zustand nicht verwenden.
+    bool ticking = false;
 };
 
 // Alle Kopien des Platin-Spielstands im RAM (siehe oben). ram[0] = DS-Adresse 0x02000000.
@@ -156,8 +160,6 @@ private:
     int unstable = 0, noCopyReads = 0, changedReads = 0;
     std::map<std::string, int> reasons;   // Gründe in der laufenden Störung, mit Anzahl
     std::string problem;
-    int minuteReads = 0, minuteNoCopy = 0, minuteChanged = 0;   // Statistik je Minute (240 Lesevorgänge)
-    std::string minuteReason;
 };
 
 } // namespace nuzlocke

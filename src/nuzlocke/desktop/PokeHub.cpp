@@ -1,6 +1,7 @@
 // PokéHub Emu – Teil des melonDS-Forks, GPL-3.0
 
 #include "nuzlocke/desktop/PokeHub.h"
+#include "nuzlocke/desktop/PokeHubData.h"
 #include "nuzlocke/desktop/PokeHubLiveDialog.h"
 #include "nuzlocke/desktop/PokeHubLogDialog.h"
 #include "nuzlocke/desktop/PokeHubPanel.h"
@@ -20,6 +21,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QRegularExpression>
+#include <QStandardPaths>
 #include <QTimer>
 
 #include "EmuInstance.h"
@@ -170,8 +172,20 @@ void addMenu(MainWindow* window, QMenuBar* menubar)
         nuzlocke::Log::write(std::string(POKEHUB_APP_NAME) + " gestartet");
         // Fehlersuche: hängt der Live-Stand, landen automatische RAM-Dumps bei den anderen Fixtures
         const std::string diag = fixturesDir().toLocal8Bit().toStdString();
+        // Runs (Fänge, Tote, Protokoll) außerhalb von build/, damit sie ein Neubauen überstehen: %APPDATA%\PokeHubEmu\runs
+        const QString appData = qEnvironmentVariable("APPDATA");
+        const QString runs = (appData.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) : appData)
+                             + "/PokeHubEmu/runs";
+        nuzlocke::Log::write("Run-Dateien: " + QDir::toNativeSeparators(runs).toStdString());
+        // Spieldaten für den Run (Box-Level, Log-Zeilen) – liegen für die ganze Laufzeit fest im Speicher
+        const nuzlocke::GameData* data = pokehub::originalData();
         for (nuzlocke::Session& s : g_sessions)
+        {
             s.setDiagnosticsDir(diag);
+            s.setRunDir(runs.toStdString());
+            if (data)
+                s.setGameData(std::shared_ptr<const nuzlocke::GameData>(data, [](const nuzlocke::GameData*) {}));
+        }
     }
 
     QMenu* menu = menubar->addMenu("PokéHub");

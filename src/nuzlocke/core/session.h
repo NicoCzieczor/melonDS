@@ -23,8 +23,11 @@
 #include <vector>
 
 #include "nuzlocke/core/locator.h"
+#include "nuzlocke/core/run_state.h"
 
 namespace nuzlocke {
+
+class GameData;
 
 class Session
 {
@@ -55,10 +58,22 @@ public:
     // (auto-kein-stand-<Frame>.bin, höchstens 4 pro Programmstart). Leer = aus.
     void setDiagnosticsDir(const std::string& dir);
 
+    // Run-Zustand (run_state.h): Der Worker führt ihn bei jedem neuen Stand mit – auch wenn keine Oberfläche offen ist.
+    // Vor dem ersten Spiel setzen: Spieldaten (nur für Box-Level und lesbare Log-Zeilen; unveränderlich, darf aus dem
+    // Worker gelesen werden) und Ordner für die Run-Dateien.
+    void setGameData(std::shared_ptr<const GameData> data);
+    void setRunDir(const std::string& dir);
+    // Aktueller Run als unveränderlicher Schnappschuss (nullptr = noch keiner); Revision steigt bei jeder Änderung
+    uint64_t runRevision() const { return runRev.load(std::memory_order_acquire); }
+    std::shared_ptr<const RunState> run() const;
+    // Tod von Hand zurücknehmen (aus jedem Thread; der Worker erledigt es beim nächsten Lesen)
+    void reviveMon(const std::string& id);
+
     static constexpr uint64_t READ_EVERY = 15;   // Frames zwischen zwei Lesevorgängen (≈ 0,25 s)
 
 private:
     void workerLoop();
+    void trackRun();   // Worker: neuer Stand → Run-Zustand, Log, Speichern
 
     std::atomic<uint64_t> frames{0};
     std::atomic<bool> copyRequested{false};   // schnell prüfbar in jedem Frame, ohne Mutex
@@ -76,11 +91,21 @@ private:
     uint64_t ramFrame = 0;
     Locator locator;                           // nur im Worker benutzt
 
-    mutable std::mutex liveMutex;              // schützt liveNow und diagDir
+    mutable std::mutex liveMutex;              // schützt liveNow, diagDir, gameData, runDir, reviveQueue, runNow
     Live liveNow;
     std::atomic<uint64_t> liveRev{0};
     std::string diagDir;
     int dumpsLeft = 4;                         // nur im Worker
+
+    std::shared_ptr<const GameData> gameData;
+    std::string runDir;
+    std::vector<std::string> reviveQueue;
+    std::shared_ptr<const RunState> runNow;
+    std::atomic<uint64_t> runRev{0};
+    RunTracker tracker;                        // nur im Worker (nach dem Ende des Workers: Destruktor)
+    std::string publishedRun;                  // nur im Worker: Datei-Name des zuletzt veröffentlichten Runs
+    int64_t lastFlushMs = 0;                   // nur im Worker
+    std::shared_ptr<const LiveSave> trackedSave;   // nur im Worker: zuletzt an den Run gegebener Stand
 };
 
 } // namespace nuzlocke

@@ -241,9 +241,6 @@ void Locator::noteProblem(bool noCopy, const std::string& detail)
     problem = (noCopy ? "keine gültige Kopie: " : "Inhalt geändert: ") + detail;
     if (!published)
         return;   // noch nie einen Stand gehabt → keine Störung, sondern Suche
-    (noCopy ? minuteNoCopy : minuteChanged)++;
-    if (noCopy)
-        minuteReason = detail;
     unstable++;
     (noCopy ? noCopyReads : changedReads)++;
     if (reasons.size() < 30 || reasons.count(problem))
@@ -365,16 +362,6 @@ bool Locator::update(const uint8_t* ram, size_t size, uint64_t frame)
     for (auto it = tracks.begin(); it != tracks.end();)
         it = tick - it->second.seen > 40 ? tracks.erase(it) : std::next(it);
 
-    // Minuten-Statistik: auch wenn nichts hängt, sehen, ob die Kopie zwischendurch ungültig war (Fehlersuche)
-    if (++minuteReads >= 240)
-    {
-        if (minuteNoCopy || minuteChanged > 8)
-            Log::write("Letzte Minute: " + std::to_string(minuteNoCopy) + "× keine gültige Kopie, "
-                       + std::to_string(minuteChanged) + "× Inhalt geändert" + (minuteReason.empty() ? "" : " – zuletzt: " + minuteReason));
-        minuteReads = minuteNoCopy = minuteChanged = 0;
-        minuteReason.clear();
-    }
-
     // Ein ungültiger Lesevorgang dazwischen setzt „zweimal gleich“ nicht zurück: zweimal derselbe gültige Inhalt
     // davor und danach ist ein fertiger Stand
     if (cands.empty())
@@ -428,6 +415,8 @@ bool Locator::update(const uint8_t* ram, size_t size, uint64_t frame)
         switched = true;
     }
     st.address = uint32_t(MAIN_RAM_BASE + current);
+    st.playTime = best->playTime.totalSeconds();
+    st.ticking = tracks[current].changed > 0;
 
     const uint8_t* g = ram + current;
     const uint8_t* s = g + pt::STORAGE_OFFSET;

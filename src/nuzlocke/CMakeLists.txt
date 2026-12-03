@@ -15,6 +15,7 @@ add_library(nuzlocke_core STATIC
     core/pk4.cpp
     core/pokedex.cpp
     core/rom_data.cpp
+    core/run_state.cpp
     core/save_block.cpp
     core/session.cpp
     core/tracker.cpp

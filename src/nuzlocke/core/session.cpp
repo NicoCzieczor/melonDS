@@ -2,7 +2,10 @@
 
 #include "nuzlocke/core/session.h"
 #include "nuzlocke/core/log.h"
+#include "nuzlocke/core/save_block.h"
+#include "nuzlocke/core/tracker.h"
 
+#include <chrono>
 #include <fstream>
 #include <string>
 
@@ -17,6 +20,7 @@ Session::~Session()
     workCv.notify_one();
     if (worker.joinable())
         worker.join();   // wartet, bis der Worker seinen Lesevorgang beendet hat (wenige ms)
+    tracker.flush();     // Worker steht → letzten Stand des Runs sichern
 }
 
 void Session::onFrame(const uint8_t* ram, uint32_t mask)
@@ -90,7 +94,105 @@ void Session::workerLoop()
                        + locator.lastProblem());
         }
         workPending.store(false, std::memory_order_release);   // Puffer zurück an den Emu-Thread
+
+        // Run mitführen (arbeitet mit dem veröffentlichten Stand, nicht mit dem RAM-Puffer)
+        trackRun();
     }
+}
+
+namespace {
+int64_t nowMs()
+{
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+}
+} // namespace
+
+void Session::trackRun()
+{
+    std::shared_ptr<const GameData> data;
+    std::vector<std::string> revives;
+    {
+        std::lock_guard<std::mutex> lock(liveMutex);
+        data = gameData;
+        revives.swap(reviveQueue);
+        tracker.setStorageDir(runDir);
+    }
+    if (!data)
+        return;
+
+    const int64_t now = nowMs();
+    std::vector<RunLogEntry> entries;
+    const LocatorStatus& st = locator.status();
+    // Nur der echte Spielstand zählt (Spielzeit läuft). Ladepuffer auf dem Titelbild stehen still und werden vom Spiel
+    // teils überschrieben – daraus kam ein falscher Grundstand (Nicos Test 03.12.2026: „Gefangen: Elevoltek“ beim Laden).
+    const bool canTrack = st.state == LiveState::Live && st.ticking;
+    const std::shared_ptr<const LiveSave> save = locator.save();
+    if (canTrack && save && save != trackedSave)
+    {
+        // Neuer bestätigter Stand (oder der erste, seit die Spielzeit läuft) → Abzug → Ereignisse (≈ 0,3 ms)
+        trackedSave = save;
+        entries = tracker.update(makeSnapshot(readSaveBlocks(*data, save->general.data(), save->storage.data())), now);
+    }
+    else if (canTrack && st.playTime >= 0)
+        entries = tracker.tick(st.playTime, now);   // fehlende Pokémon gelten nach 30 s Spielzeit als weg
+
+    const RunState* run = tracker.state();
+    if (!run)
+        return;
+    const bool otherRun = run->fileStem() != publishedRun;
+    if (otherRun && (entries.empty() || entries.front().type != "start"))
+        Log::write("Run geladen: " + run->name + " (ID " + std::to_string(run->tid) + ") – "
+                   + std::to_string(run->mons.size()) + " Pokémon, " + std::to_string(run->countFate(MonFate::Dead)) + " tot");
+    for (const RunLogEntry& e : entries)
+        Log::write(describeEntry(e, *data));
+    bool revived = false;
+    for (const std::string& id : revives)
+        if (tracker.revive(id, now))
+        {
+            revived = true;
+            Log::write(describeEntry(run->log.back(), *data));
+        }
+
+    if (!entries.empty() || revived || otherRun)
+    {
+        publishedRun = run->fileStem();
+        auto copy = std::make_shared<const RunState>(*run);
+        std::lock_guard<std::mutex> lock(liveMutex);
+        runNow = std::move(copy);
+        runRev.fetch_add(1, std::memory_order_release);
+    }
+    // Speichern: sofort bei Ereignissen (ein Tod darf nicht verloren gehen), sonst höchstens alle 30 s
+    if (tracker.dirty() && (!entries.empty() || revived || now - lastFlushMs >= 30000))
+    {
+        if (!tracker.flush())
+            Log::write("Run konnte nicht gespeichert werden (Ordner: " + runDir + ")");
+        lastFlushMs = now;
+    }
+}
+
+void Session::setGameData(std::shared_ptr<const GameData> data)
+{
+    std::lock_guard<std::mutex> lock(liveMutex);
+    gameData = std::move(data);
+}
+
+void Session::setRunDir(const std::string& dir)
+{
+    std::lock_guard<std::mutex> lock(liveMutex);
+    runDir = dir;
+}
+
+std::shared_ptr<const RunState> Session::run() const
+{
+    std::lock_guard<std::mutex> lock(liveMutex);
+    return runNow;
+}
+
+void Session::reviveMon(const std::string& id)
+{
+    std::lock_guard<std::mutex> lock(liveMutex);
+    reviveQueue.push_back(id);
 }
 
 Session::Live Session::live() const

@@ -21,8 +21,11 @@
 #include "nuzlocke/core/locator.h"
 #include "nuzlocke/core/pk4.h"
 #include "nuzlocke/core/rom_data.h"
+#include "nuzlocke/core/run_state.h"
 #include "nuzlocke/core/save_block.h"
 #include "nuzlocke/core/tracker.h"
+
+#include <filesystem>
 #include "nuzlocke/core/type_calc.h"
 
 #include <cstdlib>
@@ -375,10 +378,12 @@ static int checkLocator(const char* file)
     expect(loc.update(ram.data(), ram.size(), ++frame), "2. Lesen: Stand bestätigt");
     expect(loc.save() && loc.save()->address == A, "Beim Start gewinnt die höhere Spielzeit (A)");
     expect(!loc.update(ram.data(), ram.size(), ++frame), "Gleicher Inhalt: kein neuer Stand");
+    expect(!loc.status().ticking, "Spielzeit stand bisher still: noch kein echter Spielstand (Titelbild/Ladepuffer)");
 
     tickTime(ram, a.offset, 1);
     expect(!loc.update(ram.data(), ram.size(), ++frame), "Nur Spielzeit von A läuft: kein neuer Stand, bleibt A");
     expect(loc.status().address == A, "… Adresse weiter A");
+    expect(loc.status().ticking, "… und jetzt „läuft“ (Run darf mitzählen)");
 
     // Ein Box-Byte in A ändern (zählt als neuer Inhalt, macht keinen Kandidaten ungültig)
     ram[a.offset + pt::STORAGE_OFFSET + pt::BOX_NAMES] ^= 0x01;
@@ -723,6 +728,155 @@ static int checkTracker(const GameData& data, const char* dir)
     return fails ? 1 : 0;
 }
 
+// Run-Zustand: Grundstand, Fang, Tod bleibt tot, Neustart, PC-Cursor, Freilassen, Savestate, Rücknahme, Wechsel.
+// Schreibt in einen Ordner im Temp-Verzeichnis (wird gelöscht). Mit Fixtures-Ordner zusätzlich Nicos Kampf-Dumps.
+static int checkRun(const GameData& data, const char* dir)
+{
+    namespace fs = std::filesystem;
+    int fails = 0;
+    auto expect = [&](bool ok, const std::string& what) {
+        std::cout << (ok ? "  ok      " : "  FEHLER  ") << what << "\n";
+        fails += !ok;
+    };
+    auto types = [](const std::vector<RunLogEntry>& ev) {
+        std::string s;
+        for (const RunLogEntry& e : ev)
+            s += (s.empty() ? "" : ",") + e.type;
+        return s;
+    };
+    const fs::path tmp = fs::temp_directory_path() / "pokehub-run-test";
+    std::error_code ec;
+    fs::remove_all(tmp, ec);
+    const std::string storage = tmp.u8string();
+
+    const int TID = 13706, SID = 52857;
+    auto mon = [&](uint32_t pid, int species, int met = 204) {
+        Pokemon m;
+        m.pid = pid; m.species = species; m.tid = TID; m.sid = SID; m.level = 10; m.hp = 30;
+        m.stats = {30, 10, 10, 10, 10, 10}; m.otName = "Nico"; m.metLocation = met; m.metLevel = 5; m.ball = 4;
+        m.inParty = true;
+        return m;
+    };
+    // Stand nach „minutes“ Minuten Spielzeit; Team + (optional) Box 1
+    auto snap = [&](std::vector<Pokemon> party, std::vector<Pokemon> box, int seconds, const std::string& name = "Nico") {
+        SaveContents s;
+        s.trainer.name = name; s.trainer.tid = TID; s.trainer.sid = SID;
+        s.trainer.playTime = {seconds / 3600, seconds / 60 % 60, seconds % 60};
+        s.party = std::move(party);
+        s.boxes.resize(18);
+        for (size_t i = 0; i < box.size(); i++)
+            s.boxes[0].mons[i] = box[i];
+        return makeSnapshot(s);
+    };
+    auto fate = [](const RunTracker& t, const Pokemon& m) {
+        const RunState* r = t.state();
+        auto it = r ? r->mons.find(m.key()) : decltype(r->mons.end()){};
+        return r && it != r->mons.end() ? std::string(fateName(it->second.fate)) : std::string("unbekannt");
+    };
+    const Pokemon starter = mon(1, 390, 16);   // Fangort 16 Route 201, Lv 5 → Starter
+    const Pokemon bidiza = mon(2, 399), staralili = mon(3, 396, 205);
+    Pokemon bidizaKo = bidiza;
+    bidizaKo.hp = 0;
+    int64_t now = 1000;
+
+    {
+        RunTracker t;
+        t.setStorageDir(storage);
+        auto ev = t.update(snap({starter, bidiza}, {}, 3600), now);
+        expect(types(ev) == "start" && t.state()->mons.size() == 2
+                   && t.state()->mons.at(starter.key()).origin == MonOrigin::Starter,
+               "Neuer Run: Grundstand ohne Fang-Meldungen, Starter erkannt (" + types(ev) + ")");
+        ev = t.update(snap({starter, bidiza, staralili}, {}, 3700), now);
+        expect(types(ev) == "catch" && ev[0].met == 205 && ev[0].ball == 4, "Fang mit Ort und Ball (" + types(ev) + ")");
+        ev = t.update(snap({starter, bidizaKo, staralili}, {}, 3800), now);
+        expect(types(ev) == "death" && fate(t, bidiza) == "dead", "K.O. = sofort tot (" + types(ev) + ")");
+        ev = t.update(snap({starter, bidiza, staralili}, {}, 3900), now);
+        expect(ev.empty() && fate(t, bidiza) == "dead", "Pokémon-Center: bleibt tot");
+        expect(t.flush(), "Run gespeichert");
+    }
+    {
+        // Neustart der App: Run wird geladen, Tote bleiben tot; Fang während die App aus war wird nachgetragen
+        RunTracker t;
+        t.setStorageDir(storage);
+        auto ev = t.update(snap({starter, bidiza, staralili}, {}, 3900), now);
+        expect(ev.empty() && fate(t, bidiza) == "dead" && t.state()->log.size() == 3, "Neustart: Run geladen, Bidiza weiter tot");
+        const Pokemon zurrokex = mon(4, 41, 206);
+        ev = t.update(snap({starter, bidiza, staralili, zurrokex}, {}, 4500), now);
+        expect(types(ev) == "catch", "Fang zwischen zwei Sitzungen wird nachgetragen (" + types(ev) + ")");
+
+        // PC: Staralili kurz am Cursor (in keiner Box) → nicht weg, beim Ablegen kein neuer Fang
+        ev = t.update(snap({starter, bidiza, zurrokex}, {}, 4510), now);
+        auto ev2 = t.tick(4530, now);
+        ev = t.update(snap({starter, bidiza, zurrokex}, {staralili}, 4535), now);
+        expect(ev.empty() && ev2.empty() && fate(t, staralili) == "alive", "PC-Cursor: kurz weg, wieder da – kein Verlust, kein neuer Fang");
+
+        // Freilassen: nach 30 s Spielzeit weg
+        ev = t.update(snap({starter, bidiza, zurrokex}, {}, 4600), now);
+        ev2 = t.tick(4629, now);
+        auto ev3 = t.tick(4631, now);
+        expect(ev.empty() && ev2.empty() && types(ev3) == "gone" && fate(t, staralili) == "gone",
+               "Freigelassen: nach 30 s Spielzeit verschwunden (" + types(ev3) + ")");
+
+        // Savestate (Spielzeit zurück): keine Ereignisse, Bidiza bleibt tot, Staralili wieder da
+        ev = t.update(snap({starter, bidiza, staralili}, {}, 3800), now);
+        expect(types(ev) == "rewind" && fate(t, bidiza) == "dead" && fate(t, staralili) == "alive",
+               "Savestate: Rückblick erkannt, Tote bleiben tot (" + types(ev) + ")");
+
+        expect(t.revive(bidiza.key(), now) && fate(t, bidiza) == "alive" && t.state()->log.back().type == "revive",
+               "Tod von Hand zurückgenommen");
+        expect(!t.revive(starter.key(), now), "… lebende kann man nicht zurücknehmen");
+
+        // Anderer Spielstand: eigener Run; zurück → alter Run mit allem
+        ev = t.update(snap({mon(10, 387)}, {}, 100, "Kai"), now);
+        expect(types(ev) == "start" && t.state()->name == "Kai", "Anderer Trainer: neuer Run (" + types(ev) + ")");
+        ev = t.update(snap({starter, bidiza, staralili}, {}, 3810), now);
+        expect(t.state()->name == "Nico" && fate(t, bidiza) == "alive" && ev.empty(), "Zurück zum ersten Trainer: Run unverändert");
+        t.flush();
+    }
+    {
+        // Totes Pokémon freilassen (Nicos Test: Vulnona): Eintrag „gone, war tot“, bleibt tot
+        RunTracker t;
+        t.update(snap({starter, bidiza}, {}, 1000), now);
+        t.update(snap({starter, bidizaKo}, {}, 1010), now);
+        t.update(snap({starter}, {}, 1020), now);
+        const auto ev = t.tick(1051, now);
+        expect(types(ev) == "gone" && ev[0].from == 1 && fate(t, bidiza) == "dead"
+                   && describeEntry(ev[0], data).find("war tot") != std::string::npos,
+               "Totes Pokémon freigelassen: „Verschwunden … – war tot“, bleibt tot (" + types(ev) + ")");
+    }
+    expect(fs::exists(tmp / "Nico-13706-52857.json") && fs::exists(tmp / "Nico-13706-52857.events.jsonl")
+               && fs::exists(tmp / "Kai-13706-52857.json"),
+           "Dateien: <Name>-<TID>-<SID>.json + .events.jsonl");
+
+    if (dir)
+    {
+        // Nicos Kampf-Dumps: Vulnona stirbt beim Übergang zu kampf-start und bleibt tot
+        fs::remove_all(tmp, ec);
+        RunTracker t;
+        t.setStorageDir(storage);
+        Locator loc;
+        uint64_t frame = 0;
+        std::string log;
+        for (const char* name : {"IMKAMPF", "kampf-besiegt", "kampf-start", "kampf-schaden", "nach-kampf", "nach-kampf-spaeter"})
+        {
+            const std::vector<uint8_t> ram = readFile((std::string(dir) + "/" + name + ".bin").c_str());
+            loc.update(ram.data(), ram.size(), ++frame);
+            loc.update(ram.data(), ram.size(), ++frame);
+            if (const auto s = loc.save())
+                for (const RunLogEntry& e : t.update(makeSnapshot(readSaveBlocks(data, s->general.data(), s->storage.data())), now))
+                    log += "          " + std::string(name) + ": " + describeEntry(e, data) + "\n";
+        }
+        std::cout << log;
+        int dead = 0;
+        for (const auto& [id, m] : t.state()->mons)
+            dead += m.fate == MonFate::Dead;
+        expect(dead == 1 && t.state()->countFate(MonFate::Gone) == 0, "Kampf-Dumps: genau ein Toter (Vulnona), niemand verschwunden");
+    }
+    fs::remove_all(tmp, ec);
+    std::cout << (fails ? std::to_string(fails) + " FEHLER\n" : "Alles ok\n");
+    return fails ? 1 : 0;
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 3)
@@ -766,6 +920,8 @@ int main(int argc, char** argv)
         return checkBattle(*data, argv[3]);
     if (what == "tracker-test")
         return checkTracker(*data, argc >= 4 ? argv[3] : nullptr);
+    if (what == "run-test")
+        return checkRun(*data, argc >= 4 ? argv[3] : nullptr);
 
     std::cerr << "Unbekannte Prüfung: " << what << "\n";
     return 2;
