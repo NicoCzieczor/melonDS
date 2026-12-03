@@ -22,6 +22,7 @@
 #include "nuzlocke/core/pk4.h"
 #include "nuzlocke/core/rom_data.h"
 #include "nuzlocke/core/save_block.h"
+#include "nuzlocke/core/tracker.h"
 #include "nuzlocke/core/type_calc.h"
 
 #include <cstdlib>
@@ -558,6 +559,170 @@ static int checkBattle(const GameData& data, const std::string& dir)
     return fails ? 1 : 0;
 }
 
+// Ereignisse: alle Fälle aus Hub tests/live-diff.test.cjs (Commit 41aeb58) mit denselben Daten und Erwartungen,
+// dazu (mit Ordner) Nicos Kampf-Dumps der Reihe nach
+static int checkTracker(const GameData& data, const char* dir)
+{
+    int fails = 0;
+    auto expect = [&](bool ok, const std::string& what) {
+        std::cout << (ok ? "  ok      " : "  FEHLER  ") << what << "\n";
+        fails += !ok;
+    };
+    auto types = [](const std::vector<RunEvent>& ev) {
+        std::string s;
+        for (const RunEvent& e : ev)
+            s += (s.empty() ? "" : ",") + std::string(eventName(e.type));
+        return s;
+    };
+
+    // Wie im Hub-Test: TID 80085, SID 4711, Level 10, 30 KP, Fangort 204
+    const int TID = 80085, SID = 4711;
+    auto mon = [&](uint32_t pid, int species) {
+        Pokemon m;
+        m.pid = pid;
+        m.species = species;
+        m.tid = TID;
+        m.sid = SID;
+        m.level = 10;
+        m.hp = 30;
+        m.stats = {30, 10, 10, 10, 10, 10};
+        m.otName = "Nico";
+        m.metLocation = 204;
+        m.metLevel = 5;
+        return m;
+    };
+    struct BoxPut { int box, slot; Pokemon m; };
+    auto save = [&](std::vector<Pokemon> party, std::vector<BoxPut> boxes, bool later) {
+        SaveContents s;
+        s.trainer.name = "Nico";
+        s.trainer.tid = TID;
+        s.trainer.sid = SID;
+        s.trainer.badges = {true, false, false, false, false, false, false, false};
+        s.trainer.playTime = {2, later ? 30 : 10, 0};
+        s.party = std::move(party);
+        for (Pokemon& m : s.party)
+            m.inParty = true;
+        s.boxes.resize(3);
+        for (const BoxPut& b : boxes)
+            s.boxes[b.box].mons[b.slot] = b.m;
+        return s;
+    };
+    auto snap = [&](std::vector<Pokemon> party, std::vector<BoxPut> boxes = {}, bool later = false) {
+        return makeSnapshot(save(std::move(party), std::move(boxes), later));
+    };
+    const Pokemon gecko = mon(1, 252), zigzachs = mon(2, 263);
+    auto with = [](Pokemon m, auto f) { f(m); return m; };
+
+    {
+        const RunSnapshot s = snap({gecko, with(mon(3, 261), [](Pokemon& m) { m.hp = 0; })}, {{0, 0, zigzachs}, {2, 29, mon(4, 265)}});
+        const SnapshotCounts c = counts(s);
+        expect(c.party == 2 && c.box == 2 && c.daycare == 0 && c.fainted == 1 && c.badges == 1 && s.time == 2 * 3600 + 600,
+               "Abzug: zählt Team, Boxen, Besiegte und Orden");
+    }
+    expect(diffSnapshots(snap({gecko}), snap({gecko})).empty(), "gleicher Stand: keine Ereignisse");
+    {
+        const auto ev = diffSnapshots(snap({gecko}), snap({gecko, zigzachs}, {{1, 4, with(mon(5, 270), [](Pokemon& m) { m.metLocation = 210; })}}, true));
+        expect(types(ev) == "catch,catch" && ev[0].mon.area == MonArea::Party && ev[1].mon.area == MonArea::Box
+                   && ev[1].mon.box == 1 && ev[1].mon.met == 210,
+               "gefangen: neues Pokémon im Team oder in der Box (" + types(ev) + ")");
+    }
+    {
+        const Pokemon kai = with(mon(6, 66), [](Pokemon& m) { m.tid = 1; m.sid = 2; m.otName = "Kai"; });
+        const Pokemon egg = with(mon(7, 172), [](Pokemon& m) { m.egg = true; });
+        const auto ev = diffSnapshots(snap({gecko}), snap({gecko, kai, egg}));
+        expect(types(ev) == "gift,egg" && ev[0].mon.ot == "Kai", "fremder Originaltrainer = erhalten, Ei = Ei (" + types(ev) + ")");
+    }
+    {
+        const RunSnapshot a = snap({gecko, zigzachs});
+        const RunSnapshot b = snap({gecko, with(zigzachs, [](Pokemon& m) { m.hp = 0; })});
+        const auto ev = diffSnapshots(a, b);
+        expect(types(ev) == "faint" && ev[0].mon.species == 263, "besiegt: KP im Team fallen auf 0 (" + types(ev) + ")");
+        expect(diffSnapshots(b, b).empty(), "… bleibt besiegt: kein zweites Ereignis");
+        expect(types(diffSnapshots(b, a)) == "heal", "… und wieder fit");
+    }
+    {
+        const RunSnapshot a = snap({gecko, with(zigzachs, [](Pokemon& m) { m.hp = 0; })});
+        const auto ev = diffSnapshots(a, snap({gecko}, {{0, 3, zigzachs}}));
+        expect(types(ev) == "heal,move" && ev[1].fromArea == MonArea::Party && ev[1].mon.box == 0,
+               "besiegt in die Box gelegt: wieder fit und verschoben (" + types(ev) + ")");
+    }
+    {
+        const RunSnapshot a = snap({gecko, with(mon(7, 172), [](Pokemon& m) { m.egg = true; })});
+        const RunSnapshot b = snap({with(gecko, [](Pokemon& m) { m.species = 253; m.level = 16; }),
+                                    with(mon(7, 172), [](Pokemon& m) { m.level = 1; })}, {}, true);
+        const auto ev = diffSnapshots(a, b);
+        expect(types(ev) == "evolve,hatch,level" && ev[0].from == 252 && ev[2].from == 10 && ev[2].mon.level == 16,
+               "Level, Entwicklung und Schlüpfen (" + types(ev) + ")");
+    }
+    {
+        SaveContents b = save({gecko}, {}, true);
+        b.trainer.badges[1] = true;
+        const auto ev = diffSnapshots(snap({gecko, zigzachs}), makeSnapshot(b));
+        expect(types(ev) == "badge,gone" && ev[0].bit == 1 && ev[1].mon.species == 263, "Orden und freigelassen (" + types(ev) + ")");
+    }
+    expect(types(diffSnapshots(snap({gecko, zigzachs}, {}, true), snap({gecko}))) == "rewind",
+           "Spielzeit rückwärts: älterer Stand, sonst kein Vergleich");
+    {
+        SaveContents other = save({gecko}, {}, false);
+        other.trainer.tid = 1;
+        RunSnapshot otherGame = snap({gecko});
+        otherGame.game = "heartgold";
+        expect(types(diffSnapshots(snap({gecko}), makeSnapshot(other))) == "switch"
+                   && types(diffSnapshots(snap({gecko}), otherGame)) == "switch",
+               "anderer Trainer oder anderes Spiel: Wechsel");
+    }
+    {
+        const RunSnapshot s = snap({gecko, gecko});
+        expect(s.mons.size() == 2 && diffSnapshots(s, snap({gecko, gecko})).empty(), "Doppelgänger mit gleicher Kennung gehen nicht verloren");
+    }
+    expect(snap({mon(9, 387)}).mons[0].id == "9-80085-4711", "Platin: Kennung PID-TID-SID wie Hub SoulLink.monKey");
+
+    // Nicos Kampf-Dumps vom 03.12.2026 der Reihe nach: genau ein K.O. (Vulnona), sonst nichts Neues/Verschwundenes
+    if (dir)
+    {
+        Locator loc;
+        uint64_t frame = 0;
+        RunSnapshot prev;
+        bool havePrev = false;
+        int faints = 0, bad = 0;
+        for (const char* name : {"IMKAMPF", "kampf-besiegt", "kampf-start", "kampf-schaden", "nach-kampf", "nach-kampf-spaeter"})
+        {
+            const std::vector<uint8_t> ram = readFile((std::string(dir) + "/" + name + ".bin").c_str());
+            if (ram.empty())
+            {
+                std::cout << "  FEHLT   " << name << ".bin\n";
+                fails++;
+                continue;
+            }
+            loc.update(ram.data(), ram.size(), ++frame);
+            loc.update(ram.data(), ram.size(), ++frame);
+            const auto s = loc.save();
+            if (!s)
+                continue;
+            const RunSnapshot now = makeSnapshot(readSaveBlocks(data, s->general.data(), s->storage.data()));
+            if (havePrev)
+            {
+                const auto ev = diffSnapshots(prev, now);
+                std::cout << "          " << name << ": " << (ev.empty() ? "–" : "");
+                for (const RunEvent& e : ev)
+                {
+                    std::cout << eventName(e.type) << "(" << (e.mon.nick.empty() ? std::to_string(e.mon.species) : e.mon.nick) << ") ";
+                    faints += e.type == EventType::Faint && e.mon.species == 38;
+                    bad += e.type == EventType::Catch || e.type == EventType::Gift || e.type == EventType::Egg
+                           || e.type == EventType::Gone || e.type == EventType::Switch || e.type == EventType::Rewind;
+                }
+                std::cout << "\n";
+            }
+            prev = now;
+            havePrev = true;
+        }
+        expect(faints == 1 && bad == 0, "Kampf-Dumps: genau ein K.O. (Vulnona), kein Fang/Verlust/Wechsel");
+    }
+
+    std::cout << (fails ? std::to_string(fails) + " FEHLER\n" : "Alles ok\n");
+    return fails ? 1 : 0;
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 3)
@@ -599,6 +764,8 @@ int main(int argc, char** argv)
         return checkLocator(argv[3]);
     if (what == "battle-test" && argc >= 4)
         return checkBattle(*data, argv[3]);
+    if (what == "tracker-test")
+        return checkTracker(*data, argc >= 4 ? argv[3] : nullptr);
 
     std::cerr << "Unbekannte Prüfung: " << what << "\n";
     return 2;

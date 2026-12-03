@@ -17,6 +17,7 @@ add_library(nuzlocke_core STATIC
     core/rom_data.cpp
     core/save_block.cpp
     core/session.cpp
+    core/tracker.cpp
     core/type_calc.cpp
 )
 # Includes immer mit Pfad: #include "nuzlocke/core/log.h"
