@@ -520,6 +520,37 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   - Die alte Save-Hälfte (vorletzter Stand) liegt **nicht** im Main-RAM (die steckte im Hub-LiveTest im Prozess-Speicher von melonDS).
   - Folgerung: Live-Kopie = die mit der **höchsten Spielzeit** (Trainer `+0x22` u16 Std., `+0x24` Min., `+0x25` Sek.);
     Ladepuffer bleiben auf dem Stand beim Laden stehen. Noch offen: Kampf-KP (8.3), Verhalten nach Savestate-Laden/Reset.
+- 03.12.2026, PokeHubEmu mit Testspiel gestartet, nur bis zum Titelbild: Locator findet schon **1 Kopie** (`0x0238C870`,
+  Spielzeit = gespeicherte 56:44:01) – der Puffer, in den das Spiel beim Start den Spielstand liest. Adresse anders als im
+  Dump (`0x0238C934`) → Heap, nie feste Adressen. Locator-Regel „zuletzt weitergelaufene Spielzeit gewinnt“ wechselt nach
+  „Weiter“ auf die Live-Kopie (auch bei neuem Spiel mit kleinerer Spielzeit). Vollsuche 4 MB ≈ 1,1–1,5 ms.
+- 03.12.2026, Nicos Test 3b (eigener Run): **KP im Team ändern sich erst nach dem Kampf**, nie währenddessen (Kampf hat
+  eigene Kopien) → Frage 8.3 geklärt: Tod erst nach Kampfende erkennbar. Raus-/Einlagern und Heilen erscheinen nach 1–2 s.
+  **Fehler:** nach dem Kampf dauerte es 3–60 s bis zum neuen Stand. Gefundene Logikfehler (per Szenario-Test belegt):
+  (1) war A kurz ungültig, wechselte der Locator auf den alten Ladepuffer B und zurück – jedes Mal „zweimal gleich“ von vorn;
+  (2) ein ungültiger Lesevorgang setzte „zweimal gleich“ zurück. Beides behoben, Ursache der Ungültigkeit noch unbestätigt
+  → Diagnose im Log (Grund ab 2 s Hängen, Minuten-Statistik, Flags des Team-Platzes) + Auto-Dumps `fixtures/auto-kein-stand-*.bin`.
+- 03.12.2026, Nicos 2. Test (mit Vorspulen, ~284 fps): nach dem Fix **kein Hängen ≥ 2 s mehr** im Log. Ursache der
+  ungültigen Lesevorgänge: `RunFrame()` endet manchmal mitten in der Spiellogik → Team-Platz 2 erwischt mit
+  „Flags 0x0000, liegt UNVERSCHLÜSSELT“ (Spiel löscht beim Verlassen der Entschlüsselung erst die Flags, dann verschlüsselt
+  es) bzw. „auch unverschlüsselt ungültig“ (halb verschlüsselt). Selten (3–8× pro Spielminute direkt nach dem Laden),
+  wird jetzt überbrückt. Titelbild: Box 13–17 des Ladepuffers werden in den ersten Sekunden überschrieben (Puffer wird
+  wiederverwendet). „Letzte Minute“ im Log = 240 Lesevorgänge = 1 Minute **Spielzeit** (beim Vorspulen schneller).
+  Nico spielt mit **Vorspulen** → Lesevorgänge sind an Frames gebunden, nicht an Echtzeit (ok, Worker kommt mit).
+- 03.12.2026, **Kampf-Dumps** von Nico (`fixtures/IMKAMPF`, `kampf-besiegt`, `kampf-start`, `kampf-schaden` [Rossana
+  118/158], `nach-kampf`, `nach-kampf-spaeter`; Spielstand A @`0x0227E39C`): Im Kampf legt das Spiel **eigene Team-Strukturen**
+  an – gleicher Aufbau wie im Spielstand (Kapazität 6, Anzahl, 6 × 236 verschlüsselt), aber ohne Trainer davor. Je Seite zwei:
+  eine vom Kampfbeginn (`0x022A68B4`, bekommt am Ende das Ergebnis) und eine, die **live mitläuft** (`0x022C9C2C`: Vulnona
+  0/158 nach K.O., Rossana 118/158). Gegner (Knakrack) ebenso (`0x022A6E64`, `0x022CA1DC`). Spielstand-Team ändert sich im
+  Kampf nie. Nach dem Kampf: live-Kopie weg, Spielstand übernimmt das Ergebnis; Reihenfolge im Kampf-Menü ≠ Reihenfolge der
+  Struktur (Schlüssel benutzen).
+  **Zwischenstände:** Nach dem Kampf bearbeitet das Spiel die Team-Pokémon im RAM und entschlüsselt **Box-Teil und Kampfwerte
+  nacheinander** – gesehen: Mamutel Box verschlüsselt + Kampfwerte offen, Groudon Box offen + Kampfwerte verschlüsselt, Flags
+  @0x04 dabei 0. Beide Teile einzeln verschlüsselt/offen versuchen (`decodePk4`) → lesbar. Das war die Ursache der 3–60 s.
+- 03.12.2026, Nicos Test KP im Kampf: **funktioniert**, Werte ändern sich bei jeder Aktion (Angriff/Schaden). Aber „(Kampf)“
+  stand auch bei Pokémon, die nie draußen waren: Das Spiel fasst bei jeder Aktion alle Pokémon der Kampf-Kopie an (Flags
+  @0x04 gesetzt, Inhalt gleich – Dumps zeigen Rossana nur @0x8E anders, Rest byte-gleich). Behoben: `decodePk4` setzt die
+  Flags im Ergebnis auf 0; „(Kampf)“ nur, wenn der Inhalt sich vom Spielstand unterscheidet.
 
 ---
 
@@ -527,8 +558,9 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 
 ### Kurz
 - **Stand 03.12.2026:** Phasen **0, 1 und 2 fertig und von Nico getestet**. **Phase 3 läuft:** Plan von Nico abgesegnet
-  (3a–3d unten), **3a fertig** (Pokémon/Spielstand lesen, 0 Abweichungen zum Hub) – kein UI, Nico muss nichts testen.
-- **Nächster Schritt: 3b – Locator + Live-Worker** (siehe „Nächster Schritt“ unten). Vorher Nicos OK abwarten.
+  (3a–3d unten), **3a und 3b fertig, getestet und gepusht** (3b inkl. KP live im Kampf, Forschungsnotiz 14).
+- **Nächster Schritt: 3c – Team-Seite** (siehe „Nächster Schritt“ unten). 3d (Fixtures) ist durch Nicos Kampf-Dumps
+  weitgehend erledigt; offen nur noch Savestate-Laden (kann im 3c-Test mitlaufen).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
   **Alles gepusht (03.12.2026)**, inkl. 2f, 2g und 3a. Vor jedem Commit und Push Nico fragen (Abschnitt 2). Hub (`PokemonHub-PWA`): alle Korrekturen gepusht (`f6cc8cd`, `a525063`).
   Git-Anmeldung läuft über den Credential Manager. Fork-Config `core.safecrlf=false`.
@@ -578,6 +610,24 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 - Prüfung: `nuzlocke_check <daten> sav <datei.sav | ram.bin offset>` + `tools/pokehub/check-save.mjs` (Hub `PtSave.parse`,
   `SoulLink.monKey`, `HubSave.locName`): Testspiel-.sav, RAM-Dump `test-phase1.bin @0x27E390` und `--random 40`
   (≈ 10 000 Zufalls-Pokémon, verschlüsselt mit Hub `encryptPK4`) – **0 Abweichungen**.
+- **3b (03.12.2026):** `core/locator` (`findSaveBlocks`: Team-Kopf 6/1–6 → Team gültig → Trainer-ID passt → Spielzeit
+  plausibel; `Locator::update`: Auswahl zuletzt weitergelaufene Spielzeit > höhere > bisherige, „zweimal gleich“ per
+  FNV-Fingerabdruck ohne Spielzeit, `LOST_AFTER` 8; liefert `shared_ptr<const LiveSave>` mit Rohbytes). `Session`: Emu-Thread
+  kopiert alle 15 Frames den RAM, wenn der Worker frei ist (`workPending`), `std::thread` sucht; `live()`/`liveRevision()`.
+  Entschlüsselt wird beim Empfänger im UI-Thread (Spieldaten sind nur dort). Entwickler-Fenster `PokeHubLiveDialog`.
+  `pokehub::sessionFor` öffentlich. Tests: `nuzlocke_check … ram <dump>` und `… locator-test <dump>` (23 Szenarien ok).
+  Nach Nicos 1. Test: kein Wechsel auf eine ältere Kopie, solange die frischere nur kurz ungültig ist; ungültige
+  Lesevorgänge unterbrechen „zweimal gleich“ nicht. Diagnose: `explainSaveBlock` (Grund + Flags @0x04, erkennt
+  „liegt unverschlüsselt“), `SaveRegions`/`describeChanges` (welcher Bereich), Log ab 2 s Hängen + Minuten-Statistik,
+  `Session::setDiagnosticsDir` → Auto-Dumps nach 5/15 s Hängen (max. 4 pro Start, Desktop: `fixtures/`).
+- **3b+ Kampf-KP (03.12.2026):** `pk4`: `decodePk4` (Zwischenstände, von `readPokemon` benutzt) und `encryptPk4`.
+  `locator`: `findParties` (alle Team-Strukturen, Vorfilter: Platz 1 oder 2 gültig) → `saveBlocksFrom` (Spielstände) und
+  `mergeParty`: je Team-Pokémon (Schlüssel) die **zuletzt geänderte** Kopie; neu gesehen zählt nur der Spielstand sofort,
+  Kopien erst bei Änderung (liegengebliebene gewinnen nie); Gleichstand → Spielstand; Wechsel der Spielstand-Kopie löscht
+  die Beobachtungen. Das Team wird sauber verschlüsselt in `LiveSave::general` eingesetzt (Fingerabdruck stabil bei
+  Zwischenständen), `LiveSave::partyFromBattle` je Platz. Live-Fenster zeigt „(Kampf)“.
+  Test: `nuzlocke_check … battle-test fixtures` (Nicos Kampf-Dumps in Reihenfolge, alles ok); `locator-test` 24 ok;
+  check-save weiter 0 Abweichungen (auch `--random 40`).
 
 ### Werkzeuge & Abläufe
 - Bauen: `scripts/msys.sh "cmake --build build -j\$(nproc)"` (dauert → ggf. im Hintergrund, nach `error` filtern). Nur Kern:
@@ -614,6 +664,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 - `Theme.tint` mit Textfarben nur über `Qt.color()`. `PathRectangle`: Elternteil ist `ShapePath` → per `id` ansprechen.
 - Hub-Aufrufe in Bindungen als `(Hub.revision, Hub.xyz(…))` schreiben, sonst rechnen sie nach dem Datenwechsel nicht neu.
 - Keine QML-`Shortcut`s im PokéHub-Fenster (siehe 12).
+- **C++:** In Kern-Headern, die Qt-Code einbindet, keine Namen `slots`, `signals`, `emit`, `foreach` – das sind Qt-Makros
+  (`BoxInfo::slots` → „declaration does not declare anything“, heißt deshalb `mons`).
 
 ### Erkenntnisse zur Umgebung
 - Windows-Build ist portabel (`melonDS.toml` neben der `.exe` in `build/`) → Nicos normales melonDS bleibt unberührt.
@@ -628,7 +680,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 
 ### Nächster Schritt: Phase 3 – Team & Boxen (Plan von Nico abgesegnet 03.12.2026, je Schritt OK abwarten)
 - ~~3a~~ ✓ Pokémon/Spielstand lesen (siehe „Was gebaut ist (Phase 3)“).
-- **3b – Locator + Live-Worker:** `core/locator`: einmal Vollscan (4-Byte-Schritte, PK4-Prüfsumme) → Team-Reihen (Abstand 236,
+- ~~3b~~ ✓ (gebaut wie folgt geplant, plus Kampf-Kopien/Zwischenstände – Details „Was gebaut ist (Phase 3)“):
+  **3b – Locator + Live-Worker:** `core/locator`: einmal Vollscan (4-Byte-Schritte, PK4-Prüfsumme) → Team-Reihen (Abstand 236,
   Plausibilität); Kandidat = Team, vor dem Kapazität 6 (`+0x98`) und passende Anzahl (`+0x9C`) stehen → `blockBase = team − 0xA0`.
   **Live = höchste Spielzeit** (14, Forschungsnotiz), danach nur noch diese Stelle lesen; neu suchen, wenn ungültig oder Spielzeit
   rückwärts (Savestate/Reset). Boxen = `blockBase + 0xCF2C + 4`. Neuer Stand erst nach zweimal gleich gelesen.
