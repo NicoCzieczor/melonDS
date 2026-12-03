@@ -559,8 +559,11 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ### Kurz
 - **Stand 03.12.2026:** Phasen **0, 1 und 2 fertig und von Nico getestet**. **Phase 3 läuft:** Plan von Nico abgesegnet
   (3a–3d unten), **3a und 3b fertig, getestet und gepusht** (3b inkl. KP live im Kampf, Forschungsnotiz 14).
-- **Nächster Schritt: 3c – Team-Seite** (siehe „Nächster Schritt“ unten). 3d (Fixtures) ist durch Nicos Kampf-Dumps
-  weitgehend erledigt; offen nur noch Savestate-Laden (kann im 3c-Test mitlaufen).
+  **3c (Team-Seite) fertig, von Nico getestet („klappt perfekt“) und gepusht** – Design „Wie im Spiel“ (2 × 3 Kacheln)
+  per Testbild abgesegnet. **Phase 3 damit abgeschlossen** (3d durch Nicos Kampf-Dumps erledigt).
+- **Nächster Schritt: Phase 4 – Events** (Fang, Tod, Entwicklung, Ei/Schlüpfen, Verschwunden, Level-Cap; `tracker`,
+  `run_state`, `events.jsonl`). Erst planen und Nico zeigen; vorher die offenen Fragen klären: K.O. = sofort tot? Welche
+  Regeln (Hub `Rules/`)? Vorlage Hub `LiveTest/live-diff.js` (Commit `41aeb58`).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
   **Alles gepusht (03.12.2026)**, inkl. 2f, 2g und 3a. Vor jedem Commit und Push Nico fragen (Abschnitt 2). Hub (`PokemonHub-PWA`): alle Korrekturen gepusht (`f6cc8cd`, `a525063`).
   Git-Anmeldung läuft über den Credential Manager. Fork-Config `core.safecrlf=false`.
@@ -628,12 +631,32 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   Zwischenständen), `LiveSave::partyFromBattle` je Platz. Live-Fenster zeigt „(Kampf)“.
   Test: `nuzlocke_check … battle-test fixtures` (Nicos Kampf-Dumps in Reihenfolge, alles ok); `locator-test` 24 ok;
   check-save weiter 0 Abweichungen (auch `--random 40`).
+- **3c Team-Seite (03.12.2026):** Bridge: `Hub.live` (QTimer 250 ms fragt `Session::live()`; entschlüsselt nur bei neuem
+  Stand oder Datenwechsel, `readSaveBlocks` mit der gewählten Datenquelle) → `{ state: none|other|search|live|lost,
+  inBattle, trainer, party, daycare, boxed, currentBox, boxNames }`, Pokémon als `monMap` (Name, Form, Sprite/Icon, KP,
+  Status-Kürzel, Typen, Item, Wesen, Fähigkeit, Attacken mit AP, Fangort/-level/-datum, Ball + PokeAPI-Key aus der
+  Ball-Liste von `catch_calc`, OT). `Hub.liveBox(i)`, `Hub.liveRevision`, `Hub.log(text)` (QML → pokehub.log).
+  QML `TeamPage`: Umschalter Team | Boxen, 2 × 3 Kacheln wie im Spiel (`MonTile`: Icon 2× auf Kreis, Name, ♂/♀, Lv,
+  Status-/K.O.-Plakette, KP-Balken grün/gelb/rot, K.O. rötlich + Icon grau, Kampf-Werte = Rand in Akzentfarbe, oben
+  „Live“/„Kampf läuft“/„Letzter Stand“), Boxen 6 × 5 mit ‹ Boxname ›, Details als Popup von unten (Sprite, Typen, KP,
+  Item/Wesen/Fähigkeit/EP, Attacken, Fang, Trainer, „Im Pokédex ansehen“). Hinweise „Kein Spiel läuft“, „Suche …“,
+  „Nur Platin“. Startseite: Abschnitt „Mein Spiel → Team“ (zeigt die Namen), Symbol `icons/team.svg`.
+  `Theme.iconUrl` (PokeAPI `generation-vii/icons`, 40 × 30, nur ganze Vielfache), `Theme.statusColor`, `Theme.faintRed`.
 
 ### Werkzeuge & Abläufe
 - Bauen: `scripts/msys.sh "cmake --build build -j\$(nproc)"` (dauert → ggf. im Hintergrund, nach `error` filtern). Nur Kern:
   `--target nuzlocke_check`. Starten: `scripts/start-pokehub.cmd`. Log: `build/pokehub.log` (pro Start neu).
 - **Vor Build/Bildschirmfoto prüfen, ob Nico PokeHubEmu offen hat** (`tasklist`), sonst „Permission denied“ beim Linken.
   **Nie `taskkill /IM PokeHubEmu.exe`** (hat einmal Nicos ungespeicherten Fortschritt gekillt).
+- **Live-Daten im Bildschirmfoto:** `SHOT_ROM=../testspiel/…nds scripts/shot.sh <png> team '{}'` – schon auf dem Titelbild
+  findet der Locator den Ladepuffer → echtes Team aus der .sav. `'{"view":"boxes"}'` = Boxen.
+- **Bedienabläufe ohne Bildschirm testen:** `SHOT_CLICKS="x,y@ms;…" SHOT_DELAY=ms scripts/shot.sh …` schickt echte
+  Mausklicks (Fensterkoordinaten 412 × 860, Kopfzeile 56 px; ms ab Seitenstart, Daten sind nach ≈ 2 s da). Mit Klicks wird
+  das Fenster wirklich angezeigt – Deckkraft 0, ohne Fokus, für die echte Maus durchklickbar – sonst verhalten sich Popups
+  falsch. Vor jedem Klick wird einmal gezeichnet (Layouts!). Log: „Klick … – oben liegt: <Element>“. Zum Nachverfolgen in
+  QML `Hub.log(…)`. Team-Seite: Groudon-Kachel 100,200 · Mamutel 300,200 · daneben 300,140 · Boxen 254,92 · Team 160,92.
+- `shot.sh` löscht vor dem Start `build/pokehub.log` (sonst fand die Warteschleife „Bildschirmfoto“ vom letzten Lauf und
+  beendete die App zu früh – passierte beim ersten Start nach einem Build).
 - `scripts/shot.sh <png> [seite] [props-json] [scroll]` – startet die App kurz, fotografiert PokéHub (z. B. `pokemon '{"speciesId":1}' 2400`).
   Optional `SHOT_ROM=../testspiel/<…>.nds` (mit Spiel starten) und `SHOT_SOURCE=original|rom`. Bricht ab, wenn PokeHubEmu läuft.
   Bilder in den Scratchpad, nicht ins Repo. Sprites/Symbole kommen übers Netz – im Bild fehlen manchmal noch welche (Ladezeit).
@@ -664,6 +687,14 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 - `Theme.tint` mit Textfarben nur über `Qt.color()`. `PathRectangle`: Elternteil ist `ShapePath` → per `id` ansprechen.
 - Hub-Aufrufe in Bindungen als `(Hub.revision, Hub.xyz(…))` schreiben, sonst rechnen sie nach dem Datenwechsel nicht neu.
 - Keine QML-`Shortcut`s im PokéHub-Fenster (siehe 12).
+- `console.log`/`console.warn` aus QML sieht man unter Windows nicht (Fenster-App ohne Konsole) → `Hub.log("…")` schreibt
+  ins PokéHub-Log. Echte QML-Fehler landen ohnehin dort (`QQmlEngine::warnings`).
+- Popups/`Drawer` nicht an der Overlay-Ebene ausrichten: Im Foto-Modus ist das Fenster unsichtbar und die Ebene 0 × 0
+  (Drawer landete oben rechts verschoben). Popup in der Seite mit `width: page.width`, `y: page.height - height * slide`.
+- **Popup-`enter`/`exit` nie auf `x`/`y` animieren** (Nicos Fehler 03.12.2026: nach einmal Öffnen/Schließen ging nichts
+  mehr): Die Animation überschreibt die Bindung, beim zweiten Öffnen stand die Schublade bei y = Seitenhöhe (unsichtbar),
+  war aber offen und modal → schluckte jeden Klick. Stattdessen Hilfswert animieren (`slide` 0 → 1) und y daraus binden.
+- Kein halbtransparenter Abdunkel-Schleier hinter Popups (`dim: false`) – stattdessen klarer Rand; Tippen daneben schließt.
 - **C++:** In Kern-Headern, die Qt-Code einbindet, keine Namen `slots`, `signals`, `emit`, `foreach` – das sind Qt-Makros
   (`BoxInfo::slots` → „declaration does not declare anything“, heißt deshalb `mons`).
 
@@ -689,8 +720,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   `std::thread` in `Session` sucht/decodiert und legt einen unveränderlichen Snapshot (`shared_ptr<const …>` + Revision) ab;
   Bridge pollt per QTimer (250 ms). `pokehub::sessionFor` öffentlich machen. Test: `nuzlocke_check ram fixtures/test-phase1.bin`
   → findet A, nicht B, Team = .sav-Team. Nico-Test: Log zeigt Fund, Spiel läuft flüssig.
-- **3c – Team-Seite (live):** Startseite-Eintrag „Team“; Karten mit Sprite, Spitzname/Art, Lv, KP-Balken + Zahl, Status, Item;
-  Umschalter Team | Boxen (6×5-Raster, Boxname mit Pfeilen); Zustände „kein Spiel“, „suche …“, „nur Platin“.
+- ~~3c~~ ✓ Team-Seite (live) – Details „Was gebaut ist (Phase 3)“. ~~3d~~ ✓ durch Nicos Kampf-Dumps.
 - **3d – Fixtures:** Nico macht Dumps `kampf-schaden`, `nach-kampf`, `box-umgeraeumt`, `nach-savestate` → Kampf-KP (8.3) und
   Savestate-Verhalten klären, als Tests in `nuzlocke_check`.
 - Kleinkram, falls Zeit: Datenquelle-Wahl speichern; Fangrate-Seite auf `MonPicker` umstellen.
