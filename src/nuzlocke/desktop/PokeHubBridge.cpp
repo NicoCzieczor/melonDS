@@ -1,22 +1,28 @@
 // PokéHub Emu – Teil des melonDS-Forks, GPL-3.0
 
 #include "nuzlocke/desktop/PokeHubBridge.h"
+#include "nuzlocke/desktop/PokeHub.h"
 #include "nuzlocke/desktop/PokeHubData.h"
 #include "nuzlocke/core/catch_calc.h"
 #include "nuzlocke/core/damage_calc.h"
 #include "nuzlocke/core/game_data.h"
 #include "nuzlocke/core/games.h"
+#include "nuzlocke/core/locator.h"
 #include "nuzlocke/core/log.h"
 #include "nuzlocke/core/pokedex.h"
+#include "nuzlocke/core/save_block.h"
+#include "nuzlocke/core/session.h"
 #include "nuzlocke/core/type_calc.h"
 
 #include "EmuInstance.h"
+#include "EmuThread.h"
 #include "NDS.h"
 #include "NDSCart.h"
 
 #include <QCoreApplication>
 #include <QLocale>
 #include <QQmlEngine>
+#include <QTimer>
 
 namespace {
 
@@ -80,6 +86,202 @@ QVariantMap toMap(const nuzlocke::TypeGroups& g)
 
 PokeHubBridge::PokeHubBridge(QObject* parent) : QObject(parent)
 {
+    // Live-Spielstand: nur eine Zahl abfragen; neu gebaut wird nur, wenn sich etwas geändert hat
+    auto* timer = new QTimer(this);
+    connect(timer, &QTimer::timeout, this, &PokeHubBridge::pollLive);
+    timer->start(250);
+}
+
+namespace {
+
+// Statusproblem (Gen 4, u32 im Team-Teil): Bits 0–2 Schlafrunden, 3 Gift, 4 Verbrennung, 5 Eis, 6 Paralyse, 7 schwer vergiftet
+QString statusLabel(uint32_t s)
+{
+    if (s & 0x7) return QStringLiteral("SLF");
+    if (s & 0x88) return QStringLiteral("GIF");
+    if (s & 0x10) return QStringLiteral("BRT");
+    if (s & 0x20) return QStringLiteral("GFR");
+    if (s & 0x40) return QStringLiteral("PAR");
+    return QString();
+}
+
+QString dateText(const nuzlocke::Pk4Date& d)
+{
+    return d.year ? QString("%1.%2.%3").arg(d.day, 2, 10, QChar('0')).arg(d.month, 2, 10, QChar('0')).arg(d.year) : QString();
+}
+
+// Ball-Nummer → PokeAPI-Name fürs Bild („poke-ball“), aus der Ball-Liste des Fangrechners
+std::string ballKey(const nuzlocke::GameData& d, int ball)
+{
+    static std::vector<std::pair<int, std::string>> keys;
+    if (keys.empty() && d.speciesCount() > 0)
+    {
+        nuzlocke::CatchInput in;
+        in.species = 1;
+        for (const nuzlocke::BallChance& b : nuzlocke::catchChances(d, in))
+            keys.emplace_back(b.item, b.key);
+    }
+    for (const auto& [item, key] : keys)
+        if (item == ball)
+            return key;
+    return {};
+}
+
+} // namespace
+
+QVariantMap PokeHubBridge::monMap(const nuzlocke::GameData& d, const nuzlocke::Pokemon& m, bool fromBattle) const
+{
+    const bool known = m.species > 0 && m.species <= d.speciesCount();
+    const int form = d.formIndex(m.species, m.form);
+    const nuzlocke::BattleData* b = d.battleData(m.species, form);
+    QString sprite = QString::number(m.species);
+    if (known && form >= 0)
+        sprite = qs(d.species[m.species].forms[form].sprite);
+
+    QVariantList moves;
+    for (size_t i = 0; i < m.moves.size(); i++)
+    {
+        const int id = m.moves[i];
+        const bool ok = id > 0 && id < int(d.moves.size());
+        const int base = ok ? d.moves[id].pp : 0;
+        moves.append(QVariantMap{
+            {"name", ok ? qs(d.moves[id].de) : QString("#%1").arg(id)},
+            {"type", ok ? d.moves[id].type : -1},
+            {"pp", i < m.pp.size() ? m.pp[i] : 0},
+            {"maxPp", base + base * (i < m.ppUps.size() ? m.ppUps[i] : 0) / 5},   // wie Hub: AP-Plus je +20 %
+        });
+    }
+    auto itemName = [&](int id) { return id > 0 && id < int(d.items.size()) ? qs(d.items[id].de) : QString(); };
+    auto locName = [&](int id) { const nuzlocke::NamePair* n = d.metLocation(id); return n ? qs(n->de) : QString(); };
+
+    return {
+        {"key", qs(m.key())},
+        {"nick", m.egg ? QStringLiteral("EI") : qs(m.nickname)},
+        {"species", m.species},
+        {"name", known ? qs(d.species[m.species].de) : QString("#%1").arg(m.species)},
+        {"form", form},
+        {"formName", known && form >= 0 ? qs(d.species[m.species].forms[form].de) : QString()},
+        {"sprite", m.egg ? QStringLiteral("egg") : sprite},
+        {"female", known && form < 0 && m.gender == 1 && d.species[m.species].femaleSprite},
+        {"egg", m.egg},
+        {"level", m.level},
+        {"hp", m.hp},
+        {"maxHp", m.stats[0]},
+        {"fainted", m.inParty && !m.egg && m.hp == 0},
+        {"gender", m.gender},
+        {"status", m.inParty ? statusLabel(m.status) : QString()},
+        {"shiny", m.shiny},
+        {"fromBattle", fromBattle},
+        {"types", b ? typeList(b->types) : QVariantList()},
+        {"item", itemName(m.item)},
+        {"nature", m.nature < int(d.natures.size()) ? qs(d.natures[m.nature].de) : QString()},
+        {"ability", m.ability > 0 && m.ability < int(d.abilities.size()) ? qs(d.abilities[m.ability].de) : QString()},
+        {"moves", moves},
+        {"exp", qlonglong(m.exp)},
+        {"expThis", m.expThis},
+        {"expNext", m.expNext},
+        {"metLocation", locName(m.metLocation)},
+        {"eggLocation", locName(m.eggLocation)},
+        {"metLevel", m.metLevel},
+        {"metDate", dateText(m.metDate)},
+        {"ball", itemName(m.ball)},
+        {"ballKey", qs(ballKey(d, m.ball))},
+        {"ot", qs(m.otName)},
+        {"tid", QString("%1").arg(m.tid, 5, 10, QChar('0'))},
+        {"friendship", m.friendship},
+    };
+}
+
+void PokeHubBridge::pollLive()
+{
+    nuzlocke::Session* session = emu ? pokehub::sessionFor(emu) : nullptr;
+    const bool running = emu && emu->getEmuThread() && emu->getEmuThread()->emuIsActive();
+    const nuzlocke::Session::Live l = session ? session->live() : nuzlocke::Session::Live{};
+
+    QString state;
+    if (!running)
+        state = "none";
+    else if (loaded.contains("code") && loaded.value("key").toString() != QLatin1String("platinum"))
+        state = "other";
+    else
+        state = l.status.state == nuzlocke::LiveState::Live ? "live"
+              : l.status.state == nuzlocke::LiveState::Lost ? "lost" : "search";
+
+    const nuzlocke::GameData* d = data();
+    const bool newSave = l.save != liveSave;
+    if (!newSave && state == liveState && rev == liveDataRev)
+        return;
+    liveState = state;
+    if (newSave || rev != liveDataRev)
+    {
+        liveSave = l.save;
+        liveContents = liveSave && d
+            ? std::shared_ptr<const nuzlocke::SaveContents>(std::make_shared<nuzlocke::SaveContents>(
+                  nuzlocke::readSaveBlocks(*d, liveSave->general.data(), liveSave->storage.data())))
+            : nullptr;
+    }
+    liveDataRev = rev;
+
+    QVariantMap out{{"state", state}};
+    if (liveContents && d)
+    {
+        const nuzlocke::SaveContents& c = *liveContents;
+        const nuzlocke::TrainerInfo& t = c.trainer;
+        out["trainer"] = QVariantMap{
+            {"name", qs(t.name)},
+            {"tid", QString("%1").arg(t.tid, 5, 10, QChar('0'))},
+            {"badges", t.badgeCount},
+            {"playTime", QString("%1:%2").arg(t.playTime.hours).arg(t.playTime.minutes, 2, 10, QChar('0'))},
+        };
+        QVariantList party;
+        bool inBattle = false;
+        for (size_t i = 0; i < c.party.size(); i++)
+        {
+            const bool fromBattle = i < liveSave->partyFromBattle.size() && liveSave->partyFromBattle[i];
+            inBattle = inBattle || fromBattle;
+            party.append(monMap(*d, c.party[i], fromBattle));
+        }
+        out["party"] = party;
+        out["inBattle"] = inBattle;
+        QVariantList daycare;
+        for (const nuzlocke::DaycareMon& dm : c.daycare)
+        {
+            QVariantMap m = monMap(*d, dm.mon, false);
+            m["levelNow"] = dm.levelNow;
+            daycare.append(m);
+        }
+        out["daycare"] = daycare;
+        int boxed = 0;
+        QVariantList names;
+        for (const nuzlocke::BoxInfo& b : c.boxes)
+        {
+            names.append(qs(b.name));
+            for (const auto& m : b.mons)
+                boxed += m.has_value();
+        }
+        out["boxed"] = boxed;
+        out["boxNames"] = names;
+        out["currentBox"] = c.currentBox;
+    }
+    liveMap = out;
+    liveRev++;
+    emit liveChanged();
+}
+
+void PokeHubBridge::log(const QString& text) const
+{
+    nuzlocke::Log::write("QML: " + text.toStdString());
+}
+
+QVariantList PokeHubBridge::liveBox(int box) const
+{
+    QVariantList out;
+    const nuzlocke::GameData* d = data();
+    if (!liveContents || !d || box < 0 || box >= int(liveContents->boxes.size()))
+        return out;
+    for (const auto& m : liveContents->boxes[box].mons)
+        out.append(m ? QVariant(monMap(*d, *m, false)) : QVariant());
+    return out;
 }
 
 namespace { PokeHubBridge* g_bridge = nullptr; }

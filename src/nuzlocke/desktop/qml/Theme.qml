@@ -67,6 +67,15 @@ QtObject {
         return "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iv/platinum/"
              + (female ? "female/" : "") + name + ".png"
     }
+    // Kleine Pokémon-Symbole wie im Team-Menü (PokeAPI generation-vii/icons, wie Hub SaveViewer ICON_SPR).
+    // 40 × 30 Pixel – nur in ganzen Vielfachen zeigen (smooth: false), sonst verschwimmen die Pixel
+    function iconUrl(id) {
+        const name = String(id ?? "")
+        if (name === "" || name === "0" || name === "undefined")
+            return ""
+        return "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-vii/icons/"
+             + name + ".png"
+    }
     // Item-Bilder (Bälle …) von PokeAPI, Name wie „poke-ball“
     function itemSpriteUrl(key) {
         return key ? "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/" + key + ".png" : ""
@@ -76,6 +85,12 @@ QtObject {
         return p >= 1 ? "#50e880" : p >= 0.5 ? "#80e060" : p >= 0.2 ? "#ffda08" : p >= 0.05 ? "#f09040" : "#f05050"
     }
     function hpColor(v) { return v > 50 ? "#50e880" : v > 20 ? "#ffda08" : "#f05050" }
+    // Statusprobleme wie im Spiel (Kürzel aus Hub.live): Grundfarbe der Plakette
+    readonly property color faintRed: "#f05050"
+    function statusColor(label) {
+        return label === "K.O." ? faintRed : label === "PAR" ? "#c9b02e" : label === "GIF" ? "#a050c0"
+             : label === "BRT" ? "#e06030" : label === "GFR" ? "#60b0e0" : "#8090a0"
+    }
 
     // Wertebalken wie im Hub (PokemonInfo statBarColor)
     function statColor(v) { return v < 50 ? "#F87171" : v < 80 ? "#FBBF24" : v < 100 ? "#A3E635" : "#34D399" }

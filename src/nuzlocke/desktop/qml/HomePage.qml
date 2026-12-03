@@ -89,6 +89,19 @@ Page {
                 }
             }
 
+            SectionLabel { text: "Mein Spiel" }
+            MenuWindow {
+                Layout.fillWidth: true
+                MenuRow {
+                    iconSource: "qrc:/pokehub/icons/team.svg"
+                    title: "Team"
+                    description: Hub.live.state === "live" && Hub.live.party
+                                 ? Hub.live.party.map(m => m.nick).join(", ")
+                                 : "Team und Boxen live aus dem Spiel."
+                    onClicked: page.openPage("team", title, "3c")
+                }
+            }
+
             SectionLabel { text: "Nachschlagen" }
             MenuWindow {
                 Layout.fillWidth: true

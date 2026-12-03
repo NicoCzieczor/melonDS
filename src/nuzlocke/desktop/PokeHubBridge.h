@@ -6,12 +6,14 @@
 
 #pragma once
 
+#include <memory>
+
 #include <QObject>
 #include <QPointer>
 #include <QVariantList>
 #include <QVariantMap>
 
-namespace nuzlocke { class GameData; }
+namespace nuzlocke { class GameData; struct LiveSave; struct Pokemon; struct SaveContents; }
 class EmuInstance;
 
 class PokeHubBridge : public QObject
@@ -37,6 +39,14 @@ class PokeHubBridge : public QObject
     // (z. B. „(Hub.revision, Hub.speciesDetail(id, form))“), damit sie beim Umschalten neu rechnen.
     Q_PROPERTY(int revision READ revision NOTIFY dataChanged)
 
+    // Live-Spielstand für die Team-Seite. Die Bridge fragt die Session alle 250 ms ab und baut nur bei Änderung neu:
+    // { state: "none" (kein Spiel läuft) | "other" (kein Platin) | "search" | "live" | "lost" (letzter Stand),
+    //   inBattle, trainer: { name, tid, badges, playTime }, party: [Pokémon], daycare: [Pokémon], boxed, currentBox,
+    //   boxNames: [Text] }. Pokémon: siehe monMap() in PokeHubBridge.cpp.
+    Q_PROPERTY(QVariantMap live READ live NOTIFY liveChanged)
+    // Zählt bei jedem neuen Live-Stand hoch (für Bindungen an liveBox)
+    Q_PROPERTY(int liveRevision READ liveRevision NOTIFY liveChanged)
+
 public:
     explicit PokeHubBridge(QObject* parent = nullptr);
 
@@ -60,10 +70,19 @@ public:
     QString romSummary() const { return romText; }
     QString dataLabel() const;
     int revision() const { return rev; }
+    QVariantMap live() const { return liveMap; }
+    int liveRevision() const { return liveRev; }
+
+    // Eine Box des Live-Spielstands: 30 Einträge, Pokémon oder null (leerer Platz)
+    Q_INVOKABLE QVariantList liveBox(int box) const;
+
+    // Zeile ins PokéHub-Log (build/pokehub.log) – console.log aus QML sieht man unter Windows nicht
+    Q_INVOKABLE void log(const QString& text) const;
 
 signals:
     void loadedGameChanged();
     void dataChanged();
+    void liveChanged();
 
 public:
 
@@ -101,6 +120,16 @@ public:
 
 private:
     const nuzlocke::GameData* data() const;
+    void pollLive();
+    QVariantMap monMap(const nuzlocke::GameData& d, const nuzlocke::Pokemon& m, bool fromBattle) const;
+
+    // Live-Spielstand: zuletzt gelesener roher Stand, entschlüsselt (mit den Daten von dataRevision)
+    std::shared_ptr<const nuzlocke::LiveSave> liveSave;
+    std::shared_ptr<const nuzlocke::SaveContents> liveContents;
+    QVariantMap liveMap;
+    QString liveState;
+    int liveRev = 0;
+    int liveDataRev = -1;
 
     EmuInstance* emu = nullptr;
     QVariantMap loaded;
