@@ -561,9 +561,12 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   (3a–3d unten), **3a und 3b fertig, getestet und gepusht** (3b inkl. KP live im Kampf, Forschungsnotiz 14).
   **3c (Team-Seite) fertig, von Nico getestet („klappt perfekt“) und gepusht** – Design „Wie im Spiel“ (2 × 3 Kacheln)
   per Testbild abgesegnet. **Phase 3 damit abgeschlossen** (3d durch Nicos Kampf-Dumps erledigt).
-- **Nächster Schritt: Phase 4 – Events** (Fang, Tod, Entwicklung, Ei/Schlüpfen, Verschwunden, Level-Cap; `tracker`,
-  `run_state`, `events.jsonl`). Erst planen und Nico zeigen; vorher die offenen Fragen klären: K.O. = sofort tot? Welche
-  Regeln (Hub `Rules/`)? Vorlage Hub `LiveTest/live-diff.js` (Commit `41aeb58`).
+- **Phase 4 – Events läuft** (Plan von Nico abgesegnet 03.12.2026: 4a Erkennung, 4b Run-Zustand, 4c Anzeige;
+  Plan-Datei `C:\Users\Cziec\.claude\plans\fizzy-imagining-beacon.md`). **4a gebaut** (`core/tracker`), Tests grün,
+  wartet auf Nicos OK, noch nicht committet.
+- **Nächster Schritt: 4b – Run-Zustand** (`core/run_state`, Grundstand, tot bleibt tot, PC-Cursor-Fall, Rewind, Ablage
+  `%APPDATA%\PokeHubEmu\runs\`, `events.jsonl`, im Session-Worker; Starter-Erkennung dort statt als Tracker-Ereignis,
+  weil der Locator ohne Team-Pokémon nichts findet → der Starter steckt immer schon im Grundstand).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
   **Alles gepusht (03.12.2026)**, inkl. 2f, 2g und 3a. Vor jedem Commit und Push Nico fragen (Abschnitt 2). Hub (`PokemonHub-PWA`): alle Korrekturen gepusht (`f6cc8cd`, `a525063`).
   Git-Anmeldung läuft über den Credential Manager. Fork-Config `core.safecrlf=false`.
@@ -642,6 +645,13 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   Item/Wesen/Fähigkeit/EP, Attacken, Fang, Trainer, „Im Pokédex ansehen“). Hinweise „Kein Spiel läuft“, „Suche …“,
   „Nur Platin“. Startseite: Abschnitt „Mein Spiel → Team“ (zeigt die Namen), Symbol `icons/team.svg`.
   `Theme.iconUrl` (PokeAPI `generation-vii/icons`, 40 × 30, nur ganze Vielfache), `Theme.statusColor`, `Theme.faintRed`.
+
+### Was gebaut ist (Phase 4)
+- **4a (03.12.2026):** `core/tracker` = Port von Hub `LiveTest/live-diff.js`: `makeSnapshot(SaveContents)` → `RunSnapshot`
+  (Trainer, Spielzeit, Orden, `MonSnap` je Schlüssel in Reihenfolge Team/Boxen/Pension, Doppelgänger „#2“),
+  `diffSnapshots(a, b)` → `RunEvent` (switch, rewind, badge, catch, gift, egg, faint, heal, hatch, evolve, level, move,
+  gone – Reihenfolge wie Hub), `sameRun`, `counts`, `eventName`. Test `nuzlocke_check … tracker-test [fixtures]`: alle
+  14 Fälle aus Hub `tests/live-diff.test.cjs` + Nicos Kampf-Dumps (genau ein `faint` Vulnona, sonst nichts) – grün.
 
 ### Werkzeuge & Abläufe
 - Bauen: `scripts/msys.sh "cmake --build build -j\$(nproc)"` (dauert → ggf. im Hintergrund, nach `error` filtern). Nur Kern:
@@ -729,11 +739,13 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 - Fork evtl. umbenennen (z. B. `PokeHub-Emu`) – dann `git remote set-url origin …`.
 - Duo-Format kompatibel zum Web-Hub (iPhone liest mit) oder eigenes? (Phase 7)
 - App-Name und `applicationId` für Android; `nuzlocke-core` als Submodul oder Kopier-Skript?
-- K.O. = sofort tot oder erst nach Bestätigung? Welche Nuzlocke-Regeln genau (Hub `Rules/`)?
 
 ### Geklärt
 - ROM-Sprache **Deutsch**; sie spielen **randomisiert** (→ Basiswerte/Learnsets nie zur Plausibilität, siehe 2).
 - Seiten: QML + Material, eigenes Fenster, mobil zuerst; Daten Original + ROM mit Schalter (2g).
+- **K.O. = sofort tot** (Nico, 03.12.2026), aber **von Hand zurücknehmbar** (z. B. wenn ein K.O. nicht zählen soll).
+- **Regeln:** nur Gentlemen's Agreement zwischen Nico und Freund → die App **erzwingt keine Klauseln** (Dupes, Shiny,
+  Geschenke …), sie zeichnet nur auf und zeigt an. Entscheidungen treffen die Spieler.
 
 ### Bekannte Probleme
 - keine
