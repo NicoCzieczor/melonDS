@@ -12,6 +12,9 @@
 >
 > **Richtungswechsel am 02.12.2026 (Nico):** keine WebView/Website im Emulator. Die wichtigsten Hub-Seiten werden **nativ neu gebaut**
 > (erst Windows/Qt, später Android/Compose). Spiel läuft beim Öffnen der Seiten **immer weiter**. Details 4.1, Roadmap 14.
+>
+> Ergänzt am 03.12.2026: Phase 3 (Team & Boxen live aus dem RAM, KP auch im Kampf) und Phase 4 (Ereignisse, Run-Zustand,
+> Verlauf) – RAM-Befunde in 8.3/14, Umsetzung in 9 und 15.
 
 ---
 
@@ -25,8 +28,8 @@
   eigenes C++-Modul (`nuzlocke-core`) an. Die Seiten werden **nativ nachgebaut** (Qt bzw. Compose), Hub-Code dient als Vorlage (4.1).
 - **Nutzer:** Nico spielt auf **Windows** (bisher normales melonDS), sein Freund auf **Android**. Die beiden spielen Platin als **Soul Link**.
   Ziel ist vor allem eine App für den Freund; Windows kommt zuerst, weil Nico dort selbst sieht und testet.
-- **Reihenfolge:** Emulator läuft (Windows) ✓ → Gerüst ✓ → Seiten (Windows/QML) ✓ → RAM lesen/Tracking (Windows) → Live-Seiten →
-  Android (Compose) → Duo-Live-Session. Stand und nächster Schritt: Abschnitt 15.
+- **Reihenfolge:** Emulator läuft (Windows) ✓ → Gerüst ✓ → Seiten (Windows/QML) ✓ → RAM lesen ✓ → Tracking/Ereignisse (4c im Test)
+  → Live-Seiten/Dashboard → Android (Compose) → Duo-Live-Session. Stand und nächster Schritt: Abschnitt 15.
 
 **Eiserne Regeln**
 1. Spiel-RAM wird nur **gelesen**, nie geschrieben.
@@ -108,22 +111,25 @@
 **Bausteine von `nuzlocke-core`**
 | Teil | Aufgabe |
 |---|---|
-| `ram_view` | DS-Adresse → Offset im Main-RAM (`addr & mask`), Lesen von u8/u16/u32 (little endian) |
-| `pk4` | Entschlüsseln, Entmischen, Prüfsumme, Felder (Port von Hub `SaveViewer/pt-save.js`) |
-| `locator` | Team, Boxen, Pension im RAM finden und beim nächsten Mal schnell wiederfinden |
-| `tracker` | Snapshots vergleichen → Events (Fang, Tod, Entwicklung, …) |
-| `run_state` | persistenter Run-Zustand als JSON: Tote, Pins, Erstbegegnungen, Einstellungen |
-| `soul_link` | Paarbildung (Port von Hub `SaveViewer/soul-link.js`) |
-| `data` | Namen, Orte, Typen – **generiert** aus Hub `SaveViewer/data-pt.js` (nicht von Hand pflegen) |
+| `pk4` ✓ | Entschlüsseln (auch Zwischenstände), Entmischen, Prüfsumme, Felder, Wiederverschlüsseln (Port von Hub `pt-save.js`) |
+| `save_block` ✓ | Platin-Layout: Trainer, Team, Boxen, Pension – gleicher Code für .sav und RAM; Blockwahl für .sav |
+| `locator` ✓ | Spielstand-Kopien im RAM finden, Live-Kopie wählen, Kampf-Kopien des Teams einmischen, „zweimal gleich“ |
+| `session` ✓ | eine pro Emulator-Instanz: RAM-Kopie alle 15 Frames → Hintergrund-Thread (Locator + Run) → Schnappschüsse |
+| `tracker` ✓ | zwei Abzüge vergleichen → Ereignisse (Port von Hub `live-diff.js`) |
+| `run_state` ✓ | dauerhafter Run: Fänge, Tote (bleiben tot), Verschwundene, Protokoll; JSON + events.jsonl |
+| `soul_link` | Paarbildung (Port von Hub `SaveViewer/soul-link.js`) – Phase 7 |
+| Daten (`data/pt-original.json`) ✓ | Namen, Orte, Typen, Zeichentabelle, Level-Caps – **generiert** (`tools/pokehub/gen-data-pt.mjs`), nie von Hand |
 | `type_calc`, `catch_calc`, `damage_calc`, `pokedex` ✓ | Rechner-/Seiten-Logik einmal in C++ → Windows direkt, Android per JNI. Nur die Oberfläche doppelt |
 | `game_data`, `games`, `nds_rom`, `rom_data` ✓ | Spieldaten (eingebaut oder aus der ROM), Spielerkennung am ROM-Code |
 
 **Threading**
 - Das Modul läuft im **Emulations-Thread direkt nach `RunFrame()`**. Dann steht die emulierte CPU, der RAM ist in sich konsistent
   (keine halb geschriebenen Daten wie beim externen Auslesen im Hub-LiveTest).
-- Nicht jedes Frame arbeiten: alle ~30 Frames (0,5 s) reicht. Vorher Hash über die bekannten Bereiche → nur bei Änderung decodieren.
-- Ergebnisse als **unveränderliche Snapshots** an die UI geben (Qt: Signal mit `Qt::QueuedConnection` → UI-Thread → Seiten;
-  Android: JNI-Callback oder Kotlin pollt einen Getter). **Nie** aus dem Emu-Thread direkt UI anfassen. **Nie** Netzwerk im Emu-Thread.
+- **So gebaut (3b/4b):** Der Emu-Thread kopiert nur alle 15 Frames den 4-MB-Main-RAM (< 1 ms), wenn der Hintergrund-Thread
+  frei ist. Der Hintergrund-Thread (`std::thread` in `Session`) sucht/vergleicht (≈ 1–2 ms), führt den Run und schreibt Dateien.
+  Ergebnisse als **unveränderliche Schnappschüsse** (`shared_ptr<const …>` + Revisionszähler); die Oberfläche fragt per Timer
+  (250 ms) die Revision ab (Android später genauso: Kotlin pollt einen Getter). **Nie** aus dem Emu-Thread UI anfassen,
+  **nie** Netzwerk oder Dateien im Emu-Thread. `RunFrame()` endet manchmal mitten in der Spiellogik → Zwischenstände (8.3).
 
 **Warum ohne melonDS-Abhängigkeit:** So lässt sich `nuzlocke-core` mit RAM-Dumps unit-testen, ohne Emulator, ohne UI (Abschnitt 11).
 Anfangs liegt es als Ordner `src/nuzlocke/` im Desktop-Fork. Spätestens in Phase 6 (Android) in ein eigenes Repo auslagern und in beiden
@@ -343,8 +349,15 @@ Quelle: Hub `SaveViewer/pt-save.js` (selbst nach PKHeX) – dort ist alles getes
 - **Bestätigt 03.12.2026** (Dump `test-phase1.bin`, Forschungsnotiz in 14): Der General-Block liegt im RAM 1:1 wie im Save, der
   Storage-Block (Boxen) direkt dahinter. `blockBase = teamAdresse − 0xA0`; `+0x68` Trainername, `+0x9C` Team-Anzahl,
   `+0xCF2C + 4` Box 1 Platz 1, Footer (Größe, Magic, Zähler) wie in der Datei. Alle Save-Offsets gelten also auch im RAM.
-- **Offen / zu erforschen:** Wird das Team **während eines Kampfes** aktualisiert oder erst danach (Kampf hat eigene Kopien)? Wo stehen
-  aktuelle Map-ID und Kampfgegner? → Mit RAM-Diff (Abschnitt 11) herausfinden, Ergebnis in Abschnitt 14 eintragen.
+- **Geklärt 03.12.2026 (Details Forschungsnotizen 14):**
+  - Das Spielstand-Team ändert sich **im Kampf nie**. Der Kampf legt eigene Team-Strukturen an (gleicher Aufbau: Kapazität 6,
+    Anzahl, 6 × 236 verschlüsselt, aber ohne Trainer davor), eine davon läuft live mit → KP/K.O. im Kampf von dort.
+  - Auf dem Titelbild liegen nur **Ladepuffer** (beide Hälften der Speicherdatei, stehen still, werden teils überschrieben).
+    Live = die Kopie, deren Spielzeit läuft.
+  - **Zwischenstände:** Das Spiel entschlüsselt Box-Teil und Kampfwerte eines Pokémon nacheinander im RAM und setzt dabei
+    Flags @0x04 – jeder Teil kann verschlüsselt oder offen gelesen werden; Flags gehören nicht zum Inhalt.
+- **Noch offen:** aktuelle Map-ID (für automatische Erstbegegnung, Phase 8). Die Team-Struktur des **Gegners** im Kampf ist
+  gefunden (gleicher Aufbau, fremde Schlüssel) → Grundlage für „Begegnung erkennen“.
 
 ---
 
@@ -353,13 +366,17 @@ Quelle: Hub `SaveViewer/pt-save.js` (selbst nach PKHeX) – dort ist alles getes
 Vorlage im Hub: `LiveTest/live-diff.js` (aus Commit `41aeb58`, siehe 13) – vergleicht zwei Snapshots und erzeugt genau diese Events,
 mit Tests (`tests/live-diff.test.cjs`, ebenfalls dort).
 
-**Finden (`locator`)**
-1. Vollscan über 4 MB in 4-Byte-Schritten: an jeder Stelle 136 Byte entschlüsseln, Prüfsumme prüfen. Nur nach einem Treffer weiter prüfen.
-   Dauert einmalig Bruchteile einer Sekunde; **nicht jedes Frame**.
-2. **Team:** bis zu 6 gültige Team-Einträge im Abstand 236 hintereinander (Plausibilität aus 8.1). Davor (−4) die Anzahl.
-3. **Boxen:** 540 Plätze à 136 Byte am Stück. Wie im Hub per „Stimmen“: jeder Treffer schlägt einen Box-Anfang vor, der mit den meisten Stimmen gewinnt.
-4. Gefundene Adressen merken und bei jedem Lesen prüfen. Wird etwas ungültig → erst in der Nähe, dann komplett neu suchen.
-5. Ein neuer Stand gilt erst, wenn er **zweimal hintereinander gleich** gelesen wurde (das Spiel schreibt mehrere Frames lang).
+**Finden (`locator`) – so gebaut (3b), anders als ursprünglich geplant, weil der Spielstand 1:1 im RAM liegt (8.3):**
+1. Bei **jedem** Lesen (alle 15 Frames, ≈ 1–2 ms) alle Team-Strukturen suchen: „Kapazität 6, Anzahl 1–6“ an 4-Byte-Stellen,
+   dahinter gültige Team-Pokémon (Platz 1 oder 2 als Vorfilter, Plausibilität 8.1, Zwischenstände lesbar).
+2. **Spielstand-Kopie** = Team-Struktur, vor der ein Trainer steht, dem eines der Pokémon gehört, mit plausibler Spielzeit.
+   Boxen/Pension liegen dann an festen Abständen dahinter (8.2) – kein „Stimmen“ wie im Hub nötig.
+3. **Live** = Kopie, deren Spielzeit sich zuletzt bewegt hat (Gleichstand: höhere Spielzeit, dann bisherige). Ist die
+   Live-Kopie nur kurz ungültig, nicht auf eine ältere wechseln.
+4. **Team zusammensetzen:** je Pokémon-Schlüssel die zuletzt geänderte Kopie (im Kampf die Kampf-Kopie); neu Gesehenes zählt
+   nur beim Spielstand sofort, sonst erst bei Änderung (liegengebliebene Kopien gewinnen nie).
+5. Ein neuer Stand gilt erst, wenn er **zweimal gleich** gelesen wurde (ungültige Lesevorgänge dazwischen zählen nicht).
+6. Der Run (`run_state`) zählt nur, wenn die Spielzeit der gewählten Kopie läuft – nie der Ladepuffer auf dem Titelbild.
 
 **Events (Vergleich alter ↔ neuer Snapshot, Schlüssel = `PID-TID-SID`)**
 | Event | Erkennung |
@@ -369,12 +386,12 @@ mit Tests (`tests/live-diff.test.cjs`, ebenfalls dort).
 | Ei erhalten / geschlüpft | Ei-Bit gesetzt / Ei-Bit verschwindet beim selben Schlüssel |
 | **Tod** | Team-Pokémon: KP > 0 → **KP = 0**. In `run_state` speichern; ab dann immer tot |
 | Entwicklung | gleicher Schlüssel, andere Spezies |
-| Freigelassen/weg | Schlüssel überall verschwunden (Team, Boxen, Pension) → Event „verschwunden“, Nico/Freund fragen |
-| Level-Cap | höchstes Team-Level > Cap des nächsten Arenaleiters (`Duo/level-caps.js`) → Warnung |
+| Freigelassen/weg | Schlüssel überall verschwunden (Team, Boxen, Pension) **≥ 30 s Spielzeit** (PC-Cursor!) → „verschwunden“ (Tote: „war tot“) |
+| Level-Cap | Team-Pokémon > Cap des nächsten Pflichtkampfs (Eintrag Nr. „Anzahl Orden“) → Level an der Kachel orange „▲“ |
 
-- Beim **ersten Start** eines Runs nichts als „Fang“ melden, sondern den Ist-Stand übernehmen (Baseline). Der Starter wird über 8.1 erkannt.
-- Jedes Event zusätzlich als Zeile in `events.jsonl` (lokal) protokollieren: zum Debuggen und als Grundlage für den Sync.
-- Ob „K.O. = sofort tot“ gilt oder erst nach Bestätigung: **Einstellung**, Standard laut Nico (Abschnitt 15, offene Entscheidungen).
+- Beim **ersten Start** eines Runs nichts als „Fang“ melden, sondern den Ist-Stand übernehmen (Grundstand). Starter über 8.1 erkannt. ✓
+- Jedes Ereignis als Zeile in `events.jsonl` protokolliert (`%APPDATA%\PokeHubEmu\runs\`). ✓
+- **K.O. = sofort tot, von Hand zurücknehmbar** (Nico, 03.12.2026). Die App erzwingt keine Regeln (nur Gentlemen's Agreement). ✓
 
 ---
 
@@ -411,13 +428,11 @@ Android-App. Paarbildung als C++-Port (`soul_link`), Sync über einen eigenen Cl
    `entwicklung`, `pension`, `ei-schluepft`. Die liegen in `fixtures/` (in `.gitignore`!).
 2. **Dev-Menü im Desktop-Fork** (Menü „PokéHub → Entwickler“; ✓ = gebaut):
    - ✓ „RAM-Dump speichern“ → fragt nur nach einem Namen → `fixtures/<name>.bin` (4 MB Main-RAM). ✓ „Log anzeigen“.
-   - „RAM-Snapshot A/B + Diff“ wie Cheat Engine: geänderte u8/u16/u32 anzeigen, Filter „gleich geblieben / geändert / gestiegen /
-     gefallen / = Wert“. Damit findet man Map-ID, Kampfstatus usw.: Snapshot auf Route 201 → laufen nach Route 202 → Snapshot → „geändert“
-     → zurück → „gleich wie A“ …
-   - „Locator-Status“: gefundene Adressen, Anzahl Kopien, letzter Scan.
-3. **Unit-Tests ohne Emulator:** `nuzlocke-core` gegen die RAM-Dumps testen (z. B. „Dump nach-fang-route202 enthält genau einen
-   Schlüssel mehr als vor-fang, Fangort = Route 202“). Testframework schlank halten (doctest oder Catch2 als einzelner Header).
-   Tests laufen auf Nicos PC; die Dumps nie committen.
+   - ✓ „Live-Spielstand…“ (`PokeHubLiveDialog`): Adresse, Kopien, Trainer, Team mit KP/„(Kampf)“, Pension, Boxen, Lesedauer.
+   - Noch nicht gebaut: „RAM-Snapshot A/B + Diff“ wie Cheat Engine (geänderte u8/u16/u32, Filter gleich/geändert/gestiegen/
+     gefallen/= Wert) – für die Map-ID (Phase 8): Snapshot auf Route 201 → nach Route 202 laufen → „geändert“ → zurück → „gleich wie A“.
+3. **Unit-Tests ohne Emulator:** ✓ in `nuzlocke_check` (eigene kleine `expect`-Prüfungen, kein Framework): `locator-test`,
+   `battle-test`, `tracker-test`, `run-test` (mit `fixtures/` zusätzlich Nicos Dumps). Tests laufen auf Nicos PC; Dumps nie committen.
 4. **Hub-Logik mit Node gegenprüfen:** `pt-save.js` lässt sich direkt in Node laden (UMD). Für jedes C++-Feld einmal denselben Dump/
    dieselbe `.sav` mit Node und mit C++ decodieren und vergleichen.
 5. **Datentabellen generieren:** ✓ `tools/pokehub/gen-data-pt.mjs` → `src/nuzlocke/data/pt-original.json` (Quellen und Aufruf in
@@ -438,7 +453,12 @@ Android-App. Paarbildung als C++-Port (`soul_link`), Sync über einen eigenen Cl
 
 - Savestates sind an die melonDS-Version gebunden. Nach Upstream-Merges können alte Fixtures unbrauchbar werden → Dumps (`.bin`) sind robuster.
 - Das Spiel hat mehrere Kopien des Teams im RAM (siehe 8.3) – nicht die erstbeste nehmen.
-- Mitten im Kampf können Team-Daten veraltet sein (siehe offene Frage 8.3). Tod notfalls erst nach Kampfende erkennen – reicht für Nuzlocke.
+- Im Kampf ist das Spielstand-Team veraltet (8.3) – die aktuellen KP stehen in der Kampf-Kopie; der Locator mischt sie ein.
+- Ladepuffer auf dem Titelbild sind teils überschrieben **und können ältere Boxen haben** (Box-Block steht evtl. in der anderen
+  Hälfte der Datei, 14) → nie als Grundstand für einen Run nehmen. Der Run bekommt nur `Locator::runSave()` (Stand der gewählten
+  Kopie, Spielzeit läuft) – nie `save()`, darin steckt nach einem Kopie-Wechsel bis „zweimal gleich“ noch der alte Stand.
+- Testspiel und Nicos echter Run haben **denselben Trainer** → dieselbe Run-Datei. Nach Tests mit dem Testspiel die Run-Datei
+  in `%APPDATA%\PokeHubEmu\runs\` wegräumen (mit Nico absprechen); eigene Probeläufe mit umgeleitetem `APPDATA` starten.
 - Pokémon-Center heilt → KP wieder > 0. Tod nie aus dem aktuellen RAM ableiten, sondern aus `run_state`.
 - Entwicklung ändert die Spezies, nicht den Schlüssel. Spitznamenänderung ebenso.
 - Leere Box-Plätze sind komplett 0 – vor dem Entschlüsseln prüfen, sonst Unsinn.
@@ -497,9 +517,9 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 | **0 Emulator läuft** ✓ | Fork, Klon, MSYS2, unveränderter Build, `scripts/msys.sh`, `.gitignore` (erledigt 02.12.2026) | Nico startet sein selbst gebautes melonDS, Platin läuft mit (einer Kopie) seinem Spielstand |
 | **1 Eigene App + Gerüst** ✓ | Name/Fenstertitel „PokéHub Emu“ (Konfig-Ort ist durch Portabel-Build schon getrennt, 15); `src/nuzlocke/` + CMake, Hook nach `RunFrame()`, Menü „PokéHub“ mit Dev-Untermenü: RAM-Dump + Diff, Log-Fenster | Titel „PokéHub Emu“, Dump-Datei hat 4 MB, Log zeigt „Modul aktiv“, Spiel läuft flüssig wie vorher |
 | **2 Seiten-Rahmen + Nachschlagen (Windows)** ✓ | QML-Fenster neben dem Spiel, **Spiel läuft immer weiter** (4.1); Daten (eingebaut + aus der ROM, Schalter); Seiten **Pokédex, Typen, Fangrate, Schaden** (2a–2g, erledigt 02.12.2026) | Seite öffnen, wechseln, tippen → Spiel und Ton laufen ohne Ruckler weiter; Ergebnisse stimmen mit dem Hub überein |
-| **3 Team & Boxen** | `pk4`, `locator`, Datentabellen, Unit-Tests auf Dumps, Hypothese 8.3 prüfen, einfache Dev-Anzeige | Team korrekt (deutsche Namen, Level, KP); Änderungen erscheinen in ≤ 1 s |
-| **4 Events** | `tracker`, `run_state`, `events.jsonl`, Fang/Tod/Entwicklung/Ei/Verschwunden | Fang auf Route X erscheint automatisch mit richtigem Ort; K.O. bleibt nach Pokémon-Center tot |
-| **5 Live-Seiten (Windows)** | Team & Boxen live, Run-Dashboard (Level-Caps, Begegnungen, Friedhof), Events sichtbar | Nico spielt eine Session nur mit der App, alles erscheint live |
+| **3 Team & Boxen** ✓ | `pk4`, `locator`, Datentabellen, Unit-Tests auf Dumps, Hypothese 8.3 prüfen, Team-Seite (3a–3c, erledigt 03.12.2026; KP auch im Kampf) | Team korrekt (deutsche Namen, Level, KP); Änderungen erscheinen in ≤ 1 s |
+| **4 Events** (4a ✓, 4b ✓, 4c im Test) | `tracker`, `run_state`, `events.jsonl`, Fang/Tod/Entwicklung/Ei/Verschwunden; Tot-Markierung, Level-Cap, Seite „Verlauf“ | Fang auf Route X erscheint automatisch mit richtigem Ort; K.O. bleibt nach Pokémon-Center tot |
+| **5 Live-Seiten (Windows)** | Run-Dashboard: Begegnungen pro Route (erst von Hand), Friedhof, Bilanz; Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
 | **6 Android** | Fork, `applicationId`, Keystore + Secrets, Modul per JNI, gleiche Seiten in Compose (Spiel läuft weiter), CI | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
 | **7 Duo live** | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten |
 | **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
@@ -553,26 +573,44 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   stand auch bei Pokémon, die nie draußen waren: Das Spiel fasst bei jeder Aktion alle Pokémon der Kampf-Kopie an (Flags
   @0x04 gesetzt, Inhalt gleich – Dumps zeigen Rossana nur @0x8E anders, Rest byte-gleich). Behoben: `decodePk4` setzt die
   Flags im Ergebnis auf 0; „(Kampf)“ nur, wenn der Inhalt sich vom Spielstand unterscheidet.
+- 03.12.2026, Testspiel-.sav (Nicos 4c-Test, „Gefangen: Elevoltek“ bei jedem neuen Run): Das Spiel schreibt den **Box-Block nur,
+  wenn sich die Boxen geändert haben**. Neuester General-Block in Hälfte 2 (Zähler 71, 56:45:30), neuester Box-Block in Hälfte 1
+  (46/62, mit Elevoltek; Hälfte 2: 45/61, 48 statt 49 Pokémon). Die Ladepuffer im RAM sind je eine Hälfte → der neuere Puffer
+  hat alte Boxen; die Live-Kopie nach „Weiter“ setzt beide richtig zusammen. Der Run griff im einen Lesevorgang zwischen
+  Kopie-Wechsel und „zweimal gleich“ noch den Puffer (Fix: `Locator::runSave`).
 
 ---
 
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
-### Kurz
-- **Stand 03.12.2026:** Phasen **0, 1 und 2 fertig und von Nico getestet**. **Phase 3 läuft:** Plan von Nico abgesegnet
-  (3a–3d unten), **3a und 3b fertig, getestet und gepusht** (3b inkl. KP live im Kampf, Forschungsnotiz 14).
-  **3c (Team-Seite) fertig, von Nico getestet („klappt perfekt“) und gepusht** – Design „Wie im Spiel“ (2 × 3 Kacheln)
-  per Testbild abgesegnet. **Phase 3 damit abgeschlossen** (3d durch Nicos Kampf-Dumps erledigt).
-- **Phase 4 – Events läuft** (Plan von Nico abgesegnet 03.12.2026: 4a Erkennung, 4b Run-Zustand, 4c Anzeige;
-  Plan-Datei `C:\Users\Cziec\.claude\plans\fizzy-imagining-beacon.md`). **4a fertig + gepusht.** **4b gebaut**
-  (`core/run_state`, im Session-Worker), Tests grün – **wartet auf Nicos Test**, noch nicht committet.
-- **Nächster Schritt:** Nicos Test zu 4b, dann 4c (Anzeige: tot-Markierung + „Tod zurücknehmen“, Level-Cap, Seite „Verlauf“).
-- **Achtung Testspiel = gleicher Trainer wie Nicos echter Run** (Nico, 13706/52857) → gleiche Run-Datei! Eigene Probeläufe
-  immer mit umgeleitetem `APPDATA` (Scratchpad) starten; nach Nicos Tests mit dem Testspiel die Run-Datei in
-  `%APPDATA%\PokeHubEmu\runs\` löschen (mit ihm absprechen), damit sein echter Run sauber neu beginnt.
+### Kurz (Übergabe für die nächste Session)
+- **Stand 03.12.2026, Ende der Session:**
+  - Phasen **0–3 fertig, getestet, gepusht** (3 = Team & Boxen live aus dem RAM, KP auch im Kampf, Team-Seite).
+  - **Phase 4 (Ereignisse):** **4a** Erkennung (`core/tracker`) und **4b** Run-Zustand (`core/run_state`) fertig, getestet,
+    gepusht. **4c** (Anzeige) getestet (Tod, Zurücknehmen, Freilassen ok). Dabei Fehler „Gefangen: Elevoltek“ bei jedem
+    neuen Run gefunden → behoben mit `Locator::runSave()` (4c-Notizen, Forschungsnotiz 14), von Nico getestet (Grundstand
+    49 Pokémon, kein falscher Fang). **Phase 4 damit fertig, committet und gepusht.**
+  - Plan Phase 4: `C:\Users\Cziec\.claude\plans\fizzy-imagining-beacon.md`.
+  - 4c-Gestaltung mit Nico per Testbildern abgestimmt: Level-Cap **an der Kachel** (Level orange „▲“), Leiste oben nur
+    „Level-Cap 53 · Herbaro (Top Vier)“ + „▲ 4 Pokémon sind drüber“; Tod zurücknehmen ok; Verlauf: von 3 Varianten
+    (Zeitstrahl, Karten, Logbuch) wählte Nico **Karten**, mit **echten Orden-Bildern** statt Stern.
+- **Als Erstes in der neuen Session:**
+  1. Prüfen, ob in `%APPDATA%\PokeHubEmu\runs\` noch der **Testspiel-Run** liegt (Spielzeit ≈ 56:45, `start` mit 49 Pokémon
+     am 03.12. 17:14) – Nico hatte die App beim Commit noch offen, er sollte sie schließen und dann wegräumen lassen. Falls
+     noch da: Nico kurz fragen, dann in den Scratchpad verschieben (nie bei offener App – sie schreibt die Datei sonst neu).
+  2. Phase 5 planen (unten).
+- **Danach:** Phase 5 (Run-Dashboard: Begegnungen pro Route erst von Hand, Friedhof, Bilanz). Erst planen und Nico zeigen;
+  bei neuer Gestaltung erst Testbilder (Nico will größere Designs vorher sehen, gern mehrere Varianten zur Auswahl).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  **Alles gepusht (03.12.2026)**, inkl. 2f, 2g und 3a. Vor jedem Commit und Push Nico fragen (Abschnitt 2). Hub (`PokemonHub-PWA`): alle Korrekturen gepusht (`f6cc8cd`, `a525063`).
-  Git-Anmeldung läuft über den Credential Manager. Fork-Config `core.safecrlf=false`.
+  Auf GitHub bis `6d23ecb6` („Projektgedächtnis: Stand nach 4b“). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
+  Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
+- **Wichtig zum Testen:**
+  - Testspiel und Nicos echter Run haben **denselben Trainer** (Nico, ID 13706/52857) → dieselbe Run-Datei.
+  - Eigene Probeläufe mit umgeleitetem `APPDATA` starten (Scratchpad). Auf dem Titelbild legt die App keinen Run an
+    (Spielzeit steht) → Fotos mit `shot.sh` schreiben nie in Nicos Runs.
+  - Run-Ordner: `APPDATA` fehlt, wenn aus MSYS2 gestartet → Fallback `%USERPROFILE%\AppData\Roaming` (sonst zwei Orte).
+  - Live-Daten (Team, Verlauf, Kampf) kann nur Nico im Spiel testen – ich habe keinen Controller. Aussehen prüfe ich per
+    `previewRun`/`previewLog` und simulierten Klicks (`SHOT_CLICKS`).
 
 ### Was gebaut ist (Phase 1–2)
 - **melonDS-Code** – nur diese Stellen, alle mit `// PokéHub` markiert: `CMakeLists.txt` (`add_subdirectory(src/nuzlocke)`),
@@ -665,10 +703,25 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   `reviveMon(id)`; `trackRun` im Worker nach dem Freigeben des RAM-Puffers, speichert sofort bei Ereignissen, sonst
   ≤ alle 30 s, und im Destruktor. `LocatorStatus::playTime`. Desktop: `%APPDATA%\PokeHubEmu\runs\` (Log zeigt den Pfad),
   Original-Spieldaten an alle Sessions. Test `nuzlocke_check … run-test [fixtures]` (16 Fälle + Dumps) grün.
+- **4c (03.12.2026):** Daten: `levelCaps` (Hub `Duo/level-caps.js` 'platin' per vm mit document-Platzhaltern + deutsche
+  Namen per Regex aus Hub `RunDashboard/app.js` `platin.de`, Reihenfolge über die englischen Namen geprüft) →
+  `GameData::levelCaps` (`LevelCap`: cap, de, en, type, final). `RunLogEntry::badges` (Orden zu dem Zeitpunkt), hatch mit
+  Ort. Bridge: `Hub.run` = `{ dead: {Schlüssel: {level, time}}, cap: {level, name, final, over} }` (Cap = Eintrag
+  „Anzahl Orden“, drüber nur lebende Team-Pokémon), `Hub.runLog` (fertige Texte: type, name, sub, species, time, chapter,
+  badge), `Hub.reviveMon(key)`; `pollLive` → `refreshLive` + Run per `Session::runRevision`. Orden-Bild:
+  `Theme.badgeUrl(bit)` = PokeAPI `sprites/badges/(25 + bit).png` (Bit = Orden-Nr. laut pret `generated/badges.txt`:
+  0 Kohle … 7 Leucht; Bilder 25/26/27/29/32 angesehen). Orden-Karte: „Orden Nr. N“ + Arenaleiter = `levelCaps[N − 1]`.
+  QML: `TeamPage` (tote Kachel, Cap-Leiste, Lv ▲, Tot-Hinweis + Rückfrage → `Hub.reviveMon`), `HistoryPage` (Karten,
+  „Wichtig | Alles“), Startseite „Verlauf“. Foto-Hooks: `previewRun` (Team), `previewLog` (Verlauf).
+  Foto-Modus liest `POKEHUB_SHOT_PROPS` jetzt als Unicode (vorher gingen „·“, „→“ kaputt → leere Seite).
   Nach Nicos 1. Test: (1) Run zählt nur, wenn die Spielzeit der gewählten Kopie läuft (`LocatorStatus::ticking`,
   Session `trackedSave`) – der Ladepuffer auf dem Titelbild ist teils überschrieben und lieferte einen falschen Grundstand
   („Gefangen: Elevoltek“ direkt nach dem Laden). (2) Totes Pokémon freigelassen → Eintrag „gone“ mit `from = 1`
   („… – war tot“), bleibt tot. (3) Minuten-Statistik im Log entfernt (war Spam); Hänger ≥ 2 s werden weiter gemeldet.
+  Nach Nicos 2. Test (Tod, Zurücknehmen, Freilassen ok): (4) „Gefangen: Elevoltek“ kam trotzdem bei jedem neuen Run – nach
+  dem Wechsel auf die laufende Kopie lag in `Locator::save()` bis „zweimal gleich“ noch der Ladepuffer-Stand (alte Boxen,
+  Forschungsnotiz 14). Neu `Locator::runSave()` (nur Stand der gewählten, laufenden Kopie), Session benutzt nur den.
+  Szenario „Titelbild → Weiter“ in `locator-test` (jetzt 28 ok).
 
 ### Werkzeuge & Abläufe
 - Bauen: `scripts/msys.sh "cmake --build build -j\$(nproc)"` (dauert → ggf. im Hintergrund, nach `error` filtern). Nur Kern:
@@ -693,7 +746,13 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 - Testspiel: nur Kopien in `C:\dev\pokehub\testspiel\` (`Platin-Random-2026-10-27-0054.nds/.sav`). Originale in
   `C:\Users\Cziec\OneDrive\Desktop\Neuer Ordner\Pokemon\Pokemon Platin\` (DE-ROM + Random-ROM + aktueller Run, 8 Orden) nie anfassen.
 - `.sav` schnell prüfen: Node lädt Hub `data-pt.js` per `vm` (`window.PT_DATA`) und `pt-save.js` per `require` → `PtSave.parse(buf, D)`.
-- Fixtures: `melonDS/fixtures/test-phase1.bin` (RAM-Dump, 4 MB) – nicht in Git.
+- Fixtures (`melonDS/fixtures/`, nicht in Git, je 4 MB Main-RAM): `test-phase1.bin` (Testspiel kurz nach dem Laden, 2 Kopien
+  A/B), Kampf-Dumps vom 03.12.2026 `IMKAMPF`, `kampf-besiegt`, `kampf-start`, `kampf-schaden` (Rossana 118/158),
+  `nach-kampf`, `nach-kampf-spaeter` – benutzt von `locator-test`, `battle-test`, `tracker-test`, `run-test`.
+- Alle Kern-Prüfungen auf einmal: `build/nuzlocke_check.exe src/nuzlocke/data/pt-original.json <test> …` mit
+  `locator-test fixtures/test-phase1.bin`, `battle-test fixtures`, `tracker-test fixtures`, `run-test fixtures`;
+  Hub-Gegenproben `node tools/pokehub/check-save.mjs --hub … <.sav> [--ram …] [--random 40 <vorlage.sav>]` und die alten
+  `check-types/-catch/-damage.mjs`.
 
 ### Gestaltungsregeln (Nico, gelten für alle Seiten)
 - Handy-Vorschau zuerst (Hochformat, große Tippflächen); **Hub-CSS als Vorlage**, nicht frei erfinden. Nicht überladen.
@@ -736,20 +795,21 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   Für andere Spiele zeigt die Startseite einen Hinweis. Später je Spiel eine Datendatei `<spiel>-original.json` (HG/SS aus
   pret/pokeheartgold + Hub `Karte/hgss.json`; S/W über PokeAPI + Hub `Karte/unova*.json`). RAM-Tracking ist ebenfalls spielabhängig.
 
-### Nächster Schritt: Phase 3 – Team & Boxen (Plan von Nico abgesegnet 03.12.2026, je Schritt OK abwarten)
-- ~~3a~~ ✓ Pokémon/Spielstand lesen (siehe „Was gebaut ist (Phase 3)“).
-- ~~3b~~ ✓ (gebaut wie folgt geplant, plus Kampf-Kopien/Zwischenstände – Details „Was gebaut ist (Phase 3)“):
-  **3b – Locator + Live-Worker:** `core/locator`: einmal Vollscan (4-Byte-Schritte, PK4-Prüfsumme) → Team-Reihen (Abstand 236,
-  Plausibilität); Kandidat = Team, vor dem Kapazität 6 (`+0x98`) und passende Anzahl (`+0x9C`) stehen → `blockBase = team − 0xA0`.
-  **Live = höchste Spielzeit** (14, Forschungsnotiz), danach nur noch diese Stelle lesen; neu suchen, wenn ungültig oder Spielzeit
-  rückwärts (Savestate/Reset). Boxen = `blockBase + 0xCF2C + 4`. Neuer Stand erst nach zweimal gleich gelesen.
-  Threads: Emu-Thread kopiert nur alle 15 Frames den RAM in einen wiederverwendeten Puffer (wenn der Worker frei ist); eigener
-  `std::thread` in `Session` sucht/decodiert und legt einen unveränderlichen Snapshot (`shared_ptr<const …>` + Revision) ab;
-  Bridge pollt per QTimer (250 ms). `pokehub::sessionFor` öffentlich machen. Test: `nuzlocke_check ram fixtures/test-phase1.bin`
-  → findet A, nicht B, Team = .sav-Team. Nico-Test: Log zeigt Fund, Spiel läuft flüssig.
-- ~~3c~~ ✓ Team-Seite (live) – Details „Was gebaut ist (Phase 3)“. ~~3d~~ ✓ durch Nicos Kampf-Dumps.
-- **3d – Fixtures:** Nico macht Dumps `kampf-schaden`, `nach-kampf`, `box-umgeraeumt`, `nach-savestate` → Kampf-KP (8.3) und
-  Savestate-Verhalten klären, als Tests in `nuzlocke_check`.
+### Nächster Schritt: 4c testen lassen, dann Phase 5
+**Testanleitung 4c für Nico** (am besten mit dem Testspiel; danach dessen Run-Datei wegräumen, siehe „Kurz“):
+1. App starten, Testspiel laden, „Weiter“, PokéHub öffnen.
+2. **Team:** oben „Level-Cap 53 · Herbaro (Top Vier)“ + „▲ … Pokémon sind drüber“; Level über 53 orange mit ▲.
+3. Pokémon fangen → **Startseite → Verlauf**: grüne Karte „GEFANGEN“ (Sprite, Name, Lv, Route, Ball), darunter „Start: Run begonnen“.
+4. Pokémon im Kampf K.O. → Verlauf: rötliche Karte „☠ TOT“; Team: dunkle Kachel „☠ TOT“, „Gestorben mit Lv …“.
+5. Pokémon-Center → bleibt tot.
+6. Totes Pokémon antippen → „Zurücknehmen“ → bestätigen → nach ≈ 1 s wieder normal, im Verlauf Karte „ZURÜCKGENOMMEN“.
+7. Verlauf auf „Alles“ → Level-Ups als schmale Zeilen. Optional: freilassen + 30 s spielen → „Verschwunden: …“.
+(Orden-Karte mit echtem Orden-Bild sieht man erst im echten Run beim nächsten Orden – Testspiel hat alle 8.)
+
+**Phase 5 – Run-Dashboard (Windows), Eckpunkte für den Plan:**
+- Begegnungen pro Route: zuerst von Hand markieren (Routenliste aus Hub `locations.js`, Platin), später automatisch (Phase 8).
+- Friedhof: Tote aus dem Run (Art, Spitzname, Level, wann), ggf. „Schuld“ wie im Duo-Format (`killedBy`, Phase 7).
+- Bilanz: Fänge, Tote, Verschwundene, Orden, Level-Cap. Vorlage Hub `RunDashboard/` (dort auch `checkpoint` für die Top Vier).
 - Kleinkram, falls Zeit: Datenquelle-Wahl speichern; Fangrate-Seite auf `MonPicker` umstellen.
 
 ### Offene Entscheidungen (Nico fragen, wenn sie relevant werden)
@@ -764,5 +824,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 - **Regeln:** nur Gentlemen's Agreement zwischen Nico und Freund → die App **erzwingt keine Klauseln** (Dupes, Shiny,
   Geschenke …), sie zeichnet nur auf und zeigt an. Entscheidungen treffen die Spieler.
 
-### Bekannte Probleme
-- keine
+### Bekannte Probleme / Grenzen
+- Level-Cap nach 8 Orden = erster der Top Vier (Herbaro 53); Fortschritt in der Top Vier wird nicht erkannt (Hub nutzt dafür
+  einen manuellen `checkpoint`).
+- Tod ohne Ort (Map-ID noch unbekannt, 8.3) – nur Level und Spielzeit.
+- Box-Level kommt aus den Original-Wachstumskurven (der Run-Worker bekommt die Originaldaten); bei Randomizern mit
+  geänderter Wachstumskurve wäre das Level in Boxen evtl. falsch (nur Anzeige).
+- `qmllint` meldet in `HistoryPage.qml` zweimal `parent.modelData` (Loader) – harmlos, läuft.
