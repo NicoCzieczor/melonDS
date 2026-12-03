@@ -5,6 +5,8 @@
 # Optional davor gesetzt:
 #   SHOT_ROM=<Datei.nds>        mit diesem Spiel starten (nur Kopien aus testspiel/ benutzen – melonDS schreibt die .sav daneben)
 #   SHOT_SOURCE=original|rom    Datenquelle wie mit dem Schalter auf der Startseite
+#   SHOT_CLICKS="x,y@ms;…"      Mausklicks ins PokéHub-Fenster (ms nach dem Start der Seite), z. B. Kachel antippen
+#   SHOT_DELAY=ms               Foto erst nach so vielen ms (Standard 2000)
 # Hinweis: Das Spielfenster blitzt dabei kurz auf.
 # Umgebungsvariablen kommen aus Git Bash nicht in MSYS2 an → sie stehen direkt im Befehl.
 # Läuft PokeHubEmu schon (z. B. Nico spielt), bricht das Skript ab – es beendet nie fremde Instanzen.
@@ -20,8 +22,12 @@ rm -f "$target"
 wtarget="$(cygpath -w "$(realpath -m "$target")")"
 vars="POKEHUB_SHOT='$wtarget' POKEHUB_SHOT_PAGE='$page' POKEHUB_SHOT_PROPS='$props' POKEHUB_SHOT_SCROLL='$scroll'"
 [ -n "${SHOT_SOURCE:-}" ] && vars="$vars POKEHUB_SHOT_SOURCE='$SHOT_SOURCE'"
+[ -n "${SHOT_CLICKS:-}" ] && vars="$vars POKEHUB_SHOT_CLICKS='$SHOT_CLICKS'"
+[ -n "${SHOT_DELAY:-}" ] && vars="$vars POKEHUB_SHOT_DELAY='$SHOT_DELAY'"
 rom=""
 [ -n "${SHOT_ROM:-}" ] && rom="'$(cygpath -w "$(realpath "$SHOT_ROM")")'"
+# Altes Log weg – sonst findet die Warteschleife „Bildschirmfoto“ vom letzten Lauf und beendet die App zu früh
+rm -f build/pokehub.log
 MSYSTEM=UCRT64 /c/msys64/usr/bin/bash.exe -lc "cd \"\$(cygpath -u '$(pwd -W)')\" && $vars ./build/PokeHubEmu.exe $rom" > /dev/null 2>&1 &
 for _ in $(seq 1 25); do
     ping -n 2 127.0.0.1 > /dev/null

@@ -12,6 +12,7 @@
 #include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QKeyEvent>
+#include <QMouseEvent>
 #include <QQuickItem>
 #include <QQmlApplicationEngine>
 #include <QQmlError>
@@ -49,6 +50,14 @@ void PokeHubPanel::preload()
     if (!shot.isEmpty())
     {
         quickWindow->setGeometry(0, 0, kPhoneWidth, kPhoneHeight);
+        // Mit Klicks: Fenster wirklich anzeigen – unsichtbar (Deckkraft 0), ohne Fokus und durchklickbar für die echte
+        // Maus. Nur so verhalten sich Popups wie beim Benutzen (ihre Ebene ist bei verstecktem Fenster 0 × 0 groß).
+        if (qEnvironmentVariableIsSet("POKEHUB_SHOT_CLICKS"))
+        {
+            quickWindow->setFlags(quickWindow->flags() | Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus);
+            quickWindow->setOpacity(0.0);
+            quickWindow->show();
+        }
         // Mit ROM gestartet (scripts/shot.sh … rom=<Datei>) → deren Daten wie beim Öffnen von PokéHub lesen
         if (mainWindow)
         {
@@ -80,7 +89,47 @@ void PokeHubPanel::preload()
                 visit(quickWindow->contentItem());
             });
         }
-        QTimer::singleShot(2000, this, [this, shot] {
+        // POKEHUB_SHOT_CLICKS="x,y@ms;x,y@ms" → zu diesen Zeiten echte Mausklicks (Drücken + Loslassen) ins PokéHub-Fenster
+        // schicken – so lassen sich Bedienabläufe prüfen, ohne den Bildschirm anzufassen. POKEHUB_SHOT_DELAY = Foto nach ms.
+        const QStringList clicks = qEnvironmentVariable("POKEHUB_SHOT_CLICKS").split(';', Qt::SkipEmptyParts);
+        for (const QString& c : clicks)
+        {
+            const QStringList at = c.split('@');
+            const QStringList xy = at.value(0).split(',');
+            if (at.size() != 2 || xy.size() != 2)
+                continue;
+            const QPointF pos(xy[0].toDouble(), xy[1].toDouble());
+            QTimer::singleShot(at[1].toInt(), this, [this, pos] {
+                if (!quickWindow)
+                    return;
+                // Das Fenster ist im Foto-Modus unsichtbar → Qt legt Layouts erst beim Zeichnen aus. Ohne das wären
+                // neu entstandene Elemente (z. B. Team-Kacheln) noch 0 × 0 groß und der Klick ginge ins Leere.
+                quickWindow->grabWindow();
+                for (QEvent::Type type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease})
+                {
+                    QMouseEvent ev(type, pos, pos, quickWindow->mapToGlobal(pos), Qt::LeftButton,
+                                   type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+                    QCoreApplication::sendEvent(quickWindow, &ev);
+                }
+                // Oberstes Element, das dort Mausklicks annimmt (hilft, wenn ein Klick nicht ankommt)
+                std::string top = "nichts";
+                std::function<void(QQuickItem*)> visit = [&](QQuickItem* item) {
+                    if (!item->isVisible())
+                        return;
+                    if (item->contains(item->mapFromScene(pos)) && item->acceptedMouseButtons() & Qt::LeftButton)
+                        top = item->metaObject()->className();
+                    QList<QQuickItem*> children = item->childItems();
+                    std::stable_sort(children.begin(), children.end(), [](QQuickItem* a, QQuickItem* b) { return a->z() < b->z(); });
+                    for (QQuickItem* child : children)
+                        visit(child);
+                };
+                visit(quickWindow->contentItem());
+                nuzlocke::Log::write("Klick (Foto-Modus) bei " + std::to_string(int(pos.x())) + "," + std::to_string(int(pos.y()))
+                                     + " – oben liegt: " + top);
+            });
+        }
+        const int delay = qEnvironmentVariableIntValue("POKEHUB_SHOT_DELAY");
+        QTimer::singleShot(delay > 0 ? delay : 2000, this, [this, shot] {
             const bool ok = quickWindow && quickWindow->grabWindow().save(shot);
             nuzlocke::Log::write(std::string("Bildschirmfoto ") + (ok ? "gespeichert: " : "fehlgeschlagen: ") + shot.toStdString());
         });
