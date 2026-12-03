@@ -537,6 +537,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   wird jetzt überbrückt. Titelbild: Box 13–17 des Ladepuffers werden in den ersten Sekunden überschrieben (Puffer wird
   wiederverwendet). „Letzte Minute“ im Log = 240 Lesevorgänge = 1 Minute **Spielzeit** (beim Vorspulen schneller).
   Nico spielt mit **Vorspulen** → Lesevorgänge sind an Frames gebunden, nicht an Echtzeit (ok, Worker kommt mit).
+- 03.12.2026, Probelauf 4b (Testspiel, Titelbild): **2 Kopien** mit verschiedener Spielzeit (56:44:58 / 56:45:30) – das
+  Spiel liest beim Start offenbar **beide Hälften** der Speicherdatei. Locator nimmt die neuere (höhere Spielzeit) ✓.
 - 03.12.2026, **Kampf-Dumps** von Nico (`fixtures/IMKAMPF`, `kampf-besiegt`, `kampf-start`, `kampf-schaden` [Rossana
   118/158], `nach-kampf`, `nach-kampf-spaeter`; Spielstand A @`0x0227E39C`): Im Kampf legt das Spiel **eigene Team-Strukturen**
   an – gleicher Aufbau wie im Spielstand (Kapazität 6, Anzahl, 6 × 236 verschlüsselt), aber ohne Trainer davor. Je Seite zwei:
@@ -562,11 +564,12 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   **3c (Team-Seite) fertig, von Nico getestet („klappt perfekt“) und gepusht** – Design „Wie im Spiel“ (2 × 3 Kacheln)
   per Testbild abgesegnet. **Phase 3 damit abgeschlossen** (3d durch Nicos Kampf-Dumps erledigt).
 - **Phase 4 – Events läuft** (Plan von Nico abgesegnet 03.12.2026: 4a Erkennung, 4b Run-Zustand, 4c Anzeige;
-  Plan-Datei `C:\Users\Cziec\.claude\plans\fizzy-imagining-beacon.md`). **4a gebaut** (`core/tracker`), Tests grün,
-  wartet auf Nicos OK, noch nicht committet.
-- **Nächster Schritt: 4b – Run-Zustand** (`core/run_state`, Grundstand, tot bleibt tot, PC-Cursor-Fall, Rewind, Ablage
-  `%APPDATA%\PokeHubEmu\runs\`, `events.jsonl`, im Session-Worker; Starter-Erkennung dort statt als Tracker-Ereignis,
-  weil der Locator ohne Team-Pokémon nichts findet → der Starter steckt immer schon im Grundstand).
+  Plan-Datei `C:\Users\Cziec\.claude\plans\fizzy-imagining-beacon.md`). **4a fertig + gepusht.** **4b gebaut**
+  (`core/run_state`, im Session-Worker), Tests grün – **wartet auf Nicos Test**, noch nicht committet.
+- **Nächster Schritt:** Nicos Test zu 4b, dann 4c (Anzeige: tot-Markierung + „Tod zurücknehmen“, Level-Cap, Seite „Verlauf“).
+- **Achtung Testspiel = gleicher Trainer wie Nicos echter Run** (Nico, 13706/52857) → gleiche Run-Datei! Eigene Probeläufe
+  immer mit umgeleitetem `APPDATA` (Scratchpad) starten; nach Nicos Tests mit dem Testspiel die Run-Datei in
+  `%APPDATA%\PokeHubEmu\runs\` löschen (mit ihm absprechen), damit sein echter Run sauber neu beginnt.
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
   **Alles gepusht (03.12.2026)**, inkl. 2f, 2g und 3a. Vor jedem Commit und Push Nico fragen (Abschnitt 2). Hub (`PokemonHub-PWA`): alle Korrekturen gepusht (`f6cc8cd`, `a525063`).
   Git-Anmeldung läuft über den Credential Manager. Fork-Config `core.safecrlf=false`.
@@ -624,7 +627,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   `pokehub::sessionFor` öffentlich. Tests: `nuzlocke_check … ram <dump>` und `… locator-test <dump>` (23 Szenarien ok).
   Nach Nicos 1. Test: kein Wechsel auf eine ältere Kopie, solange die frischere nur kurz ungültig ist; ungültige
   Lesevorgänge unterbrechen „zweimal gleich“ nicht. Diagnose: `explainSaveBlock` (Grund + Flags @0x04, erkennt
-  „liegt unverschlüsselt“), `SaveRegions`/`describeChanges` (welcher Bereich), Log ab 2 s Hängen + Minuten-Statistik,
+  „liegt unverschlüsselt“), `SaveRegions`/`describeChanges` (welcher Bereich), Log ab 2 s Hängen (Minuten-Statistik
+  wieder entfernt – Spam),
   `Session::setDiagnosticsDir` → Auto-Dumps nach 5/15 s Hängen (max. 4 pro Start, Desktop: `fixtures/`).
 - **3b+ Kampf-KP (03.12.2026):** `pk4`: `decodePk4` (Zwischenstände, von `readPokemon` benutzt) und `encryptPk4`.
   `locator`: `findParties` (alle Team-Strukturen, Vorfilter: Platz 1 oder 2 gültig) → `saveBlocksFrom` (Spielstände) und
@@ -652,6 +656,19 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   `diffSnapshots(a, b)` → `RunEvent` (switch, rewind, badge, catch, gift, egg, faint, heal, hatch, evolve, level, move,
   gone – Reihenfolge wie Hub), `sameRun`, `counts`, `eventName`. Test `nuzlocke_check … tracker-test [fixtures]`: alle
   14 Fälle aus Hub `tests/live-diff.test.cjs` + Nicos Kampf-Dumps (genau ein `faint` Vulnona, sonst nichts) – grün.
+- **4b (03.12.2026):** `core/run_state`: `RunTracker::update(snapshot)` (Grundstand bei neuem Run, sonst
+  `diffSnapshots` gegen den letzten Abzug – auch über Neustarts, der wird mitgespeichert), `tick(playTime)` (fehlende
+  Pokémon nach `GONE_AFTER` = 30 s Spielzeit „weg“; bekannte Schlüssel nie neuer Fang → PC-Cursor ok), `revive(id)`,
+  `flush()` (JSON über .tmp ersetzen + `.events.jsonl` anhängen). `RunMon` (Herkunft baseline/starter/catch/gift/egg,
+  Fangdaten, Schicksal alive/dead/gone, Tod mit Zeit/Level/Art), `RunLogEntry`, `describeEntry` (deutsche Log-Zeile).
+  Starter-Regel wie Hub (Fangort 16, Lv 5, kein Ei-Ort). Session: `setGameData`, `setRunDir`, `run()`/`runRevision()`,
+  `reviveMon(id)`; `trackRun` im Worker nach dem Freigeben des RAM-Puffers, speichert sofort bei Ereignissen, sonst
+  ≤ alle 30 s, und im Destruktor. `LocatorStatus::playTime`. Desktop: `%APPDATA%\PokeHubEmu\runs\` (Log zeigt den Pfad),
+  Original-Spieldaten an alle Sessions. Test `nuzlocke_check … run-test [fixtures]` (16 Fälle + Dumps) grün.
+  Nach Nicos 1. Test: (1) Run zählt nur, wenn die Spielzeit der gewählten Kopie läuft (`LocatorStatus::ticking`,
+  Session `trackedSave`) – der Ladepuffer auf dem Titelbild ist teils überschrieben und lieferte einen falschen Grundstand
+  („Gefangen: Elevoltek“ direkt nach dem Laden). (2) Totes Pokémon freigelassen → Eintrag „gone“ mit `from = 1`
+  („… – war tot“), bleibt tot. (3) Minuten-Statistik im Log entfernt (war Spam); Hänger ≥ 2 s werden weiter gemeldet.
 
 ### Werkzeuge & Abläufe
 - Bauen: `scripts/msys.sh "cmake --build build -j\$(nproc)"` (dauert → ggf. im Hintergrund, nach `error` filtern). Nur Kern:
