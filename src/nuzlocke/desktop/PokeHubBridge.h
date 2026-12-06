@@ -1,8 +1,8 @@
 // PokéHub Emu – Teil des melonDS-Forks, GPL-3.0
 //
 // Brücke zwischen QML-Seiten und nuzlocke-core. In QML als Singleton „Hub“ (import PokeHub).
-// Rechnet nichts selbst: ruft nur die Kern-Funktionen auf und wandelt die Ergebnisse in QML-Listen/-Objekte um.
-// (Android bekommt später dieselben Kern-Funktionen über JNI.)
+// Rechnet nichts selbst: Die Seiten-Daten baut der Kern als JSON (core/hub_views – Felder dort beschrieben), die
+// Bridge wandelt sie in QML-Listen/-Objekte um (PokeHubJson). Android bekommt dieselben Kern-Funktionen über JNI.
 
 #pragma once
 
@@ -42,7 +42,7 @@ class PokeHubBridge : public QObject
     // Live-Spielstand für die Team-Seite. Die Bridge fragt die Session alle 250 ms ab und baut nur bei Änderung neu:
     // { state: "none" (kein Spiel läuft) | "other" (kein Platin) | "search" | "live" | "lost" (letzter Stand),
     //   inBattle, trainer: { name, tid, badges, playTime }, party: [Pokémon], daycare: [Pokémon], boxed, currentBox,
-    //   boxNames: [Text] }. Pokémon: siehe monMap() in PokeHubBridge.cpp.
+    //   boxNames: [Text] }. Pokémon: siehe views::mon() in core/hub_views.h.
     Q_PROPERTY(QVariantMap live READ live NOTIFY liveChanged)
     // Zählt bei jedem neuen Live-Stand hoch (für Bindungen an liveBox)
     Q_PROPERTY(int liveRevision READ liveRevision NOTIFY liveChanged)
@@ -142,10 +142,6 @@ private:
     void buildRunLog();
     void buildRunMap();
     void buildRunPage();
-    std::array<bool, 8> currentBadges() const;   // Orden: aus dem Live-Stand, sonst aus dem Run
-    // Story-Kämpfe geschafft: aus dem Live-Stand (Marker), sonst nur über die Orden aus dem Run
-    std::vector<bool> currentFightsDone(const nuzlocke::GameData& d) const;
-    QVariantMap monMap(const nuzlocke::GameData& d, const nuzlocke::Pokemon& m, bool fromBattle) const;
 
     // Run-Zustand (aus der Session, nur bei neuer Revision geholt)
     std::shared_ptr<const nuzlocke::RunState> runState;

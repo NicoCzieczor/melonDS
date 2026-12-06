@@ -8,6 +8,7 @@
 //   nuzlocke_check <daten.json> ram <ram.bin>            → Kopien des Spielstands im RAM-Dump, Live-Kopie, Team
 //   nuzlocke_check <daten.json> locator-test <ram.bin>   → Szenarien für die Auswahl der Live-Kopie (ok/FEHLER)
 //   nuzlocke_check <daten.json> fights-test [<test.sav> [fixtures]]  → Story-Kämpfe: Daten, Marker, Fortschritt, Level-Cap
+//   nuzlocke_check <daten.json> view <name> [<args-json>]   → eine Seiten-Ansicht aus core/hub_views (views::call)
 
 #include <algorithm>
 #include <chrono>
@@ -21,6 +22,7 @@
 #include "nuzlocke/core/catch_calc.h"
 #include "nuzlocke/core/damage_calc.h"
 #include "nuzlocke/core/game_data.h"
+#include "nuzlocke/core/hub_views.h"
 #include "nuzlocke/core/locator.h"
 #include "nuzlocke/core/pk4.h"
 #include "nuzlocke/core/rom_data.h"
@@ -1137,6 +1139,18 @@ int main(int argc, char** argv)
         return checkRun(*data, argc >= 4 ? argv[3] : nullptr);
     if (what == "fights-test")
         return checkFights(*data, argc >= 4 ? argv[3] : nullptr, argc >= 5 ? argv[4] : nullptr);
+    if (what == "view" && argc >= 4)
+    {
+        const nlohmann::json args = argc >= 5 ? nlohmann::json::parse(argv[4], nullptr, false) : nlohmann::json::object();
+        if (args.is_discarded())
+        {
+            std::cerr << "Argumente sind kein JSON: " << argv[4] << "\n";
+            return 2;
+        }
+        const nlohmann::json out = views::call(*data, argv[3], args);
+        std::cout << out.dump(2) << "\n";
+        return out.is_object() && out.contains("error") ? 1 : 0;
+    }
 
     std::cerr << "Unbekannte Prüfung: " << what << "\n";
     return 2;

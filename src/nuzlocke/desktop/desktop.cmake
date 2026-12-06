@@ -22,6 +22,8 @@ target_sources(melonDS PRIVATE
     "${POKEHUB_DESKTOP_DIR}/PokeHubData.cpp"
     "${POKEHUB_DESKTOP_DIR}/PokeHubBridge.h"
     "${POKEHUB_DESKTOP_DIR}/PokeHubBridge.cpp"
+    "${POKEHUB_DESKTOP_DIR}/PokeHubJson.h"
+    "${POKEHUB_DESKTOP_DIR}/PokeHubJson.cpp"
     "${POKEHUB_DESKTOP_DIR}/PokeHubNet.h"
     "${POKEHUB_DESKTOP_DIR}/PokeHubNet.cpp"
     "${POKEHUB_DESKTOP_DIR}/pokehub.qrc"     # QML-Seiten und Symbole, werden in die .exe eingebaut

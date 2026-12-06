@@ -661,7 +661,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 | **3 Team & Boxen** ✓ | `pk4`, `locator`, Datentabellen, Unit-Tests auf Dumps, Hypothese 8.3 prüfen, Team-Seite (3a–3c, erledigt 03.12.2026; KP auch im Kampf) | Team korrekt (deutsche Namen, Level, KP); Änderungen erscheinen in ≤ 1 s |
 | **4 Events** ✓ | `tracker`, `run_state`, `events.jsonl`, Fang/Tod/Entwicklung/Ei/Verschwunden; Tot-Markierung, Level-Cap, Seite „Verlauf“ | Fang auf Route X erscheint automatisch mit richtigem Ort; K.O. bleibt nach Pokémon-Center tot |
 | **5 Live-Seiten (Windows)** ✓ (Run-Seite + Story-Marker 06.12.; Nachspiel gestrichen) | Run-Seite: nächster Kampf + Cap, Orden, Bilanz, 28 Story-Kämpfe als „Weg“, Friedhof (Nico 03./04.12.2026: **keine Routenliste** – ans Ende, Phase 8); Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
-| **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** (gebaut, Test offen) Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** Compose-Overlay in `EmulatorActivity` (vorher Layout-Optionen zeigen) · **6f** Nachschlage-Seiten · **6g** Live-Seiten · **6h** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
+| **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ (getestet, Commit offen) Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** Compose-Overlay in `EmulatorActivity` (vorher Layout-Optionen zeigen) · **6f** Nachschlage-Seiten · **6g** Live-Seiten · **6h** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
 | **7 Duo live** | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten |
 | **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
 
@@ -729,10 +729,13 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 06.12.2026, ganz spät – 6c gebaut, wartet auf Nicos Test** (nichts committet). Kern läuft in der
-  Android-App: im AVD von mir geprüft (Spielstand gefunden, Team per JNI in Kotlin, Run-Grundstand 49 Pokémon,
-  Dateien in `files/runs`). Details „Was gebaut ist (Phase 6)“ → 6c. Nach Nicos OK: Commit in **beiden** Forks
-  (Desktop: Kern-Änderungen + Sync-Skript; Android: Kern-Kopie, Glue, Hooks) – vorher fragen. Danach **6d**.
+- **Stand 07.12.2026, nachts – 6d gebaut und von mir geprüft** (Seiten-Logik als JSON im Kern, Details „Was gebaut
+  ist (Phase 6)“ → 6d). **Nicos Windows-Test bestanden (07.12.)** – jetzt: committen + pushen
+  (Desktop, dann Kern nochmal syncen, dann Android). **Danach: 6e** (Compose-Overlay, vorher Layout-Optionen zeigen).
+- **Stand 06.12.2026, ganz spät – 6c fertig:** gebaut, im AVD von mir geprüft (Spielstand gefunden, Team per JNI
+  in Kotlin, Run-Grundstand 49 Pokémon, Dateien in `files/runs`), Nico OK. **Committet + gepusht:** Desktop
+  `d1068cc8`, Android `8f2b76f3`. CI grün, `pokehub-latest` hat die neue APK (22 MB, vorher 20 MB). Details „Was gebaut ist (Phase 6)“ → 6c.
+  **Als Nächstes: 6d** (Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern) – vorher kurz Plan zeigen.
 - **Stand 06.12.2026, später in der Nacht – 6b fertig** (gebaut, Keystore/Secrets durch Nico, CI grün, Release-APK
   im AVD von Nico getestet, gepusht bis `7c756d74`). Details „Was gebaut ist (Phase 6)“. **Als Nächstes: 6c** (Kern +
   JNI, logcat zeigt Team) – Bauplan unter „Nächster Schritt“, vor dem Bauen kurz mit Nico abstimmen.
@@ -777,18 +780,18 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   1. ~~Run-Seite testen + committen~~ ✓ erledigt (06.12.).
   2. ~~Story-Marker einbauen~~ ✓ gebaut, getestet, committet, gepusht (06.12.).
   3. ~~Nachspiel~~ **gestrichen** (Nico, 06.12., nach der Recherche – Notiz in 8.4). **Phase 5 damit abgeschlossen.**
-  4. ~~Nico fragen, was als Nächstes kommt~~ → **Phase 6 Android** (06.12.2026). 6a ✓, 6b ✓, 6c gebaut → **JETZT:
-     Nicos Test 6c, dann Commit (beide Forks), dann 6d**.
+  4. ~~Nico fragen, was als Nächstes kommt~~ → **Phase 6 Android** (06.12.2026). 6a ✓, 6b ✓, 6c ✓ → **JETZT:
+     6d committen + pushen** (Test bestanden, 07.12.), dann 6e.
   - (Alte Notiz zum Nachspiel, nur falls es zurückkommt:) nach dem Champ-Titel anklicken, ob es weitergeht → 11 Nachspiel-Kämpfe als Weg
      (Details „Was gebaut ist (Phase 5)“). Marker dafür vorher genauso in pret suchen (Kampfareal, Kahlberg, Revanchen).
      **Achtung:** Die pret-Skripte (`res/field/…`) liegen **nicht** mehr im Cache (Teil-Klon hat nur `res/pokemon|moves|items`,
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), Branch `master`, auf GitHub bis `7c756d74` (6b + Aufräumen). Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano), Branch `master`, auf GitHub bis `8f2b76f3` (6c). Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min) und ersetzt sie im Release `pokehub-latest`.
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis „Projektgedächtnis: Stand nach 5b“ (direkt nach `b2f9dab9`). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
+  Auf GitHub bis `d1068cc8` (6c, enthält `docs/CLAUDE.md` vom Stand vor dem Commit). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
   - Testspiel und Nicos echter Run haben **denselben Trainer** (Nico, ID 13706/52857) → dieselbe Run-Datei.
@@ -994,7 +997,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   `locator-test fixtures/test-phase1.bin`, `battle-test fixtures`, `tracker-test fixtures`, `run-test fixtures`,
   `fights-test ../testspiel/Platin-Random-2026-10-27-0054.sav fixtures`;
   Hub-Gegenproben `node tools/pokehub/check-save.mjs --hub … <.sav> [--ram …] [--random 40 <vorlage.sav>]` und die alten
-  `check-types/-catch/-damage.mjs`.
+  `check-types/-catch/-damage.mjs`. Seiten-JSON ansehen: `nuzlocke_check … view speciesDetail '{"id":479,"form":0}'`.
 
 ### Gestaltungsregeln (Nico, gelten für alle Seiten)
 - Handy-Vorschau zuerst (Hochformat, große Tippflächen); **Hub-CSS als Vorlage**, nicht frei erfinden. Nicht überladen.
@@ -1057,7 +1060,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   - **Panne:** `git add -A` nahm `common/bin/`, `rcheevos-api/bin/` mit (Kopien der Quellen von der VS-Code-Java-
     Erweiterung) → per `git rm --cached` + `.gitignore` entfernt. **Vor jedem Commit `git status` lesen, nie blind `add -A`.**
   - Kleinkram offen: eigenes App-Symbol (noch die Melone); Updater-Versionsvergleich (7) vor einem echten Release reparieren.
-- **6c gebaut (06.12.2026, ganz spät, von mir im AVD geprüft, Nicos Test offen, nichts committet):**
+- **6c ✓ (06.12.2026, ganz spät; Desktop `d1068cc8`, Android `8f2b76f3`, beide gepusht, Nico OK):**
   - **Desktop-Fork:** `scripts/sync-core-android.sh` (ersetzt `melonDS-android/app/src/main/cpp/nuzlocke/` komplett
     durch `CMakeLists.txt`, `core/`, `third_party/`, `data/` + `KOPIE-NICHT-BEARBEITEN.txt` mit Commit-Stand).
     `src/nuzlocke/CMakeLists.txt`: `nuzlocke_check` nur `if (NOT ANDROID)`. Kern: `Log::setEcho(fn)` (jede Zeile
@@ -1084,6 +1087,30 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   - Bedienen im AVD per Skript: `input tap` ist zu kurz fürs Spiel → `adb shell input swipe x y x y 200`
     (200 ms gedrückt). Tasten im Hochformat (1080 × 2400): A 1012,2215 · START 597,2345.
 
+- **6d gebaut (07.12.2026, nachts; Plan `C:\Users\Cziec\.claude\plans\gentle-mapping-pelican.md`), Nicos
+  Windows-Test bestanden 07.12., noch nicht committet:**
+  - Kern `core/hub_views.{h,cpp}` (Namensraum `nuzlocke::views`, liefert `nlohmann::json`, Felder im Header
+    beschrieben): `mon`, `live(d, state, LiveSave*, SaveContents*)`, `box`, `badgesNow`, `fightsDoneNow`, `runLog`,
+    `runSummary` (= früher `Hub.run`), `runPage`, `types`, `defense/offenseProfile`, `speciesWithTypes`,
+    `searchSpecies`, `speciesDetail`, `catchChances(d, input)`, `natureOptions`, `abilityOptions`, `itemOptions`,
+    `moveOptions`, `damageMove`, `damage(d, input)`; Verteiler `views::call(d, name, args)` (für Android: eine
+    JNI-Funktion für alle Nachschlage-Seiten). Eingaben werden nachsichtig gelesen wie `QVariant::toInt/toBool`
+    (Text-Zahlen, Kommazahlen gerundet). Deutsche Zahlen `formatDe` (Tausenderpunkt, Komma, „5 aufwärts“ auf dem
+    exakten Binärwert – gleich wie QLocale, an 435 000 Werten geprüft). `pokedex.h`: `foldText` öffentlich.
+  - **ADL-Falle:** In `views` gleichnamige Kern-Funktionen (`defenseProfile`, `searchSpecies` …) → Aufrufe innerhalb
+    von `views` immer mit `views::` bzw. `nuzlocke::` schreiben (sonst „ambiguous“).
+  - Desktop: `PokeHubBridge.cpp` 1065 → ≈ 290 Zeilen, nur noch Abfragen/Zwischenspeichern/Signale + Umwandlung über
+    neues `desktop/PokeHubJson.{h,cpp}` (`toVariant`, `toVariantMap/List`, `toJson(QVariant)`; null → `QVariant()`).
+    `PokeHubBridge.h` nach außen gleich, QML unverändert.
+  - Geprüft: vorübergehender Selbsttest (eigenes Programm, alte Bridge-Logik per `sed` ausgeschnitten, danach
+    gelöscht): **483 895 Vergleiche, 0 Abweichungen** (alle Pokémon/Formen, Typen, 6000 Fang- und 26 000 Schadens-
+    Zufallseingaben, Live/Boxen/Run in 4 Fortschritten, Original- + ROM-Daten; Gegenprobe erkennt Unterschiede).
+    Kern-Tests + `check-types/-catch/-damage/-save.mjs` grün, NDK-clang ok, Fotos Team/Details/Boxen/Run/Rotom wie
+    vorher. `nuzlocke_check <daten> view <name> '<args-json>'` für Stichproben.
+  - Android: Kern-Kopie gesynct (vor dem Commit nach dem Desktop-Commit **nochmal syncen**, damit die Hinweisdatei
+    den Commit nennt), `liveJson` = `views::live` + `game`, Kotlin-Beobachter liest `nick`/`maxHp`/`fromBattle`.
+    x86_64-Probe-Build 42 s, im AVD: Team-Zeile in logcat, Run geladen (49 Pokémon).
+
 ### Testanleitung 6c (für Nico)
 1. AVD „Pixel 8“ läuft (Device Manager). Ich habe die neue Debug-App schon installiert („PokéHub Emu Dev“).
 2. App öffnen → Platin antippen → bis „Weiter“ durchdrücken, ins Spiel.
@@ -1091,7 +1118,11 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 4. Optional: Pokémon tauschen/in die Box legen, Kampf → ich lese logcat (`scripts/avd.sh log`) und sage, was ankam.
 5. Erwartet: Spiel unverändert; logcat zeigt Team-Änderungen nach 1–2 s.
 
-### Nächster Schritt nach 6c: Phase 6d (Seiten-Logik als JSON in den Kern, Plan s. o.)
+### Testanleitung 6d (für Nico, Windows, ≈ 5 min)
+1. `scripts/start-pokehub.cmd`, Testspiel laden, „Weiter“.
+2. PokéHub öffnen und durchklicken: Team (Kachel → Details), Boxen (blättern), Verlauf, Run, Pokédex → Rotom
+   (Formen umschalten), Typen, Fangrate, Schaden (Pokémon + Attacke wählen, Werte ändern).
+3. Erwartet: alles sieht aus und rechnet wie vorher, keine leeren Stellen.
 
 ### (Erledigt) Plan Phase 6c – Kern in die Android-App (Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`)
 - **Desktop-Fork:** `scripts/sync-core-android.sh` kopiert `src/nuzlocke/{CMakeLists.txt,core,data,third_party}` nach
