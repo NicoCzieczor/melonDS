@@ -157,7 +157,7 @@ Page {
                         wrapMode: Text.WordWrap
                         textFormat: Text.StyledText
                         text: capBox.cap ? "Level-Cap <b>" + capBox.cap.level + "</b> · " + capBox.cap.name
-                                                  + (capBox.cap.final ? " (Top Vier)" : "") : ""
+                                                  + (capBox.cap.final && capBox.cap.name.indexOf("Champ") < 0 ? " (Top Vier)" : "") : ""
                         font.pixelSize: 13
                         color: Theme.text
                     }

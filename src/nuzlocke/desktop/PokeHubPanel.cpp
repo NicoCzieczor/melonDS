@@ -75,7 +75,11 @@ void PokeHubPanel::preload()
         const int scroll = qEnvironmentVariableIntValue("POKEHUB_SHOT_SCROLL");
         if (scroll > 0)
         {
-            QTimer::singleShot(500, this, [this, scroll] {
+            // Kurz vor dem Foto scrollen, damit spät ankommende Daten (z. B. Hub.runPage) schon in der Seite stehen; vorher
+            // einmal zeichnen – im unsichtbaren Fenster legt Qt Layouts erst dabei aus (sonst stimmt contentHeight nicht)
+            const int shotDelay = qEnvironmentVariableIntValue("POKEHUB_SHOT_DELAY");
+            QTimer::singleShot(std::max(500, (shotDelay > 0 ? shotDelay : 2000) - 400), this, [this, scroll] {
+                quickWindow->grabWindow();
                 // Den sichtbaren, scrollbaren Bereich der obersten Seite verschieben (Seiten hängen nur im
                 // sichtbaren Baum, nicht im QObject-Baum → childItems() statt findChildren())
                 std::function<void(QQuickItem*)> visit = [&](QQuickItem* item) {

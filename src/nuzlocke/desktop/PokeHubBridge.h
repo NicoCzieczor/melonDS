@@ -51,6 +51,10 @@ class PokeHubBridge : public QObject
     Q_PROPERTY(QVariantMap run READ run NOTIFY runChanged)
     // Protokoll für „Verlauf“ (älteste zuerst): [{ type, name, sub, species, time, chapter, badge }]
     Q_PROPERTY(QVariantList runLog READ runLog NOTIFY runChanged)
+    // Run-Seite: { hasRun, next (Index des nächsten Kampfs), capLevel, fights: [{ cls, kind, name, place, ace, cap, badge }],
+    //   badges: [{ bit, earned }] (Arenen-Reihenfolge), caught, dead, gone,
+    //   graves: [{ species, name, level, place, time }], goneList: [{ species, name, level }] }
+    Q_PROPERTY(QVariantMap runPage READ runPage NOTIFY runChanged)
 
 public:
     explicit PokeHubBridge(QObject* parent = nullptr);
@@ -79,6 +83,7 @@ public:
     int liveRevision() const { return liveRev; }
     QVariantMap run() const { return runMap; }
     QVariantList runLog() const { return runLogList; }
+    QVariantMap runPage() const { return runPageMap; }
 
     // Tod von Hand zurücknehmen (Nico: K.O. = sofort tot, aber rücknehmbar)
     Q_INVOKABLE void reviveMon(const QString& key);
@@ -135,6 +140,8 @@ private:
     bool refreshLive(nuzlocke::Session* session);   // true = neuer Live-Stand
     void buildRunLog();
     void buildRunMap();
+    void buildRunPage();
+    std::array<bool, 8> currentBadges() const;   // Orden: aus dem Live-Stand, sonst aus dem Run
     QVariantMap monMap(const nuzlocke::GameData& d, const nuzlocke::Pokemon& m, bool fromBattle) const;
 
     // Run-Zustand (aus der Session, nur bei neuer Revision geholt)
@@ -144,6 +151,7 @@ private:
     int runDataRev = -1;
     QVariantMap runMap;
     QVariantList runLogList;
+    QVariantMap runPageMap;
 
     // Live-Spielstand: zuletzt gelesener roher Stand, entschlüsselt (mit den Daten von dataRevision)
     std::shared_ptr<const nuzlocke::LiveSave> liveSave;

@@ -211,6 +211,28 @@ std::unique_ptr<GameData> GameData::fromJson(const std::string& text, std::strin
             for (const json& c : *lc)
                 d->levelCaps.push_back({get<int>(c, "cap"), get<std::string>(c, "de"), get<std::string>(c, "en"),
                                         get<std::string>(c, "type"), get<bool>(c, "final")});
+        if (auto fs = j.find("fights"); fs != j.end())
+            for (const json& f : *fs)
+            {
+                auto pair = [&](const char* key) {
+                    auto it = f.find(key);
+                    return it == f.end() ? NamePair{} : NamePair{"", get<std::string>(*it, "de"), get<std::string>(*it, "en")};
+                };
+                Fight x;
+                x.key = get<std::string>(f, "key");
+                x.cls = get<std::string>(f, "cls");
+                x.kind = pair("kind");
+                x.name = pair("name");
+                x.place = pair("place");
+                x.rival = get<bool>(f, "rival");
+                x.ids = get<std::vector<int>>(f, "ids");
+                x.ace = get<int>(f, "ace");
+                x.cap = get<int>(f, "cap", -1);
+                x.badge = get<int>(f, "badge", -1);
+                if (x.cap >= int(d->levelCaps.size()))
+                    x.cap = -1;
+                d->fights.push_back(std::move(x));
+            }
         if (auto m = j.find("metLocations"); m != j.end())
         {
             for (auto it = m->begin(); it != m->end(); ++it)
@@ -275,6 +297,28 @@ const NamePair* GameData::metLocation(int id) const
     for (const auto& [first, names] : metLocationTables)
         if (id >= first)
             return id - first < int(names.size()) && !names[id - first].de.empty() ? &names[id - first] : nullptr;
+    return nullptr;
+}
+
+int nextFight(const GameData& d, const std::array<bool, 8>& badges, bool champion)
+{
+    if (champion)
+        return int(d.fights.size());   // Champ-Titel: alle Story-Kämpfe geschafft
+    int next = 0;
+    for (int i = 0; i < int(d.fights.size()); i++)
+    {
+        const int bit = d.fights[i].badge;
+        if (bit >= 0 && bit < 8 && badges[size_t(bit)])
+            next = i + 1;   // Arena geschafft → alles bis hier auch
+    }
+    return next;
+}
+
+const LevelCap* capFrom(const GameData& d, int from)
+{
+    for (int i = std::max(0, from); i < int(d.fights.size()); i++)
+        if (d.fights[i].cap >= 0)
+            return &d.levelCaps[size_t(d.fights[i].cap)];
     return nullptr;
 }
 

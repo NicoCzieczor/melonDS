@@ -7,6 +7,7 @@
 //   nuzlocke_check <daten.json> sav <datei.sav | ram.bin offset>   → Trainer, Team, Boxen, Pension als JSON
 //   nuzlocke_check <daten.json> ram <ram.bin>            → Kopien des Spielstands im RAM-Dump, Live-Kopie, Team
 //   nuzlocke_check <daten.json> locator-test <ram.bin>   → Szenarien für die Auswahl der Live-Kopie (ok/FEHLER)
+//   nuzlocke_check <daten.json> fights-test           → Story-Kämpfe: Daten, Fortschritt über die Orden, Level-Cap
 
 #include <chrono>
 #include <cstdio>
@@ -894,6 +895,59 @@ static int checkRun(const GameData& data, const char* dir)
     return fails ? 1 : 0;
 }
 
+// Story-Kämpfe (Run-Seite): Daten vollständig, Fortschritt über die Orden, nächster Level-Cap
+static int checkFights(const GameData& data)
+{
+    int fails = 0;
+    auto expect = [&](bool ok, const std::string& what) {
+        std::cout << (ok ? "  ok      " : "  FEHLER  ") << what << "\n";
+        fails += !ok;
+    };
+    int gyms = 0, caps = 0;
+    for (const Fight& f : data.fights)
+    {
+        gyms += f.badge >= 0;
+        caps += f.cap >= 0;
+    }
+    expect(data.fights.size() == 28, "28 Story-Kämpfe (" + std::to_string(data.fights.size()) + ")");
+    expect(gyms == 8 && caps == int(data.levelCaps.size()), "8 Arenen mit Orden, jeder Level-Cap genau einem Kampf zugeordnet");
+
+    auto badges = [](std::initializer_list<int> bits) {
+        std::array<bool, 8> b{};
+        for (int bit : bits)
+            b[size_t(bit)] = true;
+        return b;
+    };
+    auto check = [&](std::array<bool, 8> b, const std::string& nextKey, int cap, const std::string& what) {
+        const int next = nextFight(data, b, false);
+        const LevelCap* c = capFrom(data, next);
+        const std::string got = next < int(data.fights.size()) ? data.fights[size_t(next)].key : "(alle)";
+        expect(got == nextKey && (c ? c->cap : 0) == cap, what + ": nächster " + got + ", Cap " + std::to_string(c ? c->cap : 0));
+    };
+    check(badges({}), "RIVAL_ROUTE_201", 14, "Ohne Orden");
+    check(badges({0}), "COMMANDER_MARS_VALLEY_WINDWORKS", 22, "Kohleorden");
+    check(badges({0, 1, 4}), "RIVAL_ROUTE_209", 32, "Drei Orden (Veit, Silvana, Lamina)");
+    check(badges({0, 1, 2, 3, 4, 5, 6, 7}), "RIVAL_POKEMON_LEAGUE", 53, "Alle 8 Orden → Top Vier");
+    {
+        const int next = nextFight(data, badges({0, 1, 2, 3, 4, 5, 6, 7}), true);
+        expect(next == int(data.fights.size()) && !capFrom(data, next), "Champ-Titel: alle Kämpfe geschafft, kein Cap mehr");
+    }
+    // Cap wie bisher (Eintrag Nr. „Anzahl Orden“), solange nur die Orden zählen
+    bool same = true;
+    const int order[8] = {0, 1, 4, 2, 3, 5, 6, 7};
+    std::array<bool, 8> b{};
+    for (int n = 0; n <= 8; n++)
+    {
+        const LevelCap* c = capFrom(data, nextFight(data, b, false));
+        same = same && c && c->cap == data.levelCaps[size_t(n)].cap;
+        if (n < 8)
+            b[size_t(order[n])] = true;
+    }
+    expect(same, "Cap nach 0 … 8 Orden = levelCaps[Anzahl Orden] (wie bisher)");
+    std::cout << (fails ? "FEHLER: " + std::to_string(fails) : std::string("Alles ok")) << "\n";
+    return fails ? 1 : 0;
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 3)
@@ -939,6 +993,8 @@ int main(int argc, char** argv)
         return checkTracker(*data, argc >= 4 ? argv[3] : nullptr);
     if (what == "run-test")
         return checkRun(*data, argc >= 4 ? argv[3] : nullptr);
+    if (what == "fights-test")
+        return checkFights(*data);
 
     std::cerr << "Unbekannte Prüfung: " << what << "\n";
     return 2;

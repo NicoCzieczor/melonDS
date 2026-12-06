@@ -101,6 +101,16 @@ Page {
                     onClicked: page.openPage("team", title, "3c")
                 }
                 MenuRow {
+                    readonly property var rp: Hub.runPage || ({})
+                    readonly property var nextFight: rp.hasRun && rp.fights && rp.next < rp.fights.length ? rp.fights[rp.next] : null
+                    iconSource: "qrc:/pokehub/icons/run.svg"
+                    title: "Run"
+                    description: nextFight ? "Als Nächstes: " + nextFight.kind + " " + nextFight.name
+                                             + (rp.capLevel ? " · Level-Cap " + rp.capLevel : "")
+                                           : "Kämpfe, Level-Cap und Friedhof."
+                    onClicked: page.openPage("run", title, "5")
+                }
+                MenuRow {
                     iconSource: "qrc:/pokehub/icons/history.svg"
                     title: "Verlauf"
                     description: "Fänge, Tode und Entwicklungen dieses Runs."

@@ -213,6 +213,7 @@ void PokeHubBridge::pollLive()
     if (liveDirty || runDirty)
     {
         buildRunMap();
+        buildRunPage();
         emit runChanged();
     }
 }
@@ -375,12 +376,16 @@ void PokeHubBridge::buildRunMap()
                 dead[qs(id)] = QVariantMap{{"level", m.deathLevel}, {"time", playTimeText(m.deathPlayTime)}};
     out["dead"] = dead;
 
-    // Nächster Level-Cap: Eintrag Nr. „Anzahl Orden“ (ab 8 Orden die Top Vier). Drüber zählen nur lebende Team-Pokémon.
+    // Nächster Level-Cap: erster Cap-Kampf ab dem nächsten Story-Kampf (gleiche Logik wie die Run-Seite; bisher über die
+    // Orden – ab 8 Orden die Top Vier). Drüber zählen nur lebende Team-Pokémon.
     const nuzlocke::GameData* d = data();
+    const nuzlocke::LevelCap* cap = nullptr;
     if (d && liveContents && !d->levelCaps.empty())
+        cap = d->fights.empty() ? &d->levelCaps[size_t(std::min(liveContents->trainer.badgeCount, int(d->levelCaps.size()) - 1))]
+                                : nuzlocke::capFrom(*d, nuzlocke::nextFight(*d, liveContents->trainer.badges, liveContents->trainer.gameClear));
+    if (cap)
     {
-        const int index = std::min(liveContents->trainer.badgeCount, int(d->levelCaps.size()) - 1);
-        const nuzlocke::LevelCap& c = d->levelCaps[index];
+        const nuzlocke::LevelCap& c = *cap;
         QVariantList over;
         for (const nuzlocke::Pokemon& p : liveContents->party)
             if (!p.egg && p.level > c.cap && !dead.contains(qs(p.key())))
@@ -388,6 +393,83 @@ void PokeHubBridge::buildRunMap()
         out["cap"] = QVariantMap{{"level", c.cap}, {"name", qs(c.de)}, {"final", c.final}, {"over", over}};
     }
     runMap = out;
+}
+
+std::array<bool, 8> PokeHubBridge::currentBadges() const
+{
+    if (liveContents)
+        return liveContents->trainer.badges;
+    return runState ? runState->badges : std::array<bool, 8>{};
+}
+
+void PokeHubBridge::buildRunPage()
+{
+    QVariantMap out;
+    const nuzlocke::GameData* d = data();
+    if (!d)
+    {
+        runPageMap = out;
+        return;
+    }
+    auto species = [&](int id) { return id > 0 && id <= d->speciesCount() ? qs(d->species[id].de) : QString("#%1").arg(id); };
+    auto place = [&](int id) { const nuzlocke::NamePair* n = d->metLocation(id); return n ? qs(n->de) : QString(); };
+
+    // Kämpfe mit Fortschritt; der Rivale heißt wie im Spielstand (sonst Platzhalter aus den Daten)
+    const std::array<bool, 8> badges = currentBadges();
+    const int next = nuzlocke::nextFight(*d, badges, liveContents && liveContents->trainer.gameClear);
+    const QString rival = liveContents ? qs(liveContents->trainer.rival) : QString();
+    QVariantList fights, badgeList;
+    for (const nuzlocke::Fight& f : d->fights)
+    {
+        fights.append(QVariantMap{
+            {"cls", qs(f.cls)}, {"kind", qs(f.kind.de)},
+            {"name", f.rival && !rival.isEmpty() ? rival : qs(f.name.de)},
+            {"place", qs(f.place.de)}, {"ace", f.ace},
+            {"cap", f.cap >= 0 ? d->levelCaps[size_t(f.cap)].cap : 0}, {"badge", f.badge},
+        });
+        if (f.badge >= 0 && f.badge < 8)
+            badgeList.append(QVariantMap{{"bit", f.badge}, {"earned", badges[size_t(f.badge)]}});
+    }
+    out["fights"] = fights;
+    out["badges"] = badgeList;
+    out["next"] = next;
+    const nuzlocke::LevelCap* cap = nuzlocke::capFrom(*d, next);
+    out["capLevel"] = cap ? cap->cap : 0;
+    out["hasRun"] = runState != nullptr;
+
+    // Bilanz und Friedhof (Tote: neueste zuerst)
+    int caught = 0, dead = 0, gone = 0;
+    std::vector<const nuzlocke::RunMon*> graves, goneMons;
+    if (runState)
+        for (const auto& [id, m] : runState->mons)
+        {
+            caught++;
+            if (m.fate == nuzlocke::MonFate::Dead) { dead++; graves.push_back(&m); }
+            else if (m.fate == nuzlocke::MonFate::Gone) { gone++; goneMons.push_back(&m); }
+        }
+    std::sort(graves.begin(), graves.end(), [](const auto* a, const auto* b) {
+        return a->deathPlayTime != b->deathPlayTime ? a->deathPlayTime > b->deathPlayTime : a->id < b->id;
+    });
+    QVariantList graveList, goneList;
+    for (const nuzlocke::RunMon* m : graves)
+    {
+        const int sp = m->deathSpecies > 0 ? m->deathSpecies : m->species;
+        graveList.append(QVariantMap{
+            {"species", sp}, {"name", m->nick.empty() ? species(sp) : qs(m->nick)},
+            {"level", m->deathLevel > 0 ? m->deathLevel : m->level},
+            {"place", m->origin == nuzlocke::MonOrigin::Starter ? QStringLiteral("Starter") : place(m->eggMet ? m->eggMet : m->met)},
+            {"time", playTimeText(m->deathPlayTime)},
+        });
+    }
+    for (const nuzlocke::RunMon* m : goneMons)
+        goneList.append(QVariantMap{{"species", m->species}, {"name", m->nick.empty() ? species(m->species) : qs(m->nick)},
+                                    {"level", m->level}});
+    out["caught"] = caught;
+    out["dead"] = dead;
+    out["gone"] = gone;
+    out["graves"] = graveList;
+    out["goneList"] = goneList;
+    runPageMap = out;
 }
 
 void PokeHubBridge::reviveMon(const QString& key)

@@ -473,6 +473,53 @@ const levelCaps = capCtx.LEVEL_CAPS.platin.entries.map((e, i) => {
   return { cap: e.cap, de: leadersDe[i] || e.name, en: e.name, type: e.type || '', final: !!e.isE4 };
 });
 
+// Story-Kämpfe (Run-Seite): Hub Bosse/bosses.json `story` (aus pret/pokeplatinum, Spielreihenfolge) mit deutschen Klassen und
+// Namen aus Hub Karte/trainer-classes.js. Je Kampf die Trainer-IDs (Rivale/Galaktik je nach Starter verschieden; Flag
+// „besiegt“ später darüber), höchstes Level im Gegner-Team (in allen Varianten gleich – geprüft), Level-Cap-Eintrag
+// (Arenen + Top Vier + Champion der Reihe nach = levelCaps) und Orden-Bit der Arenen (Hub SaveViewer/hub-save.js `badges`:
+// Arenen-Reihenfolge mit Bit und Stadt; Stadt gegen den Ort des Kampfs geprüft).
+const bosses = readJson(path.join(HUB, 'Bosse', 'bosses.json'));
+const tcCtx = { window: {} };
+vm.createContext(tcCtx);
+vm.runInContext(fs.readFileSync(path.join(HUB, 'Karte', 'trainer-classes.js'), 'utf8'), tcCtx);
+const TC = tcCtx.window.TrainerClasses;
+const hsCtx = { window: {} };
+vm.createContext(hsCtx);
+vm.runInContext(fs.readFileSync(path.join(HUB, 'SaveViewer', 'hub-save.js'), 'utf8'), hsCtx);
+const gymBadges = hsCtx.window.HubSave.get('pt').badges;
+const metName = id => (metLocations['0'][id] || {}).de;
+let capNo = 0, gymNo = 0;
+const fights = bosses.story.map(f => {
+  const ids = Object.entries(f.ids);
+  const t = bosses.trainers[ids[0][1]];
+  const aces = ids.map(([, id]) => Math.max(...bosses.trainers[id].p.map(p => p[2])));
+  if (new Set(aces).size > 1) warn(`Kampf ${f.key}: Höchstlevel je Starter verschieden (${aces.join('/')}) – nehme das höchste`);
+  const loc = bosses.locs[t.l] || { de: '', en: '' };
+  const out = {
+    key: f.key, cls: t.c,
+    kind: { de: TC.className(t.c, false), en: TC.className(t.c, true) },
+    name: { de: TC.trainerName(t.n, false, t.c), en: TC.trainerName(t.n, true, t.c) },
+    place: { de: loc.de, en: loc.en },
+    rival: t.c === 'RIVAL',
+    ids: ids.map(([, id]) => id),
+    ace: Math.max(...aces),
+    cap: -1, badge: -1,
+  };
+  if (/^(LEADER|ELITE_FOUR|CHAMPION)_/.test(t.c)) {
+    const c = levelCaps[capNo];
+    if (!c || c.en.replace(/^(Champion|Crasher) /, '') !== t.n) warn(`Kampf ${f.key}: Level-Cap ${capNo} passt nicht (${c && c.en} ≠ ${t.n})`);
+    out.cap = capNo++;
+  }
+  if (t.c.startsWith('LEADER_')) {
+    const b = gymBadges[gymNo++];
+    if (!b || metName(b.city) !== loc.de) warn(`Kampf ${f.key}: Orden-Stadt ${b && metName(b.city)} ≠ ${loc.de}`);
+    out.badge = b ? b.bit : -1;
+  }
+  return out;
+});
+if (capNo !== levelCaps.length) warn(`Kämpfe: ${capNo} Cap-Kämpfe, aber ${levelCaps.length} Level-Caps`);
+if (gymNo !== 8) warn(`Kämpfe: ${gymNo} Arenen statt 8`);
+
 // ── Schreiben (ein Eintrag pro Zeile, damit Änderungen in Git lesbar bleiben) ─
 const data = {
   format: 1,
@@ -480,9 +527,9 @@ const data = {
   gameName: 'Platin',
   generatedBy: 'tools/pokehub/gen-data-pt.mjs',
   types, typeChart, eggGroups, growthRates, expTables, natures, machines, tutors, items, abilities, moves, locations,
-  chars, metLocations, levelCaps, species,
+  chars, metLocations, levelCaps, fights, species,
 };
-const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'tutors', 'items', 'abilities', 'moves', 'locations', 'levelCaps', 'species']);
+const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'tutors', 'items', 'abilities', 'moves', 'locations', 'levelCaps', 'fights', 'species']);
 const list = (v, indent) => `[\n${v.map(x => indent + JSON.stringify(x)).join(',\n')}\n${indent.slice(2)}]`;
 const body = Object.entries(data).map(([k, v]) => {
   if (listKeys.has(k)) return `  ${JSON.stringify(k)}: ${list(v, '    ')}`;
