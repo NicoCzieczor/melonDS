@@ -76,16 +76,16 @@ std::vector<BallChance> catchChances(const GameData& d, const CatchInput& in)
         {2, "ultra-ball", 2, ""},
         {1, "master-ball", 255, "fängt immer"},
         {5, "safari-ball", 1.5, "nur im Großmoor"},
-        {6, "net-ball", waterBug ? 3 : 1, "×3 bei Wasser/Käfer"},
+        {6, "net-ball", waterBug ? 3.0 : 1.0, "×3 bei Wasser/Käfer"},
         {7, "dive-ball", in.diving ? 3.5 : 1, "×3,5 beim Surfen, Angeln, unter Wasser"},
         {8, "nest-ball", std::max(1.0, (40 - level) / 10.0), "stärker bei niedrigem Level"},
-        {9, "repeat-ball", in.caughtBefore ? 3 : 1, "×3, wenn schon gefangen"},
+        {9, "repeat-ball", in.caughtBefore ? 3.0 : 1.0, "×3, wenn schon gefangen"},
         {10, "timer-ball", std::min(4.0, (passed + 10) / 10.0), "+0,1 je Runde, max. ×4"},
         {11, "luxury-ball", 1, ""},
         {12, "premier-ball", 1, ""},
         {13, "dusk-ball", in.darkOrCave ? 3.5 : 1, "×3,5 nachts und in Höhlen"},
         {14, "heal-ball", 1, ""},
-        {15, "quick-ball", in.firstTurn ? 4 : 1, "×4 in der ersten Runde"},
+        {15, "quick-ball", in.firstTurn ? 4.0 : 1.0, "×4 in der ersten Runde"},
     };
 
     for (const Ball& ball : balls)

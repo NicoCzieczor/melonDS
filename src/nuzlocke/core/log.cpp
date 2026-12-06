@@ -20,6 +20,7 @@ std::mutex g_mutex;
 std::deque<LogLine> g_lines;
 uint64_t g_next = 0;
 std::ofstream g_file;   // optional, siehe setFile()
+Log::Echo g_echo = nullptr;   // optional, siehe setEcho()
 
 int64_t nowUnixMs()
 {
@@ -49,6 +50,12 @@ void Log::setFile(const std::string& path)
         g_file.open(path, std::ios::out | std::ios::trunc);
 }
 
+void Log::setEcho(Echo echo)
+{
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_echo = echo;
+}
+
 void Log::write(const std::string& text)
 {
     LogLine line{0, nowUnixMs(), text};
@@ -58,6 +65,8 @@ void Log::write(const std::string& text)
     // Log-Zeilen sind selten (Ereignisse, keine Zeile pro Frame) – Schreiben in die Datei kostet daher nichts Spürbares
     if (g_file.is_open())
         g_file << timeOfDay(line.unixMs) << "  " << line.text << std::endl;
+    if (g_echo)
+        g_echo(line.text);
     g_lines.push_back(std::move(line));
     if (g_lines.size() > kMaxLines)
         g_lines.pop_front();

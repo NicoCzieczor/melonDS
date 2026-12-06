@@ -31,6 +31,9 @@ if (MSVC)
     target_compile_options(nuzlocke_core PRIVATE /utf-8)
 endif()
 
-# Prüfwerkzeug ohne Oberfläche (rechnet mit nuzlocke-core, Vergleich mit dem Hub per tools/pokehub/check-*.mjs)
-add_executable(nuzlocke_check tools/nuzlocke_check.cpp)
-target_link_libraries(nuzlocke_check PRIVATE nuzlocke_core)
+# Prüfwerkzeug ohne Oberfläche (rechnet mit nuzlocke-core, Vergleich mit dem Hub per tools/pokehub/check-*.mjs).
+# Nicht auf Android: Dort liegt nur eine Kopie von core/ (scripts/sync-core-android.sh), tools/ fehlt.
+if (NOT ANDROID)
+    add_executable(nuzlocke_check tools/nuzlocke_check.cpp)
+    target_link_libraries(nuzlocke_check PRIVATE nuzlocke_core)
+endif()

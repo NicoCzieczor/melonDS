@@ -21,6 +21,9 @@
 >
 > Ergänzt am 06.12.2026: Flags/Variablen im Spielstand gefunden, Story-Kämpfe haben **eigene Marker** (8.4); neue
 > Arbeitsregel „nach jedem Aufgabenteil .md anpassen, neuen Chat erst nach einem ganzen Aufgabenblock vorschlagen“ (2).
+>
+> Ergänzt am 06.12.2026 (spät): **Phase 6 Android geplant** (Schritte 6a–6h in 14, Entscheidungen in 7), melonDS Android
+> geklont, Andockstellen in 7.
 
 ---
 
@@ -35,7 +38,7 @@
 - **Nutzer:** Nico spielt auf **Windows** (bisher normales melonDS), sein Freund auf **Android**. Die beiden spielen Platin als **Soul Link**.
   Ziel ist vor allem eine App für den Freund; Windows kommt zuerst, weil Nico dort selbst sieht und testet.
 - **Reihenfolge:** Emulator läuft (Windows) ✓ → Gerüst ✓ → Seiten (Windows/QML) ✓ → RAM lesen ✓ → Tracking/Ereignisse ✓
-  → Run-Seite ✓ + Story-Marker ✓ (Nachspiel als Nächstes) → Android (Compose) → Duo-Live-Session. Stand und nächster Schritt: Abschnitt 15.
+  → Run-Seite ✓ + Story-Marker ✓ (Phase 5 fertig, Nachspiel gestrichen) → Android (Compose) → Duo-Live-Session. Stand und nächster Schritt: Abschnitt 15.
 
 **Eiserne Regeln**
 1. Spiel-RAM wird nur **gelesen**, nie geschrieben.
@@ -267,9 +270,67 @@ zum Testen Kopien in `C:\dev\pokehub\testspiel\` benutzen, nie die Originale.
 
 ## 7. Setup & Build – Android (ab Phase 6)
 
+**Entscheidungen Phase 6 (Nico, 06.12.2026):**
+- Kern per **Kopier-Skript** (`scripts/sync-core-android.sh` im Desktop-Fork, kommt in 6c) nach
+  `melonDS-android/app/src/main/cpp/nuzlocke/` – **bearbeitet wird nur im Desktop-Fork**, die Kopie nie von Hand.
+- App **„PokéHub Emu“**, `applicationId = de.nicoczieczor.pokehubemu` (seit 6b; Debug-Build `….pokehubemu.dev`,
+  „PokéHub Emu Dev“). Version `AppConfig.versionName` = **`0.<Phase>.x`** (6b: `0.6.0`), `versionCode` bleibt 41
+  (gleicher Code darf drüber installiert werden, nur kleiner nicht).
+- Getestet wird im **Android-Emulator (AVD) am PC** – Nico hat kein Android-Gerät. Ich mache Fotos/Taps per `scripts/avd.sh`.
+- Seiten-Logik aus `PokeHubBridge.cpp` wandert als JSON in den Kern (6d), damit Kotlin sie nicht nachbauen muss.
+
+**Stand des Klons (06.12.2026):** `C:\dev\pokehub\melonDS-android`, Upstream-Commit `909647ba` (v2.0.1+), Submodule
+`melonDS-android-lib`, `oboe`, `faad2`, `enet` (rcheevos liegt direkt im Repo). Remotes: `origin` = Nicos Fork
+(`NicoCzieczor/melonDS-android`, muss Nico auf GitHub noch anlegen), `upstream` = rafaelvcaetano. `.gitignore` ergänzt,
+`.gitattributes` (`*.sh` LF). Gradle **9.7.1**, Kotlin 2.4.10, compileSdk **37**, minSdk 24, AGP mit JDK 21.
+Schon im Projekt: Coil 2.7 (Bilder), OkHttp, kotlinx.serialization, navigation-compose, Hilt, Room.
+**Andockstellen (gefunden 06.12.2026):**
+- Native Bibliothek wird über **`app/CMakeLists.txt`** gebaut (nicht `app/src/main/cpp/`), Ziel `melonDS-android-frontend`.
+- Hook: `app/src/main/cpp/MelonInstance.cpp` Z. 359 `u32 nLines = nds->RunFrame();` in `MelonInstance::runFrame()`.
+- `EmulatorActivity.kt` hat eine Compose-Ebene `binding.layoutCompose`. Pausiert wird nur explizit
+  (`viewModel.pauseEmulator`), Overlays über `EmulatorOverlayTracker`/`EmulatorOverlay`; **Controller-/Tasten-Eingaben
+  gehen nur ans Spiel, wenn kein Overlay aktiv ist** (`dispatchKeyEvent`, Z. ~890) → PokéHub dort **nicht** eintragen.
+  `onPause()` pausiert das Spiel → PokéHub muss in derselben Activity bleiben (keine eigene Activity).
+- **CI seit 6b** (`.github/workflows/main.yaml`, „PokéHub Emu APK“): Push auf `master` (oder von Hand) →
+  `assembleGitHubProdRelease` → `PokeHubEmu.apk` ins Release **`pokehub-latest`** (Vorabversion, Tag wird per
+  `push -f` nachgezogen) + Artifact. `release.yaml`/`release-playstore.yaml` gelöscht. Fehlen die Secrets, bricht
+  der Build sofort mit Hinweis ab. Kein `gh` installiert → Status über die öffentliche API
+  (`curl -s https://api.github.com/repos/NicoCzieczor/melonDS-android/actions/runs?per_page=3`).
+- **Eingebauter Updater** (gitHub-Flavor, `app/src/gitHub…/GitHubApi.kt`, `GitHubProdUpdatesRepository`): prüft
+  `releases/latest` (ignoriert Vorabversionen) und vergleicht den **Tag-Namen** als Version. Seit 6b auf
+  `NicoCzieczor/melonDS-android` umgebogen (vorher hätte er dem Freund das Original-melonDS angeboten). Solange es nur
+  `pokehub-latest` gibt, meldet er nichts. Für „In-App-Update“ (3, später) reicht: echtes Release mit Tag `0.6.1` o. ä.
+  **Achtung:** `getCurrentAppVersion` zerlegt die eigene `versionName` an Leerzeichen – „0.6.0 (abc1234) GH“ wirft
+  (Upstream-Fehler) → vorher reparieren. RetroAchievements bekommt User-Agent `melonDS-android/0.6.0-…` (egal: Random-ROM).
+**Skripte (im Android-Fork, seit 6a committet, beide erprobt):** `scripts/gradle.sh <tasks>` (setzt `JAVA_HOME` auf
+Android Studios `jbr` und ruft `gradlew.bat`), `scripts/avd.sh shot <png> | tap x y | log | install [apk] | adb …` (adb aus
+`%LOCALAPPDATA%\Android\Sdk`).
+
+- **AVD startete nicht (06.12.2026):** „Windows Hypervisor Platform is not enabled“ trotz Neustarts. Ursache:
+  **Virtualisierung im BIOS aus** (`Win32_Processor.VirtualizationFirmwareEnabled = False`; Ryzen 9 5900X, Gigabyte
+  X570 UD, BIOS F36e) → Entf beim Start, F2 (Advanced), **Tweaker → Advanced CPU Settings → SVM Mode → Enabled**, F10.
+  Danach Windows-Feature „Windows-Hypervisorplattform“ an. Prüfen: `emulator.exe -accel-check` (SDK `emulator\`).
+  Nach SVM an: AVD **„Pixel 8“** (API 37, x86_64) läuft, `adb` sieht es als `emulator-5554`.
+- **Installiert (06.12.2026):** SDK `C:\Users\Cziec\AppData\Local\Android\Sdk` (NDK 28.0.13004108, CMake 3.22.1,
+  Plattform android-37.0), `local.properties` (`sdk.dir`, nicht in Git). Android Studios `jbr` ist **Java 25** (nicht 21).
+- `scripts/avd.sh` setzt `MSYS_NO_PATHCONV=1` – sonst macht Git Bash aus `/sdcard/…` einen Windows-Pfad.
+- Testspiel-**Kopie** im AVD: `/sdcard/Download/PokeHub/Platin-Random-2026-10-27-0054.nds/.sav` (= Champ-Stand),
+  in der App als ROM-Ordner gewählt (Datei-Auswahl → Downloads → PokeHub → „Use this folder“).
+- **AVD selbst starten lassen** (Nico über den Device Manager). Mein Start per `emulator.exe -avd Pixel_8` aus Git Bash
+  hing 4+ min auf „offline“. AVD hat 8 GB RAM / 4 Kerne – reicht.
+- Bildschirm-Tasten melonDS Android (Hochformat, unter dem DS-Bild): DS zuklappen · Touch an/aus · Mikrofon · Vorspulen.
+  Render-Standard ist **Software** (`video_renderer`, `SharedPreferencesSettingsRepository.kt`).
 - Voraussetzungen: Android Studio (bringt SDK), **NDK 28.0.13004108** und CMake über den SDK-Manager, **JDK 21** (wie in der CI).
+  Installiert ist ein Oracle-JDK 23 (`C:\Program Files\Java\jdk-23`) → nicht benutzen, sondern Android Studios `jbr`.
 - Klonen **mit Submodulen**: `git clone --recurse-submodules <fork-url>` (Submodule: `melonDS-android-lib`, `oboe`, `faad2`, `enet`).
-- Debug-Build: `gradlew.bat :app:assembleGitHubProdDebug` → APK unter `app/gitHubProd/debug`.
+- Debug-Build: `scripts/gradle.sh :app:assembleGitHubProdDebug` → APK
+  `app/build/outputs/apk/gitHubProd/debug/app-gitHub-prod-debug.apk` (≈ 53 MB, ID `de.nicoczieczor.pokehubemu.dev`,
+  Titel „PokéHub Emu Dev“; bis 6a `me.magnum.melonds.dev` „melonDS Dev“ – die liegt noch im AVD). Erster Build
+  06.12.2026: **8½ min, ohne Fehler** (mit Java 25 aus `jbr` kein Problem). Installieren + starten: `scripts/avd.sh install`,
+  `scripts/avd.sh adb shell monkey -p de.nicoczieczor.pokehubemu.dev -c android.intent.category.LAUNCHER 1`.
+- **Zeilenenden:** Einzelne Upstream-Dateien liegen mit CRLF im Repo (z. B. `values-b+id/strings.xml`). `sed -i` aus
+  Git Bash macht daraus LF → riesiger Diff. Solche Dateien mit dem Edit-Werkzeug ändern; vorher `git ls-files --eol`.
+  Der gitHub-Flavor baut 3 ABIs (arm64, x86_64, armeabi-v7a) – für schnelle Probe-Builds später nur x86_64.
 - Testen ohne das Handy des Freundes: Android-Emulator aus Android Studio (x86_64-Image; die App baut auch für x86_64).
 - **Eigene App-Identität**, damit sie neben dem echten melonDS installiert werden kann:
   - In `app/build.gradle.kts` nur `applicationId` ändern (z. B. `de.nicoczieczor.pokehubemu`), **`namespace` bleibt** `me.magnum.melonds`
@@ -278,10 +339,9 @@ zum Testen Kopien in `C:\dev\pokehub\testspiel\` benutzen, nie die Originale.
 - UI-Stack: Kotlin + **Jetpack Compose** (Compose BOM in `gradle/libs.versions.toml`); Seiten nativ in Compose, siehe 4.1.
 - Hook: `app/src/main/cpp/MelonInstance.cpp`, Funktion `MelonInstance::runFrame()`, direkt nach `u32 nLines = nds->RunFrame();`.
   → `melonDS-android-lib` (der Kern) muss dafür **nicht** geforkt werden. Modul über `app/src/main/cpp/CMakeLists.txt` einbinden.
-- **CI** (`.github/workflows/main.yaml`) baut bei jedem Push `assembleGitHubNightlyRelease` und veröffentlicht ein Release
-  `nightly-release`. Braucht die Secrets `MELONDS_KEYSTORE` (Keystore als Base64) und `MELONDS_KEYSTORE_PASSWORD`, Key-Alias `melonds`.
-  `release-playstore.yaml` im Fork deaktivieren.
-- **Eigenen Keystore erzeugen** (`keytool -genkeypair -alias melonds …`) und **sicher sichern** (nicht im Repo!). Geht er verloren,
+- **CI:** seit 6b eigene `main.yaml` (oben). Secrets `MELONDS_KEYSTORE` (Keystore als Base64) und
+  `MELONDS_KEYSTORE_PASSWORD`, Key-Alias `melonds` – alles eingerichtet (15, „Was gebaut ist (Phase 6)“).
+- **Keystore** (`C:\dev\pokehub\keystore\pokehub-emu.jks`, nie ins Repo) ist erzeugt und gesichert. Geht er verloren,
   kann der Freund keine Updates mehr installieren (andere Signatur), und die Registrierung bei Google hängt am Schlüssel.
 - **Android-Entwicklerverifizierung:** 2027 weltweit Pflicht für Installationen auf zertifizierten Geräten. Für diesen Fall passt die
   „Limited distribution“ (für Studierende/Hobby, Freund nimmt eine Einladung an). Vorher auf developer.android.com/developer-verification
@@ -411,6 +471,23 @@ Quelle: Hub `SaveViewer/pt-save.js` (selbst nach PKHeX) – dort ist alles getes
 - **Eingebaut 06.12.2026** (Phase 5b, Abschnitt 15): Marker kommen generiert in die Daten (`fights[].done`), Auswertung
   `readFightsDone` in `core/save_block`. Rivale Route 201 = „Team vorhanden“.
 
+**Nachspiel (Hub `bosses.json` `post`, 11 Kämpfe) – recherchiert 06.12.2026, NICHT gebaut: Nico hat das Nachspiel
+gestrichen (06.12.2026, „vielleicht sollte man das Nachspiel weglassen“). Nur als Notiz, falls es doch kommt.**
+(pret-Skripte, Sparse-Checkout jetzt mit `/res/field/maps/*/scripts.s`). `StartTrainerBattle`/`StartTagBattle` setzen
+**kein** Trainer-Flag (wie Story):
+
+| Kampf | Marker | Art |
+|---|---|---|
+| Volkner + Flint, Kampfareal (ein Tag-Kampf mit dem Rivalen) | `VAR_FIGHT_AREA_STATE` (0x4081) ≥ 2 (vor dem Kampf 1) | dauerhaft |
+| Mars + Jupiter, Kahlberg (hintereinander, Niederlage → beide neu) | `VAR_STARK_MOUNTAIN_ROOM_1_STATE` (0x40AD) ≥ 1 (einzige Schreibstelle) | dauerhaft |
+| Rivale Überlebensareal, Team 1 | `FLAG_DAILY_DEFEATED_SURVIVAL_AREA_RIVAL` (2738) – **Tages-Flag** | App merkt sich den 1. Sieg |
+| Top-Vier-/Champ-Revanche | dieselben `FLAG_DEFEATED_AARON…CYNTHIA` (176–180); Revanche-Teams, sobald `FLAG_ARRESTED_CHARON_STARK_MOUNTAIN` (214) | Flag war 0 → jetzt 1 (nach Charon) |
+| Rivale Überlebensareal, Team 2 | gleiches Tages-Flag, Team 2 erst ab **20 Liga-Siegen** (`GetLeagueVictories`, Ort im Spielstand unbekannt) | **von Hand** (Nico) |
+
+- Nico (06.12.2026): wiederholbare Kämpfe merkt sich die App beim ersten Sieg, Rivale Team 2 hakt er selbst ab.
+- Level-Caps fürs Nachspiel hat der Hub für Platin nicht → Cap = höchstes Gegner-Level des nächsten Nachspiel-Kampfs.
+- Testspiel/`vor-trainer.bin`: Nachspiel nicht angefangen (alle Marker 0, Charon nicht verhaftet).
+
 ---
 
 ## 9. Erkennungslogik (tracker)
@@ -526,6 +603,12 @@ Android-App. Paarbildung als C++-Port (`soul_link`), Sync über einen eigenen Cl
 - Kein `--force`-Push auf `master`, ohne Nico zu fragen.
 - `PauseLostFocus` (melonDS-Option): pausiert das Spiel, wenn das Hauptfenster den Fokus verliert → darf bei PokéHub-Seiten nie greifen (4.1).
 - Tests nur mit Kopien in `C:\dev\pokehub\testspiel\` – melonDS schreibt die `.sav` neben die ROM.
+- **Kern muss auch mit clang (NDK) bauen:** clang lehnt z. B. `int` → `double` in `{…}`-Listen ab, GCC nicht. Vor dem
+  Sync schnell prüfen (≈ 1 min, ohne Gradle): `for f in src/nuzlocke/core/*.cpp; do $NDK/bin/clang++.exe
+  --target=x86_64-none-linux-android24 --sysroot=$NDK/sysroot -std=c++17 -fsyntax-only -Isrc -DANDROID $f; done`
+  mit `NDK=/c/Users/Cziec/AppData/Local/Android/Sdk/ndk/28.0.13004108/toolchains/llvm/prebuilt/windows-x86_64`.
+- **Nach jeder Kern-Änderung** `scripts/sync-core-android.sh` (Desktop-Fork) laufen lassen und die Kopie im
+  Android-Fork mitcommitten – nie dort von Hand ändern.
 - **Keine QML-`Shortcut`s im PokéHub-Fenster:** Es ist transient zum Spielfenster → `QWindow::isActive()` ist true, sobald das
   Spielfenster aktiv ist → gleiche Taste wie im Spielfenster-Menü wird „mehrdeutig“ und löst nie aus (so passiert mit Strg+P).
   Tasten im PokéHub-Fenster per Event-Filter in `PokeHubPanel` abfangen.
@@ -577,8 +660,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 | **2 Seiten-Rahmen + Nachschlagen (Windows)** ✓ | QML-Fenster neben dem Spiel, **Spiel läuft immer weiter** (4.1); Daten (eingebaut + aus der ROM, Schalter); Seiten **Pokédex, Typen, Fangrate, Schaden** (2a–2g, erledigt 02.12.2026) | Seite öffnen, wechseln, tippen → Spiel und Ton laufen ohne Ruckler weiter; Ergebnisse stimmen mit dem Hub überein |
 | **3 Team & Boxen** ✓ | `pk4`, `locator`, Datentabellen, Unit-Tests auf Dumps, Hypothese 8.3 prüfen, Team-Seite (3a–3c, erledigt 03.12.2026; KP auch im Kampf) | Team korrekt (deutsche Namen, Level, KP); Änderungen erscheinen in ≤ 1 s |
 | **4 Events** ✓ | `tracker`, `run_state`, `events.jsonl`, Fang/Tod/Entwicklung/Ei/Verschwunden; Tot-Markierung, Level-Cap, Seite „Verlauf“ | Fang auf Route X erscheint automatisch mit richtigem Ort; K.O. bleibt nach Pokémon-Center tot |
-| **5 Live-Seiten (Windows)** (Run-Seite ✓ 06.12.; Story-Marker ✓ 06.12.; offen: Nachspiel) | Run-Seite: nächster Kampf + Cap, Orden, Bilanz, 28 Story-Kämpfe als „Weg“, Friedhof (Nico 03./04.12.2026: **keine Routenliste** – ans Ende, Phase 8); Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
-| **6 Android** | Fork, `applicationId`, Keystore + Secrets, Modul per JNI, gleiche Seiten in Compose (Spiel läuft weiter), CI | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
+| **5 Live-Seiten (Windows)** ✓ (Run-Seite + Story-Marker 06.12.; Nachspiel gestrichen) | Run-Seite: nächster Kampf + Cap, Orden, Bilanz, 28 Story-Kämpfe als „Weg“, Friedhof (Nico 03./04.12.2026: **keine Routenliste** – ans Ende, Phase 8); Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
+| **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** (gebaut, Test offen) Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** Compose-Overlay in `EmulatorActivity` (vorher Layout-Optionen zeigen) · **6f** Nachschlage-Seiten · **6g** Live-Seiten · **6h** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
 | **7 Duo live** | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten |
 | **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
 
@@ -646,13 +729,34 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 06.12.2026, später Abend (letzte Session):**
+- **Stand 06.12.2026, ganz spät – 6c gebaut, wartet auf Nicos Test** (nichts committet). Kern läuft in der
+  Android-App: im AVD von mir geprüft (Spielstand gefunden, Team per JNI in Kotlin, Run-Grundstand 49 Pokémon,
+  Dateien in `files/runs`). Details „Was gebaut ist (Phase 6)“ → 6c. Nach Nicos OK: Commit in **beiden** Forks
+  (Desktop: Kern-Änderungen + Sync-Skript; Android: Kern-Kopie, Glue, Hooks) – vorher fragen. Danach **6d**.
+- **Stand 06.12.2026, später in der Nacht – 6b fertig** (gebaut, Keystore/Secrets durch Nico, CI grün, Release-APK
+  im AVD von Nico getestet, gepusht bis `7c756d74`). Details „Was gebaut ist (Phase 6)“. **Als Nächstes: 6c** (Kern +
+  JNI, logcat zeigt Team) – Bauplan unter „Nächster Schritt“, vor dem Bauen kurz mit Nico abstimmen.
+- **Stand 06.12.2026, nachts – Phase 6 Android begonnen:**
+  - Plan von Nico abgesegnet (Schritte 6a–6h in 14, Entscheidungen + Andockstellen in 7):
+    Kern per Kopier-Skript, App „PokéHub Emu“ / `de.nicoczieczor.pokehubemu`, Tests im AVD am PC.
+  - **6a läuft:** melonDS Android geklont, Remotes umgehängt, `.gitignore`/`.gitattributes`, `scripts/gradle.sh` +
+    `scripts/avd.sh` angelegt (nichts committet). Android Studio + SDK installiert, SVM im BIOS an, AVD läuft,
+    Fork `NicoCzieczor/melonDS-android` angelegt, `master` folgt `origin/master`, Testspiel-Kopie im AVD.
+    Erster Debug-Build ok (8½ min), App im AVD installiert. **Nicos Test 6a ok:** ROM-Ordner gewählt, Platin läuft
+    mit Champ-Spielstand. Gemeldet: ab und zu Flackern (vermutlich AVD-Grafik – App rendert standardmäßig in
+    Software) und „Bild wird weiß“ = Knopf **DS zuklappen** (`button_toggle_lid`, kein Fehler).
+    **6a abgeschlossen:** committet + gepusht als `e21696c4` („PokéHub 6a: Git-Regeln und Build-/AVD-Skripte“) im
+    Android-Fork (Actions dort noch aus – erst in 6b mit Keystore/Secrets anschalten). **Als Nächstes: 6b**
+    (App-ID/Name, Keystore durch Nico, Secrets, CI auf `gitHubProdRelease`).
+  - Die .md hat Änderungen seit dem letzten Commit → beim nächsten Desktop-Commit `docs/CLAUDE.md` neu kopieren.
+- **Stand 06.12.2026, später Abend:**
   - **Story-Marker (5b) fertig:** gebaut, von Nico getestet (A + B: neues Spiel, Rivale 203 → Veit; dazu selbst
     probiert: Pokémon überlevelt, dann Arenaleiter besiegt – alles richtig), committet `b2f9dab9` + „Projektgedächtnis:
     Stand nach 5b“, **gepusht**. Details „Was gebaut ist (Phase 5)“ → „5b Story-Marker“.
   - Nicos Spielstände (OneDrive-Run 56:41 und Testspiel) haben beide den **Champ-Titel**. Für Live-Tests vor der Liga:
     neues Spiel im Testspiel; Sicherung `C:\dev\pokehub\testspiel\sicherung-56h-champ.sav` (= aktuelle Testspiel-.sav,
     Nico hat im neuen Spiel nicht gespeichert). Test-Run-Dateien gelöscht → `%APPDATA%\PokeHubEmu\runs\` **leer**.
+  - Danach Nachspiel recherchiert (8.4), Plan gezeigt → **Nico hat das Nachspiel gestrichen.** Phase 5 ist fertig.
 - **Stand 06.12.2026, abends:**
   - **Phase 5 (Run-Seite) von Nico im Spiel getestet – alles ok** (Testanleitung unten, Champ-Fall, Friedhof per K.O.).
     Committet als `862f0cb5` („PokéHub 5: Run-Seite …“) + „Projektgedächtnis: Stand nach 5“, **beides gepusht**.
@@ -672,11 +776,17 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 - **Als Erstes in der neuen Session:**
   1. ~~Run-Seite testen + committen~~ ✓ erledigt (06.12.).
   2. ~~Story-Marker einbauen~~ ✓ gebaut, getestet, committet, gepusht (06.12.).
-  3. **JETZT dran: Nachspiel** (Nicos Wunsch; erst recherchieren, dann Plan zeigen): nach dem Champ-Titel anklicken, ob es weitergeht → 11 Nachspiel-Kämpfe als Weg
+  3. ~~Nachspiel~~ **gestrichen** (Nico, 06.12., nach der Recherche – Notiz in 8.4). **Phase 5 damit abgeschlossen.**
+  4. ~~Nico fragen, was als Nächstes kommt~~ → **Phase 6 Android** (06.12.2026). 6a ✓, 6b ✓, 6c gebaut → **JETZT:
+     Nicos Test 6c, dann Commit (beide Forks), dann 6d**.
+  - (Alte Notiz zum Nachspiel, nur falls es zurückkommt:) nach dem Champ-Titel anklicken, ob es weitergeht → 11 Nachspiel-Kämpfe als Weg
      (Details „Was gebaut ist (Phase 5)“). Marker dafür vorher genauso in pret suchen (Kampfareal, Kahlberg, Revanchen).
      **Achtung:** Die pret-Skripte (`res/field/…`) liegen **nicht** mehr im Cache (Teil-Klon hat nur `res/pokemon|moves|items`,
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
+- **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
+  rafaelvcaetano), Branch `master`, auf GitHub bis `7c756d74` (6b + Aufräumen). Fork-Config `core.safecrlf=false`.
+  Jeder Push auf `master` baut die APK neu (≈ 13 min) und ersetzt sie im Release `pokehub-latest`.
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
   Auf GitHub bis „Projektgedächtnis: Stand nach 5b“ (direkt nach `b2f9dab9`). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
@@ -815,10 +925,9 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   in Spielreihenfolge mit Orden). Team-Leiste: „(Top Vier)“ nicht mehr beim Champ.
 - Nach Nicos 2. Blick: aufgeklappte geschaffte Kämpfe **auch als Weg** (Baustein `PathStep`: blaue Linie, Orden farbig,
   Trainer grau) statt Häkchen-Liste – gebaut und fotografiert (Champ-Fall und 8-Orden-Fall).
-- **Nachspiel (Nico):** Nach der Liga (Champ-Titel) soll man **anklicken können, ob es weitergeht** → dann die 11
-  Nachspiel-Kämpfe aus Hub `bosses.json` `post` als Weg (Kampfareal, Kahlberg, Top-Vier-/Champ-Revanche, Rivale
-  Überlebensareal). Wahl im Run speichern (`RunState`, Warteschlange wie `reviveMon`). Erst zusammen mit den
-  Trainer-Flags bauen – ohne sie kann die App im Nachspiel nichts abhaken (keine Orden mehr).
+- **Nachspiel – gestrichen (Nico, 06.12.2026).** War geplant: nach dem Champ-Titel per Schalter die 11 Nachspiel-Kämpfe
+  als Weg. Recherche (Marker, wiederholbare Kämpfe) steht in 8.4; ein fertiger Bauplan war: `postFights` in den Daten,
+  Marker-Arten dauerhaft/merken/Revanche/von Hand, Merkliste im `RunState`, Schalter + Abhaken per Warteschlange.
 - **Bridge:** `Hub.runPage` (`buildRunPage`: Kämpfe mit Rivalenname aus dem Spielstand, `next`, `capLevel`, Orden in
   Arenen-Reihenfolge, Bilanz Pokémon/Tot/Verschwunden, Friedhof neueste zuerst, Verschwundene). `Hub.run.cap` jetzt über
   `capFrom(nextFight)` – gleiche Logik wie die Run-Seite, Ergebnis wie bisher (Test „Cap nach 0 … 8 Orden“).
@@ -928,7 +1037,83 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   Für andere Spiele zeigt die Startseite einen Hinweis. Später je Spiel eine Datendatei `<spiel>-original.json` (HG/SS aus
   pret/pokeheartgold + Hub `Karte/hgss.json`; S/W über PokeAPI + Hub `Karte/unova*.json`). RAM-Tracking ist ebenfalls spielabhängig.
 
-### Nächster Schritt: Nachspiel (Plan in „Kurz“, Schritt 3)
+### Was gebaut ist (Phase 6)
+- **6a ✓ (06.12.2026, `e21696c4`):** Klon, Remotes, `.gitignore`/`.gitattributes`, `scripts/gradle.sh` + `scripts/avd.sh`,
+  SDK/NDK, AVD „Pixel 8“; unveränderter Build läuft im AVD (Details 7).
+- **6b ✓ (06.12.2026, `83b15f73` + Aufräum-Commit `7c756d74`, beide gepusht, von Nico getestet):**
+  `applicationId` `de.nicoczieczor.pokehubemu`, `app_name` „PokéHub Emu“ in allen 8 `values*/strings.xml` + Debug
+  („PokéHub Emu Dev“), `AppConfig.versionName = "0.6.0"`, `GitHubApi.kt` → `NicoCzieczor/melonDS-android`, `main.yaml`
+  neu, `release.yaml` + `release-playstore.yaml` gelöscht (alles in 7).
+  - Keystore `C:\dev\pokehub\keystore\pokehub-emu.jks` (Alias `melonds`, **ein** Passwort für Store + Key), von Nico
+    angelegt, Datei + Passwort von ihm gesichert (USB-Stick). Secrets `MELONDS_KEYSTORE` (Base64 der Datei) +
+    `MELONDS_KEYSTORE_PASSWORD` gesetzt, Actions an. Neu erzeugen wäre `keytool -genkeypair -v -keystore … -alias melonds
+    -keyalg RSA -keysize 2048 -validity 10000` (aus Android Studios `jbr\bin`) – würde aber die Signatur ändern.
+  - CI ≈ 13 min grün → Release **`pokehub-latest`** (Vorabversion), `PokeHubEmu.apk` 20 MB, „0.6.0 (7c756d7) GH“.
+    **Link für den Freund:** https://github.com/NicoCzieczor/melonDS-android/releases/tag/pokehub-latest
+  - Signatur geprüft (`apksigner verify --print-certs`, build-tools im SDK, `JAVA_HOME` = `jbr`): Zertifikat SHA-256
+    `0c10d8a30b295d35ab5c7b0942c77c8debe9d2f1aebd9cab32b014dcc747c013` → künftige APKs müssen denselben Wert haben.
+  - AVD hat jetzt drei Apps: `me.magnum.melonds.dev` (alt, 6a), `de.nicoczieczor.pokehubemu.dev` (Debug),
+    `de.nicoczieczor.pokehubemu` (Release aus der CI). Beide neuen mit ROM-Ordner Downloads/PokeHub, Platin läuft.
+  - **Panne:** `git add -A` nahm `common/bin/`, `rcheevos-api/bin/` mit (Kopien der Quellen von der VS-Code-Java-
+    Erweiterung) → per `git rm --cached` + `.gitignore` entfernt. **Vor jedem Commit `git status` lesen, nie blind `add -A`.**
+  - Kleinkram offen: eigenes App-Symbol (noch die Melone); Updater-Versionsvergleich (7) vor einem echten Release reparieren.
+- **6c gebaut (06.12.2026, ganz spät, von mir im AVD geprüft, Nicos Test offen, nichts committet):**
+  - **Desktop-Fork:** `scripts/sync-core-android.sh` (ersetzt `melonDS-android/app/src/main/cpp/nuzlocke/` komplett
+    durch `CMakeLists.txt`, `core/`, `third_party/`, `data/` + `KOPIE-NICHT-BEARBEITEN.txt` mit Commit-Stand).
+    `src/nuzlocke/CMakeLists.txt`: `nuzlocke_check` nur `if (NOT ANDROID)`. Kern: `Log::setEcho(fn)` (jede Zeile
+    zusätzlich an eine Funktion, Android → logcat; Desktop setzt nichts). `catch_calc.cpp`: `3 : 1` → `3.0 : 1.0`
+    (clang: Narrowing in `{…}` ist ein Fehler, GCC warnt nur) – `check-catch.mjs` weiter 0 Abweichungen, alle
+    Kern-Tests grün.
+  - **Android-Fork:** `app/src/main/cpp/pokehub/PokeHubAndroid.{h,cpp}` (statische Sessions je Instanz-ID, `setup`
+    = Spieldaten + `filesDir` → Log `files/pokehub.log`, Runs `files/runs`, keine Diagnose-Dumps; `onFrame`,
+    `onRomLoaded` loggt „Spiel geladen: Platin (CPUD)“; `liveJson` = vorläufiges JSON `state` none/other/search/live/
+    lost, `game`, `trainer`, `party` [key, species, name, nickname, level, hp, hpMax, egg, battle], `inBattle`,
+    zwischengespeichert je Revision) und `PokeHubJNI.cpp` (Texte als UTF-8-`ByteArray`, nicht `jstring`).
+    Hooks `MelonInstance.cpp` (Include, `loadRom`, nach `RunFrame`), `app/CMakeLists.txt` (`add_subdirectory`,
+    2 Quellen, `log nuzlocke_core`), `build.gradle.kts` (`main.assets` += `src/main/cpp/nuzlocke/data` →
+    Asset `pt-original.json`). Kotlin `me.magnum.melonds.pokehub.PokeHubNative` (`start(context)` aus
+    `MelonDSApplication.onCreate` im Hintergrund-Thread, `liveRevision()`, `liveJson()`,
+    `logTeamChanges(scope)` = vorläufiger Beobachter aus `EmulatorActivity.onCreate`, schreibt „Team (live): …“
+    nach logcat – kommt in 6e/6g weg). `scripts/avd.sh install` nimmt die neueste Debug-APK und installiert mit `-t`.
+  - AVD-Probe: logcat `-s PokeHub` zeigt Start, „Spiel geladen: Platin (CPUD)“, „Modul aktiv“, Ladepuffer
+    (56:44:58 / 56:45:30 wie Desktop), Team-Zeile, nach „Weiter“ Live-Kopie `0x0227E2DC` + „Run begonnen – Grundstand
+    mit 49 Pokémon“. Run-Datei `files/runs/Nico-13706-52857.json` (nur im AVD, stört Windows nicht).
+  - Probe-Build nur x86_64: `scripts/gradle.sh :app:assembleGitHubProdDebug -Pandroid.injected.build.abi=x86_64`
+    (≈ 2½ min) → APK liegt dann unter `app/build/intermediates/apk/gitHubProd/debug/` (nicht `outputs/`!) und ist
+    „test-only“ (adb `-t`). Die `outputs/`-APK ist dann veraltet.
+  - Bedienen im AVD per Skript: `input tap` ist zu kurz fürs Spiel → `adb shell input swipe x y x y 200`
+    (200 ms gedrückt). Tasten im Hochformat (1080 × 2400): A 1012,2215 · START 597,2345.
+
+### Testanleitung 6c (für Nico)
+1. AVD „Pixel 8“ läuft (Device Manager). Ich habe die neue Debug-App schon installiert („PokéHub Emu Dev“).
+2. App öffnen → Platin antippen → bis „Weiter“ durchdrücken, ins Spiel.
+3. Ein paar Minuten spielen: Läuft es wie vorher (Ton, Bildrate, keine Hänger beim Laden)?
+4. Optional: Pokémon tauschen/in die Box legen, Kampf → ich lese logcat (`scripts/avd.sh log`) und sage, was ankam.
+5. Erwartet: Spiel unverändert; logcat zeigt Team-Änderungen nach 1–2 s.
+
+### Nächster Schritt nach 6c: Phase 6d (Seiten-Logik als JSON in den Kern, Plan s. o.)
+
+### (Erledigt) Plan Phase 6c – Kern in die Android-App (Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`)
+- **Desktop-Fork:** `scripts/sync-core-android.sh` kopiert `src/nuzlocke/{CMakeLists.txt,core,data,third_party}` nach
+  `melonDS-android/app/src/main/cpp/nuzlocke/` + Hinweisdatei „Kopie – nicht hier bearbeiten, Stand <Commit>“.
+  In `src/nuzlocke/CMakeLists.txt` `nuzlocke_check` mit `if(NOT ANDROID)` umschließen (einzige Desktop-Änderung).
+- **Android:** `app/CMakeLists.txt` → Kern-Ordner einbinden, `nuzlocke_core` an `melonDS-android-frontend` linken; neu
+  `app/src/main/cpp/pokehub/PokeHubAndroid.cpp` (Session je `MelonInstance`, Log → logcat + `filesDir/pokehub.log`,
+  Runs in `filesDir/runs`, keine Diagnose-Dumps) und `PokeHubJNI.cpp`. Hook in `MelonInstance::runFrame()` nach
+  `nds->RunFrame()` (Z. 359, `// PokéHub`).
+- `pt-original.json` als Asset (Gradle `assets.srcDir`), Kotlin `me.magnum.melonds.pokehub.PokeHubNative`
+  (`init(daten, filesDir)`, `liveRevision()`, `liveJson()` …). Spiel-/ROM-Erkennung wie Desktop über die Cart-ROM.
+- Vorher prüfen: wie `MelonInstance` an `nds`/`MainRAM` kommt, ob der Kern mit dem NDK (clang, C++17) unverändert baut,
+  wie `filesDir` nach C++ kommt. Probe-Builds nur für x86_64 (AVD), sonst dauern sie dreimal so lang.
+- **Geprüft (06.12.2026, neue Session):** `MelonInstance` hat `NDS* nds` (Member, `nds->MainRAM/MainRAMMask` wie Desktop).
+  Jeder Emulator-Start legt eine **neue** `MelonInstance` an (`MelonDSAndroid::setup`, `MelonDS.cpp` Z. 61), `instanceId`
+  ist immer 0 → Session **statisch je ID** wie Desktop (lebt so lange wie die App, Kotlin darf jederzeit fragen).
+  `filesDir` kommt schon nach C++ (`EmulatorConfiguration.internalDirectory` → `MelonDSAndroid::internalFilesDir`), aber
+  erst beim Emulator-Start → PokéHub bekommt `filesDir` lieber direkt per eigenem `init`. Lib wird in
+  `MelonDSApplication` (companion `init`) geladen, JNI-Namen `Java_me_magnum_melonds_…`. Kern nutzt `std::filesystem`
+  (`run_state.cpp`) – nutzt melonDS Android auch schon. Gradle setzt `-std=c++17` für die App; `app/src/main/assets`
+  gibt es noch nicht. Spielcode wie Desktop: `nds->NDSCartSlot.GetCart()->GetHeader().GameCode`.
+- Fertig, wenn: logcat zeigt „Modul aktiv“, gefundene Spielstand-Kopie und Team-Namen; Spiel läuft wie vorher.
 **Testanleitung 5b (von Nico am 06.12. bestanden, als Vorlage)** (A Pflicht = nichts kaputt; B = echter Live-Test, ≈ 20–30 min):
 - A1. App starten, PokéHub → „Mein Spiel → Run“ ohne Spiel: „0 von 28 geschafft“, oben Rivale Route 201.
 - A2. Testspiel laden, „Weiter“, ein paar Sekunden → „Alle Story-Kämpfe gewonnen“, „28 von 28 geschafft“; Team-Seite ohne Cap-Leiste.
@@ -956,7 +1141,6 @@ aus der ROM (Randomizer kann Trainer-Level ändern – Hub `Bosse/rando.js` lies
 ### Offene Entscheidungen (Nico fragen, wenn sie relevant werden)
 - Fork evtl. umbenennen (z. B. `PokeHub-Emu`) – dann `git remote set-url origin …`.
 - Duo-Format kompatibel zum Web-Hub (iPhone liest mit) oder eigenes? (Phase 7)
-- App-Name und `applicationId` für Android; `nuzlocke-core` als Submodul oder Kopier-Skript?
 
 ### Geklärt
 - ROM-Sprache **Deutsch**; sie spielen **randomisiert** (→ Basiswerte/Learnsets nie zur Plausibilität, siehe 2).
