@@ -164,7 +164,7 @@ Forks als Git-Submodul einbinden (Alternative: per Skript kopieren – Nico ents
     Ton und Bildrate dürfen beim Öffnen/Tippen nicht stocken.
   - Tastatur: Tippt man in einer Seite (Suchfeld), darf das Spiel die Tasten nicht bekommen. Zurück zum Spiel = ein Klick/Hotkey.
     Controller (SDL) soll weiter ans Spiel gehen.
-  - Android: Seiten als Overlay/Schublade über dem Spiel, Emulation läuft im Hintergrund weiter (melonDS Android pausiert sonst beim
+  - Android (entschieden 6e): Seiten als **Vollbild über dem Spiel**, Emulation läuft im Hintergrund weiter (melonDS Android pausiert sonst beim
     Öffnen von Menüs – prüfen).
 - **Seiten, erste Runde:** Pokédex, Typen, Fangrate, Schaden (Nachschlagen/Rechner, brauchen keine Live-Daten).
   **Danach:** Team & Boxen live, Run-Dashboard, Duo (Live-Session zwischen beiden Apps, Abschnitt 10).
@@ -278,6 +278,10 @@ zum Testen Kopien in `C:\dev\pokehub\testspiel\` benutzen, nie die Originale.
   (gleicher Code darf drüber installiert werden, nur kleiner nicht).
 - Getestet wird im **Android-Emulator (AVD) am PC** – Nico hat kein Android-Gerät. Ich mache Fotos/Taps per `scripts/avd.sh`.
 - Seiten-Logik aus `PokeHubBridge.cpp` wandert als JSON in den Kern (6d), damit Kotlin sie nicht nachbauen muss.
+- **6e (Nico, 07.12.2026):** PokéHub als **Vollbild-Seite** über dem Spiel (wie das Windows-Fenster, Spiel läuft hörbar
+  weiter, Zurück = wieder Spiel) – keine halbe Schublade. Geöffnet über einen **Pokéball-Knopf in der Tastenleiste**
+  (neben Vorspulen) als echte melonDS-Taste (`LayoutComponent`/`Input`): im Layout-Editor verschiebbar und auf eine
+  Controller-Taste legbar.
 
 **Stand des Klons (06.12.2026):** `C:\dev\pokehub\melonDS-android`, Upstream-Commit `909647ba` (v2.0.1+), Submodule
 `melonDS-android-lib`, `oboe`, `faad2`, `enet` (rcheevos liegt direkt im Repo). Remotes: `origin` = Nicos Fork
@@ -661,7 +665,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 | **3 Team & Boxen** ✓ | `pk4`, `locator`, Datentabellen, Unit-Tests auf Dumps, Hypothese 8.3 prüfen, Team-Seite (3a–3c, erledigt 03.12.2026; KP auch im Kampf) | Team korrekt (deutsche Namen, Level, KP); Änderungen erscheinen in ≤ 1 s |
 | **4 Events** ✓ | `tracker`, `run_state`, `events.jsonl`, Fang/Tod/Entwicklung/Ei/Verschwunden; Tot-Markierung, Level-Cap, Seite „Verlauf“ | Fang auf Route X erscheint automatisch mit richtigem Ort; K.O. bleibt nach Pokémon-Center tot |
 | **5 Live-Seiten (Windows)** ✓ (Run-Seite + Story-Marker 06.12.; Nachspiel gestrichen) | Run-Seite: nächster Kampf + Cap, Orden, Bilanz, 28 Story-Kämpfe als „Weg“, Friedhof (Nico 03./04.12.2026: **keine Routenliste** – ans Ende, Phase 8); Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
-| **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ (getestet, Commit offen) Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** Compose-Overlay in `EmulatorActivity` (vorher Layout-Optionen zeigen) · **6f** Nachschlage-Seiten · **6g** Live-Seiten · **6h** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
+| **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** ✓ (getestet) PokéHub als Vollbild über dem Spiel + Pokéball-Knopf/Controller-Taste, Startseite · **6f** Nachschlage-Seiten · **6g** Live-Seiten · **6h** In-App-Update: Updater-Versionsvergleich reparieren (7), echtes Release `0.6.x` statt nur `pokehub-latest` → App meldet Updates selbst (Nico 07.12.: wichtig, weil später mehrere Spiele = viele Updates) · **6i** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
 | **7 Duo live** | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten |
 | **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
 
@@ -729,9 +733,16 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
+- **Stand 07.12.2026, frühmorgens – 6e fertig:** gebaut, im AVD geprüft, Nicos Test bestanden, Pokéball danach
+  noch umgedreht (weiße Hälfte unten). **Committet + gepusht:** Android `b136cf92`, Desktop nur `docs/CLAUDE.md`.
+  Details „Was gebaut ist (Phase 6)“ → 6e. Nico hat entschieden: **Vollbild-Seite** + **Pokéball-Knopf in der
+  Tastenleiste** (7). **Zuerst** CI-Lauf von `b136cf92` prüfen (curl wie unten). **Als Nächstes: 6f**
+  (Nachschlage-Seiten in Compose: Pokédex + Pokémon, Typen, Fangrate, Schaden – braucht eine JNI-Funktion für
+  `views::call`; Tastatur/Textfeld-Punkt aus 6e mit lösen). Vorher kurz Plan zeigen.
 - **Stand 07.12.2026, nachts – 6d gebaut und von mir geprüft** (Seiten-Logik als JSON im Kern, Details „Was gebaut
-  ist (Phase 6)“ → 6d). **Nicos Windows-Test bestanden (07.12.)** – jetzt: committen + pushen
-  (Desktop, dann Kern nochmal syncen, dann Android). **Danach: 6e** (Compose-Overlay, vorher Layout-Optionen zeigen).
+  ist (Phase 6)“ → 6d). **Nicos Windows-Test bestanden, committet + gepusht** (Desktop `9837284a`, Android `06606f7d`, CI lief an).
+  **Als Nächstes: 6e** (Compose-Overlay, vorher Layout-Optionen zeigen). **Zuerst** CI-Lauf von `06606f7d` prüfen
+  (`curl -s https://api.github.com/repos/NicoCzieczor/melonDS-android/actions/runs?per_page=3`) – sollte grün sein.
 - **Stand 06.12.2026, ganz spät – 6c fertig:** gebaut, im AVD von mir geprüft (Spielstand gefunden, Team per JNI
   in Kotlin, Run-Grundstand 49 Pokémon, Dateien in `files/runs`), Nico OK. **Committet + gepusht:** Desktop
   `d1068cc8`, Android `8f2b76f3`. CI grün, `pokehub-latest` hat die neue APK (22 MB, vorher 20 MB). Details „Was gebaut ist (Phase 6)“ → 6c.
@@ -780,18 +791,18 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   1. ~~Run-Seite testen + committen~~ ✓ erledigt (06.12.).
   2. ~~Story-Marker einbauen~~ ✓ gebaut, getestet, committet, gepusht (06.12.).
   3. ~~Nachspiel~~ **gestrichen** (Nico, 06.12., nach der Recherche – Notiz in 8.4). **Phase 5 damit abgeschlossen.**
-  4. ~~Nico fragen, was als Nächstes kommt~~ → **Phase 6 Android** (06.12.2026). 6a ✓, 6b ✓, 6c ✓ → **JETZT:
-     6d committen + pushen** (Test bestanden, 07.12.), dann 6e.
+  4. ~~Nico fragen, was als Nächstes kommt~~ → **Phase 6 Android** (06.12.2026). 6a ✓, 6b ✓, 6c ✓, 6d ✓ →
+     6e ✓ → **JETZT: 6f**.
   - (Alte Notiz zum Nachspiel, nur falls es zurückkommt:) nach dem Champ-Titel anklicken, ob es weitergeht → 11 Nachspiel-Kämpfe als Weg
      (Details „Was gebaut ist (Phase 5)“). Marker dafür vorher genauso in pret suchen (Kampfareal, Kahlberg, Revanchen).
      **Achtung:** Die pret-Skripte (`res/field/…`) liegen **nicht** mehr im Cache (Teil-Klon hat nur `res/pokemon|moves|items`,
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), Branch `master`, auf GitHub bis `8f2b76f3` (6c). Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano), Branch `master`, auf GitHub bis `b136cf92` (6e). Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min) und ersetzt sie im Release `pokehub-latest`.
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `d1068cc8` (6c, enthält `docs/CLAUDE.md` vom Stand vor dem Commit). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
+  Auf GitHub bis `9837284a` (6d, enthält `docs/CLAUDE.md` vom Stand vor dem Commit). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
   - Testspiel und Nicos echter Run haben **denselben Trainer** (Nico, ID 13706/52857) → dieselbe Run-Datei.
@@ -1039,6 +1050,15 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 - `core/games` erkennt das Spiel am ROM-Code (`CPU` Pt, `IPK`/`IPG` HG/SS, `ADA`/`APA` D/P, `IRB`/`IRA` S/W, `IRE`/`IRD` S2/W2).
   Für andere Spiele zeigt die Startseite einen Hinweis. Später je Spiel eine Datendatei `<spiel>-original.json` (HG/SS aus
   pret/pokeheartgold + Hub `Karte/hgss.json`; S/W über PokeAPI + Hub `Karte/unova*.json`). RAM-Tracking ist ebenfalls spielabhängig.
+- **Nico 07.12.2026:** Ziel ist, dass die App **modular** jedes unterstützte Spiel kann (S/W, S2/W2, HG/SS …), egal
+  welche ROM geladen ist. Daraus für jetzt:
+  - Oberflächen (QML, Compose) nie Platin fest einbauen – alles aus dem Kern-JSON (`hub_views`), Texte über
+    `gameName`/`dataLabel`. Neue Spiele sollen nur Kern + Daten brauchen, keine neuen Seiten.
+  - Spielabhängig im Kern: Datendatei, Spielstand-Layout (`save_block` ist heute nur `pt::`), Story-Kämpfe/Marker,
+    Level-Caps, Ortsnamen, Locator-Prüfungen. Allgemein: `session`, `tracker`, `run_state`, `hub_views`.
+  - HG/SS und D/P sind Gen 4 (gleiches PK4, anderes Layout). S/W und S2/W2 sind Gen 5 (eigenes Pokémon-Format und
+    Spielstand-Layout) → größerer Schritt. Layouts wie immer aus PKHeX/pret holen, nie raten (Regel 4).
+  - Mehr Spiele = mehr Updates → In-App-Update (6h) vorher fertig.
 
 ### Was gebaut ist (Phase 6)
 - **6a ✓ (06.12.2026, `e21696c4`):** Klon, Remotes, `.gitignore`/`.gitattributes`, `scripts/gradle.sh` + `scripts/avd.sh`,
@@ -1088,7 +1108,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     (200 ms gedrückt). Tasten im Hochformat (1080 × 2400): A 1012,2215 · START 597,2345.
 
 - **6d gebaut (07.12.2026, nachts; Plan `C:\Users\Cziec\.claude\plans\gentle-mapping-pelican.md`), Nicos
-  Windows-Test bestanden 07.12., noch nicht committet:**
+  Windows-Test bestanden, committet + gepusht: Desktop `9837284a`, Android `06606f7d`):**
   - Kern `core/hub_views.{h,cpp}` (Namensraum `nuzlocke::views`, liefert `nlohmann::json`, Felder im Header
     beschrieben): `mon`, `live(d, state, LiveSave*, SaveContents*)`, `box`, `badgesNow`, `fightsDoneNow`, `runLog`,
     `runSummary` (= früher `Hub.run`), `runPage`, `types`, `defense/offenseProfile`, `speciesWithTypes`,
@@ -1110,6 +1130,57 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   - Android: Kern-Kopie gesynct (vor dem Commit nach dem Desktop-Commit **nochmal syncen**, damit die Hinweisdatei
     den Commit nennt), `liveJson` = `views::live` + `game`, Kotlin-Beobachter liest `nick`/`maxHp`/`fromBattle`.
     x86_64-Probe-Build 42 s, im AVD: Team-Zeile in logcat, Run geladen (49 Pokémon).
+
+- **6e ✓ (07.12.2026, frühmorgens; nur Android-Fork, `b136cf92`, gepusht, Nicos AVD-Test bestanden):**
+  - **Taste „PokéHub“** als echte melonDS-Taste: `Input.POKEHUB` (-1 = Frontend-Taste), `LayoutComponent.BUTTON_POKEHUB`,
+    in `ControllerConfiguration` (→ in „Key mapping“ als letzte Zeile „PokéHub“, Standard: nicht belegt),
+    `FrontendInputHandler.onPokeHubPressed`, Namen in `InputSetupScreen`/`InputUtils` (`R.string.input_pokehub` in
+    eigener `values/pokehub_strings.xml`), Bild `drawable/button_pokehub.xml` (Vektor im Stil der 72-px-PNGs: graues
+    Quadrat #808080, weißer Pokéball – **untere Hälfte gefüllt**, obere als Umriss; andersrum „steht er auf dem Kopf“
+    (Nico)), Berührung in `RuntimeLayoutView`. Alle Stellen mit `// PokéHub` markiert.
+  - `DefaultLayoutProvider`: Hoch- und Querformat → Leiste mit 5 Knöpfen **neu zentriert** (Zuklappen · Touch · Mikro ·
+    Vorspulen · PokéHub); Faltgeräte → rechts angehängt. Standard-Layouts werden nie gespeichert (immer neu gebaut) →
+    der Knopf erscheint automatisch; eigene Layouts des Nutzers brauchen ihn per Layout-Editor.
+  - Gehaltene Controller-Taste schickt wiederholt „gedrückt“ → `PokeHubController.onButtonPressed` zählt erst nach
+    dem Loslassen wieder (Notfall nach 2 s); `EmulatorActivity.frontendInputHandler.onKeyReleased` meldet das Loslassen.
+  - **Compose** (`app/src/main/java/me/magnum/melonds/pokehub/ui/`): `PokeHubTheme` (`HubColors`/`HubDims` = Werte aus
+    `Theme.qml`, **Material 2** wie der Rest der App – Material 3 ist nur als „adaptive“ eingebunden, `material3.Text`
+    usw. gibt es nicht), `PokeHubController` (offen/zu, eigener Seitenstapel statt navigation-compose → bleibt beim
+    Schließen erhalten wie das Windows-Fenster, `live`), `PokeHubOverlay` (Vollbild, `AnimatedVisibility`,
+    `BackHandler` = eine Seite zurück bzw. zum Spiel, Kopfzeile ‹ Titel ✕, Seiten höchstens 600 dp breit und mittig,
+    Platzhalter mit Tipp-Test-Feld), `HomePage` (wie QML: Kopf „PokéHub“ + `data.gameName · data.label`, Hinweis bei
+    anderem Spiel, Mein Spiel/Nachschlagen/Rechner, Team-Zeile zeigt die Spitznamen), `HubComponents` (`MenuWindow`,
+    `MenuRow`, `IconCircle`, `SectionLabel`, JSON-Helfer `obj/arr/str/int/bool`). Symbole `drawable/pokehub_ic_*.xml`
+    = `desktop/icons/*.svg` als Vektoren.
+  - Einbau in `EmulatorActivity`: `PokeHubOverlay(pokeHub)` als letztes in `layoutCompose`; **nicht** in
+    `activeOverlays` (Spiel läuft, Controller geht ans Spiel, Bildschirm bleibt an). Ein `pointerInput` auf dem
+    Hintergrund sorgt dafür, dass keine Berührung zu den Bildschirmtasten darunter durchfällt (ComposeView reicht
+    sonst unbehandelte Berührungen weiter). Live-Stand: `LaunchedEffect` pollt `liveRevision()` alle 250 ms, nur
+    solange offen; JSON per kotlinx.serialization. Vorläufiger logcat-Beobachter aus 6c entfernt.
+  - JNI-Seite: `liveJson` hat zusätzlich `data: { gameName, label }` (Label fest „Originaldaten“ bis 6g).
+  - Geprüft im AVD: Knopf in der Leiste (hoch + quer), Öffnen, Team → Platzhalter, Tippen mit Bildschirmtastatur,
+    Zurück-Kette Tastatur → Startseite → Spiel, Intro lief währenddessen weiter, „PokéHub“ in der Tastenbelegung.
+    x86_64-Probe-Build 24 s – 1¼ min.
+  - AVD drehen per Skript: `adb shell wm user-rotation lock 1` (quer) / `free` – `settings put system user_rotation`
+    allein reichte beim zweiten Mal nicht.
+  - **Offen für 6f (Suchfelder):** `EmulatorActivity.dispatchKeyEvent` gibt jede belegte Taste zuerst ans Spiel – auch
+    wenn in PokéHub ein Textfeld den Fokus hat. Bildschirmtastatur ist nicht betroffen (schickt Text, keine Tasten),
+    Controller auch nicht; nur eine echte Tastatur mit belegten Buchstaben. Lösung in 6f: Ist PokéHub offen und ein
+    Textfeld fokussiert, Tastatur-Ereignisse (nicht Gamepad) nicht an `nativeInputListener` geben.
+
+### Testanleitung 6e (für Nico, AVD, ≈ 10 min)
+1. AVD „Pixel 8“ läuft, „PokéHub Emu Dev“ ist schon installiert. App öffnen → Platin → bis ins Spiel („Weiter“).
+2. In der Leiste unter dem DS-Bild ist rechts neben Vorspulen ein **Pokéball** → antippen.
+3. Erwartet: PokéHub füllt den Bildschirm, oben „PokéHub – Platin · Originaldaten“, bei Team stehen deine Pokémon.
+   **Ton läuft weiter**, kein Ruckeln beim Öffnen.
+4. Team antippen → Platzhalter „kommt in Schritt 6g“. Ins Feld tippen und etwas schreiben (PC-Tastatur geht auch).
+   Erwartet: Text erscheint, im Spiel passiert nichts.
+5. Zurück (Pfeil oben links oder Esc/Zurück des AVD) → Startseite → nochmal Zurück → wieder im Spiel. Das ✕ oben
+   rechts geht immer direkt zum Spiel.
+6. PokéHub nochmal öffnen → ist wieder auf der Seite, wo du warst? (Startseite, wenn du zurückgegangen bist.)
+7. Optional Controller-Taste: Pause-Menü → Settings → Input → Key mapping → ganz unten „PokéHub“ → eine
+   PC-Taste drücken (z. B. P). Im Spiel P drücken → PokéHub auf/zu; P gedrückt halten → kein Flackern.
+8. Optional Querformat: AVD drehen → Pokéball oben in der Leiste, Seite mittig.
 
 ### Testanleitung 6c (für Nico)
 1. AVD „Pixel 8“ läuft (Device Manager). Ich habe die neue Debug-App schon installiert („PokéHub Emu Dev“).
