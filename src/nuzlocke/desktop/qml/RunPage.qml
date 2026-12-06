@@ -52,7 +52,8 @@ Page {
             // ---------- Dein Weg ----------
             SectionHead {
                 text: "Dein Weg"
-                extra: Math.min(page.current, page.fights.length) + " von " + page.fights.length + " geschafft"
+                extra: (page.rp.doneCount !== undefined ? page.rp.doneCount : Math.min(page.current, page.fights.length))
+                       + " von " + page.fights.length + " geschafft"
             }
             Item { implicitHeight: 6 }
             // Ab dem nächsten Kampf: oben „Du bist hier“, darunter was noch kommt
@@ -63,6 +64,8 @@ Page {
                     required property int index
                     f: modelData
                     isNext: index === 0
+                    // außer der Reihe schon gewonnen (Story-Marker) → grau wie Geschafftes
+                    done: index > 0 && modelData.done === true
                     // oben am ersten Knoten ein blaues Stück = davor ist schon etwas geschafft
                     lineTop: index > 0 || page.current > 0
                     topColor: index === 0 ? Theme.accent : Theme.line

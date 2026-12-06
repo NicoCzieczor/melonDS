@@ -36,6 +36,12 @@ constexpr size_t PARTY_COUNT = 0x9C;          // u32
 constexpr size_t PARTY = 0xA0;                // 6 × 236 Byte
 constexpr size_t DAYCARE = 0x1654;            // 2 × 236 Byte (davon 136 Pokémon, letzte 4 Byte = gesammelte EP)
 constexpr size_t RIVAL = 0x27E8, RIVAL_BYTES = 14;
+// Skript-Variablen und -Flags (CLAUDE.md 8.4, Nummern aus pret generated/vars_flags.txt; wie PKHeX SAV4Pt)
+constexpr size_t VARS = 0xDAC;                // u16 je Variable, Index = Nummer − VAR_FIRST
+constexpr int VAR_FIRST = 0x4000, VAR_COUNT = 288;
+constexpr size_t FLAGS = 0xFEC;               // Flag n = Byte FLAGS + n/8, Bit n%8 (direkt hinter den Variablen)
+constexpr int FLAG_COUNT = 0xB60;             // gespeicherte Flags; darüber nur zur Laufzeit
+constexpr int TRAINER_FLAGS = 0x550;          // Flag „Trainer besiegt“ = TRAINER_FLAGS + Trainer-ID (nicht bei Story-Kämpfen)
 // im Trainer-Bereich (relativ zu TRAINER)
 constexpr size_t PLAY_TIME = 0x22;            // u16 Stunden, u8 Minuten, u8 Sekunden
 // im Storage-Block
@@ -95,6 +101,7 @@ struct SaveContents
     std::vector<DaycareMon> daycare;
     int currentBox = 0;
     std::vector<BadSlot> badSlots;
+    std::vector<bool> fightsDone;         // je GameData::fights: gewonnen (Marker erfüllt, Champ-Titel → alle)
 };
 
 // general/storage zeigen auf den Blockanfang (in der Datei oder im RAM); der Aufrufer sorgt dafür, dass
@@ -102,6 +109,16 @@ struct SaveContents
 SaveContents readSaveBlocks(const GameData& data, const uint8_t* general, const uint8_t* storage);
 TrainerInfo readTrainer(const GameData& data, const uint8_t* general);
 PlayTime readPlayTime(const uint8_t* general);
+
+// Skript-Variable (Nummer 0x4000 …) bzw. Flag aus dem General-Block; außerhalb des gespeicherten Bereichs 0 / false
+int readVar(const uint8_t* general, int nr);
+bool readFlag(const uint8_t* general, int nr);
+// Normaler Trainer besiegt (Story-Kämpfe setzen dieses Flag nicht – dafür readFightsDone)
+bool trainerDefeated(const uint8_t* general, int trainerId);
+// Story-Kämpfe (GameData::fights): je Kampf, ob sein Marker erfüllt ist; mit Champ-Titel alle
+std::vector<bool> readFightsDone(const GameData& data, const uint8_t* general, const TrainerInfo& trainer, int partyCount);
+// Bytes im General-Block, in denen die Story-Marker (Variablen/Flags) stehen – für Locator::watchGeneralBytes
+std::vector<size_t> storyMarkerBytes(const GameData& data);
 
 // CRC16 der Gen-4-Spielstände (über einen Block ohne Footer)
 uint16_t crc16Gen4(const uint8_t* b, size_t len);

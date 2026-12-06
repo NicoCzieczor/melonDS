@@ -68,6 +68,19 @@ void Session::workerLoop()
                 return;
         }
 
+        // Story-Marker mitbeobachten (Sieg sofort sehen, nicht erst bei der nächsten anderen Änderung)
+        {
+            std::shared_ptr<const GameData> data;
+            {
+                std::lock_guard<std::mutex> lock(liveMutex);
+                data = gameData;
+            }
+            if (data != watchedData)
+            {
+                watchedData = data;
+                locator.watchGeneralBytes(data ? storyMarkerBytes(*data) : std::vector<size_t>{});
+            }
+        }
         const bool fresh = locator.update(ramCopy.data(), ramCopy.size(), ramFrame);
         std::string dumpDir;
         {

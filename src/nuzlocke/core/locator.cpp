@@ -194,20 +194,24 @@ std::string explainSaveBlock(const uint8_t* ram, size_t size, size_t offset)
 bool SaveRegions::operator==(const SaveRegions& o) const
 {
     return trainer == o.trainer && partyHead == o.partyHead && daycare == o.daycare && storageRest == o.storageRest
-           && std::equal(party, party + 6, o.party) && std::equal(boxes, boxes + pt::BOX_COUNT, o.boxes);
+           && watched == o.watched && std::equal(party, party + 6, o.party) && std::equal(boxes, boxes + pt::BOX_COUNT, o.boxes);
 }
 
 uint64_t SaveRegions::combined() const
 {
-    uint64_t parts[4 + 6 + pt::BOX_COUNT] = {trainer, partyHead, daycare, storageRest};
-    std::copy(party, party + 6, parts + 4);
-    std::copy(boxes, boxes + pt::BOX_COUNT, parts + 10);
+    uint64_t parts[5 + 6 + pt::BOX_COUNT] = {trainer, partyHead, daycare, storageRest, watched};
+    std::copy(party, party + 6, parts + 5);
+    std::copy(boxes, boxes + pt::BOX_COUNT, parts + 11);
     return fnv(reinterpret_cast<const uint8_t*>(parts), sizeof parts);
 }
 
-SaveRegions saveRegions(const uint8_t* g, const uint8_t* s)
+SaveRegions saveRegions(const uint8_t* g, const uint8_t* s, const std::vector<size_t>& watch)
 {
     SaveRegions r;
+    r.watched = FNV_START;
+    for (size_t o : watch)
+        if (o < pt::GENERAL_SIZE - pt::FOOTER_SIZE)
+            r.watched = fnv(g + o, 1, r.watched);
     r.trainer = fnv(g + pt::TRAINER, pt::PLAY_TIME);                       // Name, ID, Geld, Orden … (ohne Spielzeit)
     r.partyHead = fnv(g + pt::PARTY_CAPACITY, 8);                           // Kapazität, Anzahl
     for (int i = 0; i < 6; i++)
@@ -233,6 +237,7 @@ std::string describeChanges(const SaveRegions& a, const SaveRegions& b)
     for (int i = 0; i < pt::BOX_COUNT; i++)
         if (a.boxes[i] != b.boxes[i]) add("Box " + std::to_string(i + 1));
     if (a.storageRest != b.storageRest) add("Boxnamen/aktuelle Box");
+    if (a.watched != b.watched) add("Story-Marker");
     return out.empty() ? "nichts" : out;
 }
 
@@ -432,7 +437,7 @@ bool Locator::update(const uint8_t* ram, size_t size, uint64_t frame)
     std::array<bool, 6> fromBattle{};
     mergeParty(parties, current + pt::PARTY_CAPACITY, general, fromBattle, tick);
 
-    const SaveRegions regions = saveRegions(general.data(), s);
+    const SaveRegions regions = saveRegions(general.data(), s, watch);
     const bool stable = haveLast && regions == last;
     if (!stable)
     {

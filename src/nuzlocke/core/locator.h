@@ -110,10 +110,11 @@ struct SaveRegions
     uint64_t trainer = 0, partyHead = 0, daycare = 0, storageRest = 0;
     uint64_t party[6] = {};
     uint64_t boxes[pt::BOX_COUNT] = {};
+    uint64_t watched = 0;   // beobachtete Einzel-Bytes im General-Block (Story-Marker, Locator::watchGeneralBytes)
     bool operator==(const SaveRegions& o) const;
     uint64_t combined() const;
 };
-SaveRegions saveRegions(const uint8_t* general, const uint8_t* storage);
+SaveRegions saveRegions(const uint8_t* general, const uint8_t* storage, const std::vector<size_t>& watch = {});
 std::string describeChanges(const SaveRegions& before, const SaveRegions& after);   // z. B. „Team-Platz 2, Box 3“
 
 class Locator
@@ -124,6 +125,11 @@ public:
 
     std::shared_ptr<const LiveSave> save() const { return published; }
     const LocatorStatus& status() const { return st; }
+
+    // Zusätzlich auf diese Bytes im General-Block achten (Offsets): ändern sie sich, gibt es einen neuen Stand.
+    // Für die Story-Marker (storyMarkerBytes) – Skript-Variablen/Flags gehören sonst nicht zum Fingerabdruck, weil
+    // manche Variablen bei jedem Schritt zählen. Ohne das sähe die App einen Sieg erst bei der nächsten anderen Änderung.
+    void watchGeneralBytes(std::vector<size_t> offsets) { watch = std::move(offsets); }
 
     // Stand für den Run-Zustand: nur der bestätigte Stand der gerade gewählten Kopie, und nur wenn deren Spielzeit
     // läuft. Nach einem Wechsel der Kopie steckt in save() bis „zweimal gleich“ noch der alte Stand – beim Start oft
@@ -158,6 +164,7 @@ private:
     std::map<size_t, Track> tracks;  // je Kopie (Offset) – wann lief ihre Spielzeit zuletzt weiter?
     size_t current = SIZE_MAX;       // gewählte Kopie
     SaveRegions last;                // Inhalt beim letzten gültigen Lesen (für „zweimal gleich“)
+    std::vector<size_t> watch;       // watchGeneralBytes
     bool haveLast = false;
     uint64_t publishedSig = 0;
     int missed = 0;

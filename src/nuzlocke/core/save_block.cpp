@@ -98,13 +98,70 @@ TrainerInfo readTrainer(const GameData& data, const uint8_t* g)
     return tr;
 }
 
+int readVar(const uint8_t* g, int nr)
+{
+    const int i = nr - pt::VAR_FIRST;
+    return i >= 0 && i < pt::VAR_COUNT ? int(u16(g, pt::VARS + size_t(i) * 2)) : 0;
+}
+
+bool readFlag(const uint8_t* g, int nr)
+{
+    return nr >= 0 && nr < pt::FLAG_COUNT && ((g[pt::FLAGS + size_t(nr / 8)] >> (nr % 8)) & 1) != 0;
+}
+
+bool trainerDefeated(const uint8_t* g, int trainerId)
+{
+    return trainerId > 0 && readFlag(g, pt::TRAINER_FLAGS + trainerId);
+}
+
+std::vector<bool> readFightsDone(const GameData& data, const uint8_t* g, const TrainerInfo& trainer, int partyCount)
+{
+    std::vector<bool> done(data.fights.size(), false);
+    for (size_t i = 0; i < data.fights.size(); i++)
+    {
+        const StoryMarker& m = data.fights[i].done;
+        switch (m.kind)
+        {
+        case StoryMarker::Party: done[i] = partyCount > 0; break;
+        case StoryMarker::Badge: done[i] = m.id >= 0 && m.id < 8 && trainer.badges[size_t(m.id)]; break;
+        case StoryMarker::Var: done[i] = readVar(g, m.id) >= m.min; break;
+        case StoryMarker::Flag: done[i] = readFlag(g, m.id); break;
+        case StoryMarker::None: break;
+        }
+        // Champ-Titel: alles geschafft (Top-Vier-Flags löscht das Spiel beim Betreten des Liga-Centers wieder)
+        done[i] = done[i] || trainer.gameClear;
+    }
+    return done;
+}
+
+std::vector<size_t> storyMarkerBytes(const GameData& data)
+{
+    std::vector<size_t> out;
+    for (const Fight& f : data.fights)
+    {
+        const StoryMarker& m = f.done;
+        const int i = m.id - pt::VAR_FIRST;
+        if (m.kind == StoryMarker::Var && i >= 0 && i < pt::VAR_COUNT)
+        {
+            out.push_back(pt::VARS + size_t(i) * 2);
+            out.push_back(pt::VARS + size_t(i) * 2 + 1);
+        }
+        else if (m.kind == StoryMarker::Flag && m.id >= 0 && m.id < pt::FLAG_COUNT)
+            out.push_back(pt::FLAGS + size_t(m.id / 8));
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
 SaveContents readSaveBlocks(const GameData& data, const uint8_t* g, const uint8_t* s)
 {
     SaveContents out;
     out.trainer = readTrainer(data, g);
+    const int count = std::min<int>(g[pt::PARTY_COUNT], 6);
+    out.fightsDone = readFightsDone(data, g, out.trainer, count);
 
     Pk4Status st;
-    const int count = std::min<int>(g[pt::PARTY_COUNT], 6);
     for (int p = 0; p < count; p++)
     {
         auto m = readPokemon(data, g + pt::PARTY + p * PK4_PARTY_SIZE, PK4_PARTY_SIZE, &st);

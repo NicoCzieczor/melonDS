@@ -146,6 +146,15 @@ struct LevelCap
     bool final = false;      // Top Vier / Champion
 };
 
+// Woran der Spielstand einen Story-Kampf als gewonnen erkennt (CLAUDE.md 8.4; Auswertung: save_block readFightsDone).
+// Story-Kämpfe setzen das Trainer-Flag „besiegt“ nicht, sondern eigene Marker, die das Spiel nur nach dem Sieg erreicht.
+struct StoryMarker
+{
+    enum Kind { None, Party, Badge, Var, Flag } kind = None;
+    int id = 0;    // Badge: Orden-Bit · Var: Nummer (0x4000 …) · Flag: Nummer
+    int min = 1;   // Var: geschafft ab diesem Wert
+};
+
 // Story-Kampf für die Run-Seite (Hub Bosse/bosses.json „story“, aus pret/pokeplatinum), in Spielreihenfolge.
 // Deutsche Klassen/Namen aus Hub Karte/trainer-classes.js. Erzeugt von tools/pokehub/gen-data-pt.mjs.
 struct Fight
@@ -158,6 +167,7 @@ struct Fight
     int ace = 0;                  // höchstes Level im Gegner-Team (Originaldaten)
     int cap = -1;                 // Index in levelCaps, -1 = kein Cap-Kampf
     int badge = -1;               // Arena: Orden-Bit (0 Kohle … 7 Leucht, wie TrainerInfo::badges), sonst -1
+    StoryMarker done;             // woran „gewonnen“ erkannt wird
 };
 
 class GameData
@@ -202,12 +212,12 @@ public:
     const NamePair* metLocation(int id) const;
 };
 
-// Fortschritt in den Story-Kämpfen: Index des nächsten Kampfs (fights.size() = alle geschafft).
-// Sicher bekannt: die Arenen (Orden-Bits wie TrainerInfo::badges) – alles bis zur letzten geschafften Arena gilt als
-// geschafft – und der Champ-Titel (TrainerInfo::gameClear) – dann sind alle Story-Kämpfe geschafft. Dazwischen (Rivale an
-// der Liga, Top Vier) erkennt es erst das Trainer-Flag „besiegt“ – dessen Stelle im Spielstand ist noch nicht gefunden
-// (CLAUDE.md 15, Phase 5).
-int nextFight(const GameData& d, const std::array<bool, 8>& badges, bool champion);
+// Fortschritt in den Story-Kämpfen. Mit Spielstand: SaveContents::fightsDone (je Kampf über seinen Marker).
+// Ohne Spielstand (nur Orden aus dem Run bekannt): alles bis zur letzten geschafften Arena gilt als geschafft,
+// mit Champ-Titel alles.
+std::vector<bool> fightsDoneByBadges(const GameData& d, const std::array<bool, 8>& badges, bool champion);
+// Index des nächsten Kampfs = erster nicht geschaffter (done.size() = alle geschafft)
+int nextFight(const std::vector<bool>& done);
 // Level-Cap des ersten Cap-Kampfs ab Kampf Nr. from; nullptr = keiner mehr (Champ geschafft)
 const LevelCap* capFrom(const GameData& d, int from);
 

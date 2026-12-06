@@ -51,7 +51,8 @@ class PokeHubBridge : public QObject
     Q_PROPERTY(QVariantMap run READ run NOTIFY runChanged)
     // Protokoll für „Verlauf“ (älteste zuerst): [{ type, name, sub, species, time, chapter, badge }]
     Q_PROPERTY(QVariantList runLog READ runLog NOTIFY runChanged)
-    // Run-Seite: { hasRun, next (Index des nächsten Kampfs), capLevel, fights: [{ cls, kind, name, place, ace, cap, badge }],
+    // Run-Seite: { hasRun, next (Index des nächsten Kampfs), doneCount, capLevel,
+    //   fights: [{ cls, kind, name, place, ace, cap, badge, done }],
     //   badges: [{ bit, earned }] (Arenen-Reihenfolge), caught, dead, gone,
     //   graves: [{ species, name, level, place, time }], goneList: [{ species, name, level }] }
     Q_PROPERTY(QVariantMap runPage READ runPage NOTIFY runChanged)
@@ -142,6 +143,8 @@ private:
     void buildRunMap();
     void buildRunPage();
     std::array<bool, 8> currentBadges() const;   // Orden: aus dem Live-Stand, sonst aus dem Run
+    // Story-Kämpfe geschafft: aus dem Live-Stand (Marker), sonst nur über die Orden aus dem Run
+    std::vector<bool> currentFightsDone(const nuzlocke::GameData& d) const;
     QVariantMap monMap(const nuzlocke::GameData& d, const nuzlocke::Pokemon& m, bool fromBattle) const;
 
     // Run-Zustand (aus der Session, nur bei neuer Revision geholt)

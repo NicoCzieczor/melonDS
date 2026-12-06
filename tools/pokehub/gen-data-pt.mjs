@@ -86,6 +86,21 @@ function constList(name, prefix) {
   return { list, id: Object.fromEntries(list.map((k, i) => [k, i])) };
 }
 
+// pret generated/vars_flags.txt: Aufzählung wie ein C-enum – jede Zeile = vorige + 1, „X = Y“ setzt auf Y (Zahl oder Name)
+function enumList(name) {
+  const id = {};
+  let n = -1;
+  for (const l of lines(path.join(PRET, 'generated', name))) {
+    const [k, v] = l.split(/\s*=\s*/);
+    if (v === undefined) n++;
+    else if (/^(0x[0-9a-f]+|\d+)$/i.test(v)) n = Number(v);
+    else if (v in id) n = id[v];
+    else { warn(`${name}: ${k} = ${v} – unbekannter Name`); n++; }
+    id[k] = n;
+  }
+  return id;
+}
+
 // ── Hub-Daten ────────────────────────────────────────────────────────────────
 const ctx = { window: {} };
 vm.createContext(ctx);
@@ -488,6 +503,55 @@ vm.createContext(hsCtx);
 vm.runInContext(fs.readFileSync(path.join(HUB, 'SaveViewer', 'hub-save.js'), 'utf8'), hsCtx);
 const gymBadges = hsCtx.window.HubSave.get('pt').badges;
 const metName = id => (metLocations['0'][id] || {}).de;
+
+// Woran der Spielstand einen Story-Kampf als gewonnen erkennt (CLAUDE.md 8.4). Story-Kämpfe setzen das Trainer-Flag
+// „besiegt“ NICHT, sondern eigene Marker aus den pret-Skripten (res/field/maps/<karte>/scripts.s) – jeder wird nur nach dem
+// Sieg auf den Wert gesetzt, andere Schreibstellen setzen kleinere Werte → „Var ≥ min“ bzw. „Flag gesetzt“.
+// Arenen: Orden. Rivale Route 201: Kampf direkt nach der Starter-Wahl → „Team vorhanden“. Speersäule = ein Doppelkampf.
+// Top-Vier-Flags löscht das Spiel beim Betreten des Liga-Centers (nach einer Niederlage wieder ab Herbaro) – gewollt.
+const VF = enumList('vars_flags.txt');
+for (const [name, want] of [['VARS_START', 0x4000], ['VARS_END', 0x4120], ['TRAINER_DEFEATED_FLAGS_START', 0x550]])
+  if (VF[name] !== want) warn(`vars_flags.txt: ${name} = ${VF[name]}, erwartet ${want} (Offsets in core/save_block.h prüfen)`);
+const STORY_DONE = {
+  RIVAL_ROUTE_201: { party: true },
+  RIVAL_ROUTE_203: ['VAR_ROUTE_203_RIVAL_STATE', 1],
+  COMMANDER_MARS_VALLEY_WINDWORKS: ['VAR_VALLEY_WINDWORKS_STATE', 2],
+  COMMANDER_JUPITER_TEAM_GALACTIC_ETERNA_BUILDING: 'FLAG_TEAM_GALACTIC_LEFT_ETERNA_BUILDING',
+  RIVAL_ROUTE_209: ['VAR_ROUTE_209_GATE_TO_HEARTHOME_CITY_STATE', 2],
+  RIVAL_PASTORIA_CITY: ['VAR_PASTORIA_CITY_STATE', 2],
+  GALACTIC_BOSS_CYRUS_CELESTIC_TOWN_RUINS: ['VAR_CELESTIC_TOWN_STATE', 1],
+  RIVAL_CANALAVE_CITY: ['VAR_CANALAVE_CITY_STATE', 1],
+  COMMANDER_MARS_LAKE_VERITY: 'FLAG_TEAM_GALACTIC_LEFT_LAKE_VERITY',
+  COMMANDER_SATURN_VALOR_CAVERN: 'FLAG_DEFEATED_COMMANDER_SATURN_VALOR_CAVERN',
+  COMMANDER_SATURN_GALACTIC_HQ: 'FLAG_DEFEATED_GALACTIC_HQ_CONTROL_ROOM_SATURN',
+  GALACTIC_BOSS_CYRUS_GALACTIC_HQ: ['VAR_GALACTIC_HQ_4F_STATE', 1],
+  COMMANDER_JUPITER_SPEAR_PILLAR: ['VAR_SPEAR_PILLAR_STATE', 2],
+  COMMANDER_MARS_SPEAR_PILLAR: ['VAR_SPEAR_PILLAR_STATE', 2],
+  RIVAL_POKEMON_LEAGUE: ['VAR_RIVAL_BEAT_SUNYSHORE_GYM', 1],
+  ELITE_FOUR_AARON: 'FLAG_DEFEATED_AARON',
+  ELITE_FOUR_BERTHA: 'FLAG_DEFEATED_BERTHA',
+  ELITE_FOUR_FLINT: 'FLAG_DEFEATED_FLINT',
+  ELITE_FOUR_LUCIAN: 'FLAG_DEFEATED_LUCIAN',
+  CHAMPION_CYNTHIA: 'FLAG_DEFEATED_CYNTHIA',
+};
+function storyDone(key, badge) {
+  if (badge >= 0) return { kind: 'badge', id: badge };
+  const m = STORY_DONE[key];
+  if (!m) { warn(`Kampf ${key}: kein Marker „geschafft“ (STORY_DONE)`); return { kind: 'none' }; }
+  if (m.party) return { kind: 'party' };
+  const [name, min] = Array.isArray(m) ? m : [m, 1];
+  if (!(name in VF)) { warn(`Kampf ${key}: ${name} nicht in vars_flags.txt`); return { kind: 'none' }; }
+  const id = VF[name];
+  if (name.startsWith('VAR_')) {
+    if (id < 0x4000 || id >= VF.VARS_END) warn(`Kampf ${key}: ${name} = ${id} ist keine gespeicherte Variable`);
+    return { kind: 'var', id, min };
+  }
+  if (id >= 0xB60) warn(`Kampf ${key}: ${name} = ${id} ist kein gespeichertes Flag`);
+  return { kind: 'flag', id };
+}
+for (const key of Object.keys(STORY_DONE))
+  if (!bosses.story.some(f => f.key === key)) warn(`STORY_DONE: ${key} gibt es nicht in bosses.json`);
+
 let capNo = 0, gymNo = 0;
 const fights = bosses.story.map(f => {
   const ids = Object.entries(f.ids);
@@ -515,6 +579,7 @@ const fights = bosses.story.map(f => {
     if (!b || metName(b.city) !== loc.de) warn(`Kampf ${f.key}: Orden-Stadt ${b && metName(b.city)} ≠ ${loc.de}`);
     out.badge = b ? b.bit : -1;
   }
+  out.done = storyDone(f.key, out.badge);
   return out;
 });
 if (capNo !== levelCaps.length) warn(`Kämpfe: ${capNo} Cap-Kämpfe, aber ${levelCaps.length} Level-Caps`);

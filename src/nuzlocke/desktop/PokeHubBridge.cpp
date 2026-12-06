@@ -376,13 +376,13 @@ void PokeHubBridge::buildRunMap()
                 dead[qs(id)] = QVariantMap{{"level", m.deathLevel}, {"time", playTimeText(m.deathPlayTime)}};
     out["dead"] = dead;
 
-    // Nächster Level-Cap: erster Cap-Kampf ab dem nächsten Story-Kampf (gleiche Logik wie die Run-Seite; bisher über die
-    // Orden – ab 8 Orden die Top Vier). Drüber zählen nur lebende Team-Pokémon.
+    // Nächster Level-Cap: erster Cap-Kampf ab dem nächsten Story-Kampf (gleiche Logik wie die Run-Seite; die Story-Marker
+    // erkennen auch Rivale an der Liga und jeden Top-Vier-Sieg). Drüber zählen nur lebende Team-Pokémon.
     const nuzlocke::GameData* d = data();
     const nuzlocke::LevelCap* cap = nullptr;
     if (d && liveContents && !d->levelCaps.empty())
         cap = d->fights.empty() ? &d->levelCaps[size_t(std::min(liveContents->trainer.badgeCount, int(d->levelCaps.size()) - 1))]
-                                : nuzlocke::capFrom(*d, nuzlocke::nextFight(*d, liveContents->trainer.badges, liveContents->trainer.gameClear));
+                                : nuzlocke::capFrom(*d, nuzlocke::nextFight(currentFightsDone(*d)));
     if (cap)
     {
         const nuzlocke::LevelCap& c = *cap;
@@ -402,6 +402,13 @@ std::array<bool, 8> PokeHubBridge::currentBadges() const
     return runState ? runState->badges : std::array<bool, 8>{};
 }
 
+std::vector<bool> PokeHubBridge::currentFightsDone(const nuzlocke::GameData& d) const
+{
+    if (liveContents && liveContents->fightsDone.size() == d.fights.size())
+        return liveContents->fightsDone;
+    return nuzlocke::fightsDoneByBadges(d, currentBadges(), false);
+}
+
 void PokeHubBridge::buildRunPage()
 {
     QVariantMap out;
@@ -415,17 +422,24 @@ void PokeHubBridge::buildRunPage()
     auto place = [&](int id) { const nuzlocke::NamePair* n = d->metLocation(id); return n ? qs(n->de) : QString(); };
 
     // Kämpfe mit Fortschritt; der Rivale heißt wie im Spielstand (sonst Platzhalter aus den Daten)
+    // Geschafft je Kampf über die Story-Marker (CLAUDE.md 8.4); nächster = erster nicht geschaffter. Später liegende
+    // Kämpfe können schon geschafft sein (außer der Reihe gewonnen) – die Seite zeigt sie dann grau.
     const std::array<bool, 8> badges = currentBadges();
-    const int next = nuzlocke::nextFight(*d, badges, liveContents && liveContents->trainer.gameClear);
+    const std::vector<bool> done = currentFightsDone(*d);
+    const int next = nuzlocke::nextFight(done);
     const QString rival = liveContents ? qs(liveContents->trainer.rival) : QString();
     QVariantList fights, badgeList;
-    for (const nuzlocke::Fight& f : d->fights)
+    int doneCount = 0;
+    for (size_t i = 0; i < d->fights.size(); i++)
     {
+        const nuzlocke::Fight& f = d->fights[i];
+        doneCount += done[i];
         fights.append(QVariantMap{
             {"cls", qs(f.cls)}, {"kind", qs(f.kind.de)},
             {"name", f.rival && !rival.isEmpty() ? rival : qs(f.name.de)},
             {"place", qs(f.place.de)}, {"ace", f.ace},
             {"cap", f.cap >= 0 ? d->levelCaps[size_t(f.cap)].cap : 0}, {"badge", f.badge},
+            {"done", bool(done[i])},
         });
         if (f.badge >= 0 && f.badge < 8)
             badgeList.append(QVariantMap{{"bit", f.badge}, {"earned", badges[size_t(f.badge)]}});
@@ -433,6 +447,7 @@ void PokeHubBridge::buildRunPage()
     out["fights"] = fights;
     out["badges"] = badgeList;
     out["next"] = next;
+    out["doneCount"] = doneCount;
     const nuzlocke::LevelCap* cap = nuzlocke::capFrom(*d, next);
     out["capLevel"] = cap ? cap->cap : 0;
     out["hasRun"] = runState != nullptr;

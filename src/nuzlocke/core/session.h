@@ -90,6 +90,7 @@ private:
     std::vector<uint8_t> ramCopy;
     uint64_t ramFrame = 0;
     Locator locator;                           // nur im Worker benutzt
+    std::shared_ptr<const GameData> watchedData;   // nur im Worker: Daten, deren Story-Marker der Locator beobachtet
 
     mutable std::mutex liveMutex;              // schützt liveNow, diagDir, gameData, runDir, reviveQueue, runNow
     Live liveNow;

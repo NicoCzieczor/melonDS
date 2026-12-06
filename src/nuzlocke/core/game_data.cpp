@@ -231,6 +231,16 @@ std::unique_ptr<GameData> GameData::fromJson(const std::string& text, std::strin
                 x.badge = get<int>(f, "badge", -1);
                 if (x.cap >= int(d->levelCaps.size()))
                     x.cap = -1;
+                if (auto dn = f.find("done"); dn != f.end() && dn->is_object())
+                {
+                    const std::string kind = get<std::string>(*dn, "kind");
+                    x.done.kind = kind == "party" ? StoryMarker::Party : kind == "badge" ? StoryMarker::Badge
+                                : kind == "var" ? StoryMarker::Var : kind == "flag" ? StoryMarker::Flag : StoryMarker::None;
+                    x.done.id = get<int>(*dn, "id", 0);
+                    x.done.min = get<int>(*dn, "min", 1);
+                }
+                else if (x.badge >= 0)
+                    x.done = {StoryMarker::Badge, x.badge, 1};   // ältere Datendatei ohne „done“
                 d->fights.push_back(std::move(x));
             }
         if (auto m = j.find("metLocations"); m != j.end())
@@ -300,18 +310,27 @@ const NamePair* GameData::metLocation(int id) const
     return nullptr;
 }
 
-int nextFight(const GameData& d, const std::array<bool, 8>& badges, bool champion)
+std::vector<bool> fightsDoneByBadges(const GameData& d, const std::array<bool, 8>& badges, bool champion)
 {
-    if (champion)
-        return int(d.fights.size());   // Champ-Titel: alle Story-Kämpfe geschafft
-    int next = 0;
+    std::vector<bool> done(d.fights.size(), champion);   // Champ-Titel: alle Story-Kämpfe geschafft
+    int upTo = 0;
     for (int i = 0; i < int(d.fights.size()); i++)
     {
         const int bit = d.fights[i].badge;
         if (bit >= 0 && bit < 8 && badges[size_t(bit)])
-            next = i + 1;   // Arena geschafft → alles bis hier auch
+            upTo = i + 1;   // Arena geschafft → alles bis hier auch
     }
-    return next;
+    for (int i = 0; i < upTo; i++)
+        done[size_t(i)] = true;
+    return done;
+}
+
+int nextFight(const std::vector<bool>& done)
+{
+    for (size_t i = 0; i < done.size(); i++)
+        if (!done[i])
+            return int(i);
+    return int(done.size());
 }
 
 const LevelCap* capFrom(const GameData& d, int from)

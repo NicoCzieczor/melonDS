@@ -7,11 +7,13 @@
 //   nuzlocke_check <daten.json> sav <datei.sav | ram.bin offset>   → Trainer, Team, Boxen, Pension als JSON
 //   nuzlocke_check <daten.json> ram <ram.bin>            → Kopien des Spielstands im RAM-Dump, Live-Kopie, Team
 //   nuzlocke_check <daten.json> locator-test <ram.bin>   → Szenarien für die Auswahl der Live-Kopie (ok/FEHLER)
-//   nuzlocke_check <daten.json> fights-test           → Story-Kämpfe: Daten, Fortschritt über die Orden, Level-Cap
+//   nuzlocke_check <daten.json> fights-test [<test.sav> [fixtures]]  → Story-Kämpfe: Daten, Marker, Fortschritt, Level-Cap
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -895,8 +897,9 @@ static int checkRun(const GameData& data, const char* dir)
     return fails ? 1 : 0;
 }
 
-// Story-Kämpfe (Run-Seite): Daten vollständig, Fortschritt über die Orden, nächster Level-Cap
-static int checkFights(const GameData& data)
+// Story-Kämpfe (Run-Seite): Daten vollständig, Fortschritt über die Orden bzw. die Story-Marker, nächster Level-Cap;
+// mit .sav (Testspiel) und Fixture-Ordner zusätzlich echte Spielstände
+static int checkFights(const GameData& data, const char* savFile, const char* fixturesDir)
 {
     int fails = 0;
     auto expect = [&](bool ok, const std::string& what) {
@@ -918,32 +921,171 @@ static int checkFights(const GameData& data)
             b[size_t(bit)] = true;
         return b;
     };
-    auto check = [&](std::array<bool, 8> b, const std::string& nextKey, int cap, const std::string& what) {
-        const int next = nextFight(data, b, false);
-        const LevelCap* c = capFrom(data, next);
-        const std::string got = next < int(data.fights.size()) ? data.fights[size_t(next)].key : "(alle)";
-        expect(got == nextKey && (c ? c->cap : 0) == cap, what + ": nächster " + got + ", Cap " + std::to_string(c ? c->cap : 0));
+    auto nextKey = [&](const std::vector<bool>& done) {
+        const int next = nextFight(done);
+        return next < int(data.fights.size()) ? data.fights[size_t(next)].key : std::string("(alle)");
     };
-    check(badges({}), "RIVAL_ROUTE_201", 14, "Ohne Orden");
-    check(badges({0}), "COMMANDER_MARS_VALLEY_WINDWORKS", 22, "Kohleorden");
-    check(badges({0, 1, 4}), "RIVAL_ROUTE_209", 32, "Drei Orden (Veit, Silvana, Lamina)");
-    check(badges({0, 1, 2, 3, 4, 5, 6, 7}), "RIVAL_POKEMON_LEAGUE", 53, "Alle 8 Orden → Top Vier");
+    auto capOf = [&](const std::vector<bool>& done) {
+        const LevelCap* c = capFrom(data, nextFight(done));
+        return c ? c->cap : 0;
+    };
+    auto check = [&](std::array<bool, 8> b, const std::string& key, int cap, const std::string& what) {
+        const std::vector<bool> done = fightsDoneByBadges(data, b, false);
+        expect(nextKey(done) == key && capOf(done) == cap, what + ": nächster " + nextKey(done) + ", Cap " + std::to_string(capOf(done)));
+    };
+    // Nur Orden (ohne Spielstand, z. B. Run ohne laufendes Spiel)
+    check(badges({}), "RIVAL_ROUTE_201", 14, "Nur Orden – ohne Orden");
+    check(badges({0}), "COMMANDER_MARS_VALLEY_WINDWORKS", 22, "Nur Orden – Kohleorden");
+    check(badges({0, 1, 4}), "RIVAL_ROUTE_209", 32, "Nur Orden – drei Orden (Veit, Silvana, Lamina)");
+    check(badges({0, 1, 2, 3, 4, 5, 6, 7}), "RIVAL_POKEMON_LEAGUE", 53, "Nur Orden – alle 8 → Rivale an der Liga");
     {
-        const int next = nextFight(data, badges({0, 1, 2, 3, 4, 5, 6, 7}), true);
-        expect(next == int(data.fights.size()) && !capFrom(data, next), "Champ-Titel: alle Kämpfe geschafft, kein Cap mehr");
+        const std::vector<bool> done = fightsDoneByBadges(data, badges({0, 1, 2, 3, 4, 5, 6, 7}), true);
+        expect(nextKey(done) == "(alle)" && capOf(done) == 0, "Champ-Titel: alle Kämpfe geschafft, kein Cap mehr");
     }
-    // Cap wie bisher (Eintrag Nr. „Anzahl Orden“), solange nur die Orden zählen
     bool same = true;
     const int order[8] = {0, 1, 4, 2, 3, 5, 6, 7};
     std::array<bool, 8> b{};
     for (int n = 0; n <= 8; n++)
     {
-        const LevelCap* c = capFrom(data, nextFight(data, b, false));
-        same = same && c && c->cap == data.levelCaps[size_t(n)].cap;
+        same = same && capOf(fightsDoneByBadges(data, b, false)) == data.levelCaps[size_t(n)].cap;
         if (n < 8)
             b[size_t(order[n])] = true;
     }
-    expect(same, "Cap nach 0 … 8 Orden = levelCaps[Anzahl Orden] (wie bisher)");
+    expect(same, "Nur Orden – Cap nach 0 … 8 Orden = levelCaps[Anzahl Orden] (wie bisher)");
+
+    // Story-Marker (CLAUDE.md 8.4): jeder Kampf hat einen, Nummern wie dort ermittelt
+    auto fightAt = [&](const std::string& key) -> const Fight* {
+        for (const Fight& f : data.fights)
+            if (f.key == key)
+                return &f;
+        return nullptr;
+    };
+    auto marker = [&](const std::string& key, StoryMarker::Kind kind, int id, int min) {
+        const Fight* f = fightAt(key);
+        return f && f->done.kind == kind && f->done.id == id && (kind != StoryMarker::Var || f->done.min == min);
+    };
+    bool allMarked = true;
+    for (const Fight& f : data.fights)
+        allMarked = allMarked && f.done.kind != StoryMarker::None && (f.badge < 0 || f.done.kind == StoryMarker::Badge);
+    expect(allMarked, "Jeder Kampf hat einen Marker (Arenen: Orden)");
+    expect(marker("RIVAL_ROUTE_201", StoryMarker::Party, 0, 1) && marker("RIVAL_ROUTE_203", StoryMarker::Var, 0x4088, 1)
+               && marker("COMMANDER_JUPITER_TEAM_GALACTIC_ETERNA_BUILDING", StoryMarker::Flag, 129, 1)
+               && marker("GALACTIC_BOSS_CYRUS_GALACTIC_HQ", StoryMarker::Var, 0x40D6, 1)
+               && marker("COMMANDER_JUPITER_SPEAR_PILLAR", StoryMarker::Var, 0x4098, 2)
+               && marker("COMMANDER_MARS_SPEAR_PILLAR", StoryMarker::Var, 0x4098, 2)
+               && marker("RIVAL_POKEMON_LEAGUE", StoryMarker::Var, 0x40EF, 1)
+               && marker("ELITE_FOUR_AARON", StoryMarker::Flag, 176, 1) && marker("CHAMPION_CYNTHIA", StoryMarker::Flag, 180, 1),
+           "Marker-Nummern wie CLAUDE.md 8.4 (Stichprobe: Rivale 201/203, Jupiter, Zyrus, Speersäule, Liga, Top Vier, Cynthia)");
+
+    // Testspiel-.sav: alle Marker erfüllt (auch ohne Champ-Titel); dann gezielt zurücksetzen
+    if (savFile)
+    {
+        const std::vector<uint8_t> file = readFile(savFile);
+        const auto blocks = findSaveFileBlocks(file.data(), file.size());
+        expect(blocks.has_value(), std::string("Spielstand lesbar: ") + savFile);
+        if (blocks)
+        {
+            const std::vector<uint8_t> base(file.begin() + long(blocks->general), file.begin() + long(blocks->general + pt::GENERAL_SIZE));
+            TrainerInfo tr = readTrainer(data, base.data());
+            const bool champ = tr.gameClear;
+            tr.gameClear = false;
+            auto doneWith = [&](const std::function<void(std::vector<uint8_t>&)>& edit, TrainerInfo t) {
+                std::vector<uint8_t> g = base;
+                edit(g);
+                return readFightsDone(data, g.data(), t, g[pt::PARTY_COUNT]);
+            };
+            auto setVar = [](std::vector<uint8_t>& g, int nr, int v) {
+                g[pt::VARS + size_t(nr - pt::VAR_FIRST) * 2] = uint8_t(v);
+                g[pt::VARS + size_t(nr - pt::VAR_FIRST) * 2 + 1] = uint8_t(v >> 8);
+            };
+            auto clearFlag = [](std::vector<uint8_t>& g, int nr) { g[pt::FLAGS + size_t(nr / 8)] &= uint8_t(~(1 << (nr % 8))); };
+            auto count = [](const std::vector<bool>& d) { return int(std::count(d.begin(), d.end(), true)); };
+            auto scenario = [&](const std::string& what, const std::function<void(std::vector<uint8_t>&)>& edit,
+                                const std::string& key, int cap, int doneCount) {
+                const std::vector<bool> d = doneWith(edit, tr);
+                expect(nextKey(d) == key && capOf(d) == cap && count(d) == doneCount,
+                       what + ": nächster " + nextKey(d) + ", Cap " + std::to_string(capOf(d)) + ", geschafft "
+                           + std::to_string(count(d)));
+            };
+            const auto none = [](std::vector<uint8_t>&) {};
+            const int capCynthia = data.levelCaps.back().cap;
+
+            expect(champ, "Testspiel hat den Champ-Titel");
+            scenario("Testspiel ohne Champ-Titel – alle Marker erfüllt", none, "(alle)", 0, 28);
+            {
+                TrainerInfo t = tr;
+                t.gameClear = true;
+                const std::vector<bool> d = doneWith([&](std::vector<uint8_t>& g) { for (int f = 176; f <= 180; f++) clearFlag(g, f); }, t);
+                expect(count(d) == 28, "Champ-Titel zählt, auch wenn die Top-Vier-Flags gelöscht sind");
+            }
+            scenario("Top-Vier-Flags gelöscht (Liga-Center betreten)",
+                     [&](std::vector<uint8_t>& g) { for (int f = 176; f <= 180; f++) clearFlag(g, f); },
+                     "ELITE_FOUR_AARON", 53, 23);
+            scenario("… und Rivale an der Liga offen",
+                     [&](std::vector<uint8_t>& g) { for (int f = 176; f <= 180; f++) clearFlag(g, f); setVar(g, 0x40EF, 0); },
+                     "RIVAL_POKEMON_LEAGUE", 53, 22);
+            scenario("Herbaro und Teresa besiegt",
+                     [&](std::vector<uint8_t>& g) { for (int f = 178; f <= 180; f++) clearFlag(g, f); },
+                     "ELITE_FOUR_FLINT", data.levelCaps[10].cap, 25);
+            scenario("Nur Cynthia offen", [&](std::vector<uint8_t>& g) { clearFlag(g, 180); }, "CHAMPION_CYNTHIA", capCynthia, 27);
+            scenario("Speersäule offen (ein Doppelkampf = zwei Einträge)",
+                     [&](std::vector<uint8_t>& g) { setVar(g, 0x4098, 1); }, "COMMANDER_JUPITER_SPEAR_PILLAR",
+                     data.levelCaps[7].cap, 26);
+            scenario("Jupiter Ewigenau offen, Späteres geschafft (außer der Reihe)",
+                     [&](std::vector<uint8_t>& g) { clearFlag(g, 129); }, "COMMANDER_JUPITER_TEAM_GALACTIC_ETERNA_BUILDING",
+                     data.levelCaps[2].cap, 27);
+            scenario("Kein Team → Rivale Route 201", [&](std::vector<uint8_t>& g) { g[pt::PARTY_COUNT] = 0; }, "RIVAL_ROUTE_201",
+                     14, 27);
+        }
+    }
+
+    // RAM-Dumps (Testspiel, Route-219-Trainer): Trainer-Flag, und der Locator meldet eine Marker-Änderung sofort
+    if (fixturesDir)
+    {
+        auto liveGeneral = [&](const std::vector<uint8_t>& ram, Locator& loc) -> std::shared_ptr<const LiveSave> {
+            loc.update(ram.data(), ram.size(), 1);
+            loc.update(ram.data(), ram.size(), 2);
+            return loc.save();
+        };
+        const std::vector<uint8_t> vor = readFile((std::string(fixturesDir) + "/vor-trainer.bin").c_str());
+        const std::vector<uint8_t> nach = readFile((std::string(fixturesDir) + "/nach-trainer.bin").c_str());
+        if (vor.empty() || nach.empty())
+            expect(false, "fixtures/vor-trainer.bin und nach-trainer.bin lesbar");
+        else
+        {
+            Locator la, lb;
+            const auto a = liveGeneral(vor, la), bb = liveGeneral(nach, lb);
+            expect(a && bb, "Spielstand in beiden Dumps gefunden");
+            if (a && bb)
+            {
+                expect(!trainerDefeated(a->general.data(), 360) && trainerDefeated(bb->general.data(), 360),
+                       "Trainer 360 (Schwimmreifen Mariel, Route 219): vorher nicht, nachher besiegt");
+                TrainerInfo t = readTrainer(data, a->general.data());
+                t.gameClear = false;
+                expect(nextFight(readFightsDone(data, a->general.data(), t, a->general[pt::PARTY_COUNT])) == int(data.fights.size()),
+                       "RAM-Dump: alle 28 Marker erfüllt (ohne Champ-Titel)");
+
+                // Cynthia-Flag im RAM löschen: ohne Beobachtung kein neuer Stand, mit sofort (nach „zweimal gleich“)
+                const size_t at = a->address - MAIN_RAM_BASE + pt::FLAGS + 180 / 8;
+                std::vector<uint8_t> changed = vor;
+                changed[at] &= uint8_t(~(1 << (180 % 8)));
+                Locator plain, watching;
+                watching.watchGeneralBytes(storyMarkerBytes(data));
+                liveGeneral(vor, plain);
+                liveGeneral(vor, watching);
+                plain.update(changed.data(), changed.size(), 3);
+                const bool plainNew = plain.update(changed.data(), changed.size(), 4);
+                watching.update(changed.data(), changed.size(), 3);
+                const bool watchNew = watching.update(changed.data(), changed.size(), 4);
+                bool cynthiaOpen = false;
+                if (auto s = watching.save())
+                    cynthiaOpen = nextKey(readFightsDone(data, s->general.data(), t, s->general[pt::PARTY_COUNT])) == "CHAMPION_CYNTHIA";
+                expect(!plainNew && watchNew && cynthiaOpen,
+                       "Locator: Marker-Änderung allein → neuer Stand nur mit watchGeneralBytes (dann Cynthia offen)");
+            }
+        }
+    }
+
     std::cout << (fails ? "FEHLER: " + std::to_string(fails) : std::string("Alles ok")) << "\n";
     return fails ? 1 : 0;
 }
@@ -994,7 +1136,7 @@ int main(int argc, char** argv)
     if (what == "run-test")
         return checkRun(*data, argc >= 4 ? argv[3] : nullptr);
     if (what == "fights-test")
-        return checkFights(*data);
+        return checkFights(*data, argc >= 4 ? argv[3] : nullptr, argc >= 5 ? argv[4] : nullptr);
 
     std::cerr << "Unbekannte Prüfung: " << what << "\n";
     return 2;
