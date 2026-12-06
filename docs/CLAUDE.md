@@ -15,6 +15,12 @@
 >
 > Ergänzt am 03.12.2026: Phase 3 (Team & Boxen live aus dem RAM, KP auch im Kampf) und Phase 4 (Ereignisse, Run-Zustand,
 > Verlauf) – RAM-Befunde in 8.3/14, Umsetzung in 9 und 15.
+>
+> Ergänzt am 04.12.2026: Phase 5 (Run-Seite „Dein Weg“: Story-Kämpfe, Level-Cap, Orden, Friedhof) – Umsetzung und offene
+> Trainer-Flags in 15; Soul-Link-Hinweis „Verschwunden ≠ Verlust“ in 10.
+>
+> Ergänzt am 06.12.2026: Flags/Variablen im Spielstand gefunden, Story-Kämpfe haben **eigene Marker** (8.4); neue
+> Arbeitsregel „nach jedem Aufgabenteil .md anpassen + neuen Chat vorschlagen“ (2).
 
 ---
 
@@ -28,8 +34,8 @@
   eigenes C++-Modul (`nuzlocke-core`) an. Die Seiten werden **nativ nachgebaut** (Qt bzw. Compose), Hub-Code dient als Vorlage (4.1).
 - **Nutzer:** Nico spielt auf **Windows** (bisher normales melonDS), sein Freund auf **Android**. Die beiden spielen Platin als **Soul Link**.
   Ziel ist vor allem eine App für den Freund; Windows kommt zuerst, weil Nico dort selbst sieht und testet.
-- **Reihenfolge:** Emulator läuft (Windows) ✓ → Gerüst ✓ → Seiten (Windows/QML) ✓ → RAM lesen ✓ → Tracking/Ereignisse (4c im Test)
-  → Live-Seiten/Dashboard → Android (Compose) → Duo-Live-Session. Stand und nächster Schritt: Abschnitt 15.
+- **Reihenfolge:** Emulator läuft (Windows) ✓ → Gerüst ✓ → Seiten (Windows/QML) ✓ → RAM lesen ✓ → Tracking/Ereignisse ✓
+  → Run-Seite ✓ (Story-Marker als Nächstes) → Android (Compose) → Duo-Live-Session. Stand und nächster Schritt: Abschnitt 15.
 
 **Eiserne Regeln**
 1. Spiel-RAM wird nur **gelesen**, nie geschrieben.
@@ -54,6 +60,10 @@
 - **Testen macht Nico auf seinem PC** (Windows 11, RTX 3070, 1440p/144 Hz). **Am Ende jedes Schritts** eine nummerierte
   Testanleitung geben – auch wenn sich in der App kaum etwas ändert (dann prüfen, dass nichts kaputt ist): „1. Starte … 2. Fang ein Pokémon auf Route 202 … 3. Erwartet: …“. Danach auf sein Ergebnis warten, nicht raten.
 - **Ein Punkt nach dem anderen:** einen Schritt umsetzen, berichten, auf Nicos OK warten, dann erst der nächste.
+- **Nach jedem fertigen Aufgabenteil (Nico, 06.12.2026, sehr wichtig):** diese .md **selbst und ungefragt** aktualisieren
+  (Abschnitt 15 + betroffene Fachabschnitte), dann wörtlich sagen: **„jo öffne hier nen neuen chat“**. Grund: Chats werden
+  sonst sehr lang und teuer. Ein Aufgabenteil = z. B. Recherche fertig, Schritt gebaut + Testanleitung gegeben, Test
+  ausgewertet, Commit gemacht. Lieber zu früh als zu spät übergeben – die .md muss für den neuen Chat reichen.
 - **Direkt bauen:** keine Testbilder/Mockups vorab, außer er fragt danach. Screenshots für ihn als VS-Code-Tab öffnen (`code -r <png>`).
 - UI-Gestaltung darfst du selbst entscheiden; bei Kleinkram nicht nachfragen, bei größeren Richtungsentscheidungen kurz Optionen zeigen.
   Er mag **keine überladenen Oberflächen**: das Wichtigste steht allein, Optionen hinter Menü/Schublade/Schalter. Keine knallgelben Bedienelemente.
@@ -359,6 +369,44 @@ Quelle: Hub `SaveViewer/pt-save.js` (selbst nach PKHeX) – dort ist alles getes
 - **Noch offen:** aktuelle Map-ID (für automatische Erstbegegnung, Phase 8). Die Team-Struktur des **Gegners** im Kampf ist
   gefunden (gleicher Aufbau, fremde Schlüssel) → Grundlage für „Begegnung erkennen“.
 
+### 8.4 Flags & Variablen (Story-Fortschritt) – gefunden 06.12.2026
+- Im General-Block (Save und RAM gleich): **Variablen ab `0xDAC`** (u16, Index = Var-Nr. − 0x4000, 288 Stück),
+  **Flags ab `0xFEC`** (Bit `n` = Byte `0xFEC + n/8`, Bit `n % 8`). Nummern aus pret `generated/vars_flags.txt`
+  (Aufzählung, jede Zeile +1, `X = Y` setzt auf Y; Kopie in `C:\dev\pokehub\cache\pokeplatinum\generated\`).
+  Belegt: Dumps `fixtures/vor-trainer.bin`/`nach-trainer.bin` (Testspiel, Live-Kopie @`0x0227E340`) → genau Flag 1720
+  = `0x550 + 360` (Schwimmreifen Mariel, Route 219) neu, dazu `VAR_TOTAL_TURNS_LAST_BATTLE` 25 → 2.
+- **Normale Trainer:** Flag „besiegt“ = `0x550 + Trainer-ID` (211 gesetzt im Testspiel, keine Platzhalter-IDs).
+- **Story-Kämpfe setzen dieses Flag NICHT** (alle 28 = 0, auch mit Champ-Titel). Stattdessen eigene Marker, aus den
+  pret-Skripten (`res/field/maps/<karte>/scripts.s`) – jeder wird **nur nach dem Sieg** auf den Wert gesetzt, alle anderen
+  Schreibstellen setzen kleinere Werte (alle 643 Skripte durchsucht) → Prüfung „Var ≥ Wert“ bzw. „Flag gesetzt“:
+
+| Kampf (fights-Index) | Marker | Nr. |
+|---|---|---|
+| 0 Rivale Route 201 | `VAR_FOLLOWER_RIVAL_STATE` ≥ 2 (oder einfach: Team vorhanden) | 0x4086 |
+| 1 Rivale Route 203 | `VAR_ROUTE_203_RIVAL_STATE` ≥ 1 | 0x4088 |
+| 2/4/6/8/11/15/16/21 Arenen | Orden (wie bisher) | – |
+| 3 Mars Windkraftwerk | `VAR_VALLEY_WINDWORKS_STATE` ≥ 2 | 0x4089 |
+| 5 Jupiter Ewigenau | Flag `FLAG_TEAM_GALACTIC_LEFT_ETERNA_BUILDING` | 129 |
+| 7 Rivale Route 209 | `VAR_ROUTE_209_GATE_TO_HEARTHOME_CITY_STATE` ≥ 2 | 0x407B |
+| 9 Rivale Weideburg | `VAR_PASTORIA_CITY_STATE` ≥ 2 | 0x407C |
+| 10 Zyrus Elyses | `VAR_CELESTIC_TOWN_STATE` ≥ 1 | 0x4074 |
+| 12 Rivale Fleetburg | `VAR_CANALAVE_CITY_STATE` ≥ 1 | 0x4078 |
+| 13 Mars Wahrheitssee | Flag `FLAG_TEAM_GALACTIC_LEFT_LAKE_VERITY` | 186 |
+| 14 Saturn Höhle am Kühnheitssee | Flag `FLAG_DEFEATED_COMMANDER_SATURN_VALOR_CAVERN` | 318 |
+| 17 Saturn Galaktik-Zentrale | Flag `FLAG_DEFEATED_GALACTIC_HQ_CONTROL_ROOM_SATURN` | 173 |
+| 18 Zyrus Galaktik-Zentrale | `VAR_GALACTIC_HQ_4F_STATE` ≥ 1 | 0x40D6 |
+| 19+20 Jupiter & Mars Speersäule (ein Doppelkampf) | `VAR_SPEAR_PILLAR_STATE` ≥ 2 | 0x4098 |
+| 22 Rivale an der Liga | `VAR_RIVAL_BEAT_SUNYSHORE_GYM` ≥ 1 | 0x40EF |
+| 23–26 Top Vier | Flags `FLAG_DEFEATED_AARON/BERTHA/FLINT/LUCIAN` | 176–179 |
+| 27 Cynthia | Flag `FLAG_DEFEATED_CYNTHIA` (+ Champ-Titel `gameClear`) | 180 |
+
+- **Top-Vier-Flags werden bei jedem Betreten des Liga-Pokémon-Centers (Nord) gelöscht** (`OnTransition`) → nach einer
+  Niederlage fängt die Top Vier richtig wieder bei Herbaro an. Nach dem Champ zählt `gameClear` (Flags können später weg sein).
+- `FLAG_SPEAR_PILLAR_IS_DISTORTED` taugt nicht (wird später wieder gelöscht). Arenaleiter nie über Flags, nur Orden.
+- Gegenprobe: Testspiel-.sav (beide Hälften), `test-phase1.bin`, `vor-trainer.bin` → alle 28 erfüllt. Ein Stand **vor**
+  der Liga fehlt als Fixture (Nicos echte Run-.sav vom 04.11. hat auch schon den Champ-Titel) – Beleg für „vorher nicht
+  gesetzt“ ist die Skript-Analyse oben.
+
 ---
 
 ## 9. Erkennungslogik (tracker)
@@ -407,6 +455,12 @@ Android-App. Paarbildung als C++-Port (`soul_link`), Sync über einen eigenen Cl
 - Manuelle Korrekturen („Pins“) pro Schlüssel: `pins[key] = partnerKey` (beide Richtungen), `null` = bewusst ohne Partner, `'x'` = ignoriert.
 - „Fixes“: Regelverstoß festlegen, ohne im Spiel umzuräumen; gilt nur, solange beide Status unverändert sind.
 - Stirbt einer, ist der Partner laut Soul-Link-Regel auch dran → anzeigen („muss in die Box/zum Friedhof“).
+- **Verschwunden ≠ Verlust (Nico, 04.12.2026):** Verschwindet bei gekoppelten Spielern ein Pokémon (freigelassen), heißt das
+  fast immer: **Der Link kam nicht zustande** – einer hatte auf der Route schon gefangen, der Partner nicht, und das
+  überzählige Pokémon wird wieder freigelassen. Oder **Doppelte**: z. B. belebt der Freund dreimal dasselbe Fossil
+  (Bergbaumuseum) und lässt die Doppelten frei. → Ein verschwundenes Pokémon nie als Partner-Tod/Regelbruch werten, sondern
+  als „kein Link“: Paar auflösen bzw. gar nicht bilden, Partner bleibt frei. Bei der Paarbildung (gleicher Ort, mehrere
+  Fänge) verschwundene Kandidaten aussortieren. In Phase 7 einplanen und mit Nico abstimmen.
 
 **Sync** – Backend existiert schon: Supabase-Projekt des Hubs (`Pokemon-Hub/supabase/duo-setup.sql`, URL in `Duo/main.js`):
 - Tabellen `duo_sessions` (Code, `state` jsonb, `rev`) und `duo_members` (anonyme Nutzer, Platz 1/2), Row Level Security.
@@ -518,11 +572,11 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 | **1 Eigene App + Gerüst** ✓ | Name/Fenstertitel „PokéHub Emu“ (Konfig-Ort ist durch Portabel-Build schon getrennt, 15); `src/nuzlocke/` + CMake, Hook nach `RunFrame()`, Menü „PokéHub“ mit Dev-Untermenü: RAM-Dump + Diff, Log-Fenster | Titel „PokéHub Emu“, Dump-Datei hat 4 MB, Log zeigt „Modul aktiv“, Spiel läuft flüssig wie vorher |
 | **2 Seiten-Rahmen + Nachschlagen (Windows)** ✓ | QML-Fenster neben dem Spiel, **Spiel läuft immer weiter** (4.1); Daten (eingebaut + aus der ROM, Schalter); Seiten **Pokédex, Typen, Fangrate, Schaden** (2a–2g, erledigt 02.12.2026) | Seite öffnen, wechseln, tippen → Spiel und Ton laufen ohne Ruckler weiter; Ergebnisse stimmen mit dem Hub überein |
 | **3 Team & Boxen** ✓ | `pk4`, `locator`, Datentabellen, Unit-Tests auf Dumps, Hypothese 8.3 prüfen, Team-Seite (3a–3c, erledigt 03.12.2026; KP auch im Kampf) | Team korrekt (deutsche Namen, Level, KP); Änderungen erscheinen in ≤ 1 s |
-| **4 Events** (4a ✓, 4b ✓, 4c im Test) | `tracker`, `run_state`, `events.jsonl`, Fang/Tod/Entwicklung/Ei/Verschwunden; Tot-Markierung, Level-Cap, Seite „Verlauf“ | Fang auf Route X erscheint automatisch mit richtigem Ort; K.O. bleibt nach Pokémon-Center tot |
-| **5 Live-Seiten (Windows)** | Run-Dashboard: Begegnungen pro Route (erst von Hand), Friedhof, Bilanz; Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
+| **4 Events** ✓ | `tracker`, `run_state`, `events.jsonl`, Fang/Tod/Entwicklung/Ei/Verschwunden; Tot-Markierung, Level-Cap, Seite „Verlauf“ | Fang auf Route X erscheint automatisch mit richtigem Ort; K.O. bleibt nach Pokémon-Center tot |
+| **5 Live-Seiten (Windows)** (Run-Seite ✓ 06.12.; offen: Story-Marker, Nachspiel) | Run-Seite: nächster Kampf + Cap, Orden, Bilanz, 28 Story-Kämpfe als „Weg“, Friedhof (Nico 03./04.12.2026: **keine Routenliste** – ans Ende, Phase 8); Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
 | **6 Android** | Fork, `applicationId`, Keystore + Secrets, Modul per JNI, gleiche Seiten in Compose (Spiel läuft weiter), CI | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
 | **7 Duo live** | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten |
-| **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
+| **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
 
 **Forschungsnotizen** (hier eintragen, was im RAM gefunden wurde – mit Spielversion/Sprache und Methode):
 - 17.11.2026, Hub-LiveTest, melonDS 1.0 RC, Platin (Prozess-RAM von außen per ReadProcessMemory gelesen): Team-Einträge im Abstand 236;
@@ -578,31 +632,49 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   (46/62, mit Elevoltek; Hälfte 2: 45/61, 48 statt 49 Pokémon). Die Ladepuffer im RAM sind je eine Hälfte → der neuere Puffer
   hat alte Boxen; die Live-Kopie nach „Weiter“ setzt beide richtig zusammen. Der Run griff im einen Lesevorgang zwischen
   Kopie-Wechsel und „zweimal gleich“ noch den Puffer (Fix: `Locator::runSave`).
+- 06.12.2026, Dumps `vor-trainer`/`nach-trainer` (Testspiel, Route-219-Trainer): Diff im General-Block → Geld, Spielzeit,
+  Team (EP), `0xE46` (`VAR_TOTAL_TURNS_LAST_BATTLE`), **`0x10C3` Bit 0 = Flag 1720 = Trainer 360**, Pokédex (gesehen),
+  `0x5738`/`0x61B4` (unbekannt, vermutlich Rekorde/Kampfbericht). → Flag-Feld `0xFEC`, Variablen `0xDAC` (Details 8.4).
+  Speichern zwischen den Dumps ist egal (RAM = Live-Stand).
 
 ---
 
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 03.12.2026, Ende der Session:**
-  - Phasen **0–3 fertig, getestet, gepusht** (3 = Team & Boxen live aus dem RAM, KP auch im Kampf, Team-Seite).
-  - **Phase 4 (Ereignisse):** **4a** Erkennung (`core/tracker`) und **4b** Run-Zustand (`core/run_state`) fertig, getestet,
-    gepusht. **4c** (Anzeige) getestet (Tod, Zurücknehmen, Freilassen ok). Dabei Fehler „Gefangen: Elevoltek“ bei jedem
-    neuen Run gefunden → behoben mit `Locator::runSave()` (4c-Notizen, Forschungsnotiz 14), von Nico getestet (Grundstand
-    49 Pokémon, kein falscher Fang). **Phase 4 damit fertig, committet und gepusht.**
-  - Plan Phase 4: `C:\Users\Cziec\.claude\plans\fizzy-imagining-beacon.md`.
-  - 4c-Gestaltung mit Nico per Testbildern abgestimmt: Level-Cap **an der Kachel** (Level orange „▲“), Leiste oben nur
-    „Level-Cap 53 · Herbaro (Top Vier)“ + „▲ 4 Pokémon sind drüber“; Tod zurücknehmen ok; Verlauf: von 3 Varianten
-    (Zeitstrahl, Karten, Logbuch) wählte Nico **Karten**, mit **echten Orden-Bildern** statt Stern.
+- **Stand 06.12.2026, abends (letzte Session):**
+  - **Phase 5 (Run-Seite) von Nico im Spiel getestet – alles ok** (Testanleitung unten, Champ-Fall, Friedhof per K.O.).
+    Committet als `862f0cb5` („PokéHub 5: Run-Seite …“) + „Projektgedächtnis: Stand nach 5“, **beides gepusht**.
+  - Run-Datei vom Testspiel (06.12., 18:57, Test-Tod Vulnona) gelöscht → `%APPDATA%\PokeHubEmu\runs\` wieder **leer**.
+- **Stand 06.12.2026, nachmittags:**
+  - **Trainer-/Story-Flags erforscht (fertig, noch nicht eingebaut):** Flag-Feld und Variablen im General-Block gefunden,
+    Story-Kämpfe haben eigene Marker – komplette Tabelle in **8.4**. Nicos Dumps `vor-trainer`/`nach-trainer` liegen in `fixtures/`.
+- **Stand 04.12.2026:**
+  - Phasen **0–4 fertig, getestet, gepusht** (4 = Ereignisse, Run-Zustand, Tot-Markierung, Level-Cap, Verlauf; inkl.
+    Fix „Gefangen: Elevoltek“ → `Locator::runSave()`). Pläne: Phase 4 `C:\Users\Cziec\.claude\plans\fizzy-imagining-beacon.md`,
+    Phase 5 `C:\Users\Cziec\.claude\plans\ethereal-seeking-glade.md`.
+  - **Phase 5 (Run-Seite):** Nico wollte **keine Routenliste** (→ Phase 8), dafür **Kämpfe** (Arenen, Rivale, Galaktik,
+    Top Vier) und **Friedhof**. Testbilder A/B/C → Nico wählte **C „Dein Weg“**. Danach auf Nicos Wunsch: nächster Kampf
+    **immer ganz oben**, Geschafftes eingeklappt (aufgeklappt ebenfalls als Weg), **Champ-Titel** erkannt (`gameClear`).
+    Gebaut, von Nico getestet, committet (06.12.). Details „Was gebaut ist (Phase 5)“.
+  - Neu in Abschnitt 10: **Verschwunden ≠ Verlust** im Duo (Link kam nicht zustande / doppelte Fossilien) – für Phase 7.
 - **Als Erstes in der neuen Session:**
-  1. Prüfen, ob in `%APPDATA%\PokeHubEmu\runs\` noch der **Testspiel-Run** liegt (Spielzeit ≈ 56:45, `start` mit 49 Pokémon
-     am 03.12. 17:14) – Nico hatte die App beim Commit noch offen, er sollte sie schließen und dann wegräumen lassen. Falls
-     noch da: Nico kurz fragen, dann in den Scratchpad verschieben (nie bei offener App – sie schreibt die Datei sonst neu).
-  2. Phase 5 planen (unten).
-- **Danach:** Phase 5 (Run-Dashboard: Begegnungen pro Route erst von Hand, Friedhof, Bilanz). Erst planen und Nico zeigen;
-  bei neuer Gestaltung erst Testbilder (Nico will größere Designs vorher sehen, gern mehrere Varianten zur Auswahl).
+  1. ~~Run-Seite testen + committen~~ ✓ erledigt (06.12.).
+  2. **Story-Marker einbauen** (← **JETZT dran**, Tabelle 8.4; großer Schritt → erst Plan zeigen):
+     - `gen-data-pt.mjs`: je Story-Kampf ein Feld `done` (`{var: 0x40xx, min: n}` | `{flag: n}` | `{badge: b}`), Nummern
+       aus `cache/pokeplatinum/generated/vars_flags.txt` per Namen auflösen (nicht von Hand); Speersäule: beide Einträge
+       (19, 20) mit demselben Marker.
+     - `core/save_block`: `pt::VARS = 0xDAC`, `pt::FLAGS = 0xFEC`, `readVar(general, nr)`, `readFlag(general, nr)`;
+       `trainerDefeated(general, id)` = Flag `0x550 + id` (für später: Nachspiel, Routenliste).
+     - `nextFight`: statt „alles bis zur letzten Arena“ den **ersten Kampf, dessen Marker nicht erfüllt ist** (Orden für
+       Arenen, `gameClear` → alles). Cap/Team-Leiste laufen über `capFrom(nextFight)` automatisch mit.
+     - Bridge braucht die Rohbytes des General-Blocks (`LiveSave::general`) bzw. die Marker-Ergebnisse in `SaveContents`.
+     - Tests: `fights-test` erweitern (Testspiel → alles erfüllt; künstlich Bits löschen → richtiger nächster Kampf;
+       Top-Vier-Flags gelöscht + 8 Orden + Liga-Rivale → Herbaro).
+  3. Danach **Nachspiel** (Nicos Wunsch): nach dem Champ-Titel anklicken, ob es weitergeht → 11 Nachspiel-Kämpfe als Weg
+     (Details „Was gebaut ist (Phase 5)“). Marker dafür vorher genauso in pret suchen (Kampfareal, Kahlberg, Revanchen).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `6d23ecb6` („Projektgedächtnis: Stand nach 4b“). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
+  Auf GitHub bis „Projektgedächtnis: Stand nach 5“ (direkt nach `862f0cb5`). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
   - Testspiel und Nicos echter Run haben **denselben Trainer** (Nico, ID 13706/52857) → dieselbe Run-Datei.
@@ -610,7 +682,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     (Spielzeit steht) → Fotos mit `shot.sh` schreiben nie in Nicos Runs.
   - Run-Ordner: `APPDATA` fehlt, wenn aus MSYS2 gestartet → Fallback `%USERPROFILE%\AppData\Roaming` (sonst zwei Orte).
   - Live-Daten (Team, Verlauf, Kampf) kann nur Nico im Spiel testen – ich habe keinen Controller. Aussehen prüfe ich per
-    `previewRun`/`previewLog` und simulierten Klicks (`SHOT_CLICKS`).
+    `previewRun`/`previewLog`/`previewRunPage` und simulierten Klicks (`SHOT_CLICKS`). Run-Seite mit Testspiel:
+    `SHOT_ROM=../testspiel/…nds SHOT_DELAY=4500 scripts/shot.sh <png> run '{}' [scroll]` (Champ-Titel → alles geschafft;
+    8-Orden-Fall per `'{"previewRunPage":{"next":22,"capLevel":53,"hasRun":true}}'`; „geschafft“ aufklappen = Klick
+    auf die Zeile, Champ-Fall `SHOT_CLICKS="200,306@3000"`).
 
 ### Was gebaut ist (Phase 1–2)
 - **melonDS-Code** – nur diese Stellen, alle mit `// PokéHub` markiert: `CMakeLists.txt` (`add_subdirectory(src/nuzlocke)`),
@@ -723,6 +798,39 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   Forschungsnotiz 14). Neu `Locator::runSave()` (nur Stand der gewählten, laufenden Kopie), Session benutzt nur den.
   Szenario „Titelbild → Weiter“ in `locator-test` (jetzt 28 ok).
 
+### Was gebaut ist (Phase 5)
+- **Daten:** `fights` in `pt-original.json` (28 Story-Kämpfe aus Hub `Bosse/bosses.json` `story`, pret-Trainer-IDs je Starter,
+  höchstes Gegner-Level – in allen Starter-Varianten gleich, deutsche Klasse/Name aus Hub `Karte/trainer-classes.js`,
+  Cap-Index = Arenen + Top Vier + Champ der Reihe nach = `levelCaps`, Orden-Bit aus Hub `SaveViewer/hub-save.js` `badges`
+  mit Stadt gegen den Kampfort geprüft). `GameData::fights` (`Fight`), `nextFight(d, badges, champion)` (alles bis zur
+  letzten geschafften Arena; **Champ-Titel** `TrainerInfo::gameClear` → alle geschafft – Nicos Testspiel hat ihn, erst
+  übersehen), `capFrom(d, from)` (nach dem Champ: kein Cap, Team-Seite blendet die Leiste aus). Test `fights-test` (8 ok).
+- Nach Nicos 1. Blick (04.12.2026): **der nächste Kampf steht immer ganz oben** – „Dein Weg“ beginnt bei „DU BIST HIER“,
+  darunter die offenen; geschaffte Kämpfe eingeklappt („✓ 22 Kämpfe geschafft · anzeigen“, aufgeklappt als schmale Liste
+  in Spielreihenfolge mit Orden). Team-Leiste: „(Top Vier)“ nicht mehr beim Champ.
+- Nach Nicos 2. Blick: aufgeklappte geschaffte Kämpfe **auch als Weg** (Baustein `PathStep`: blaue Linie, Orden farbig,
+  Trainer grau) statt Häkchen-Liste – gebaut und fotografiert (Champ-Fall und 8-Orden-Fall).
+- **Nachspiel (Nico):** Nach der Liga (Champ-Titel) soll man **anklicken können, ob es weitergeht** → dann die 11
+  Nachspiel-Kämpfe aus Hub `bosses.json` `post` als Weg (Kampfareal, Kahlberg, Top-Vier-/Champ-Revanche, Rivale
+  Überlebensareal). Wahl im Run speichern (`RunState`, Warteschlange wie `reviveMon`). Erst zusammen mit den
+  Trainer-Flags bauen – ohne sie kann die App im Nachspiel nichts abhaken (keine Orden mehr).
+- **Bridge:** `Hub.runPage` (`buildRunPage`: Kämpfe mit Rivalenname aus dem Spielstand, `next`, `capLevel`, Orden in
+  Arenen-Reihenfolge, Bilanz Pokémon/Tot/Verschwunden, Friedhof neueste zuerst, Verschwundene). `Hub.run.cap` jetzt über
+  `capFrom(nextFight)` – gleiche Logik wie die Run-Seite, Ergebnis wie bisher (Test „Cap nach 0 … 8 Orden“).
+- **QML:** `RunPage` (Variante C: Kopf mit Trainer-Bild + großem Cap, Orden, Bilanz; „Dein Weg“ = senkrechte Linie, Orden
+  als Knoten, „DU BIST HIER“, geschaffte Trainer grau, Trainer-Bild als 48-px-Ausschnitt in Originalgröße; Friedhof als
+  Gräberfeld, 4 Spalten). Trainer-Bilder online aus dem Hub: `https://nicoczieczor.github.io/Pokemon-Hub/Bosse/sprites/
+  <klasse klein>.png` (80 × 80). Startseite „Mein Spiel → Run“ (zeigt den nächsten Kampf + Cap), `icons/run.svg`.
+  Foto-Hook `previewRunPage` (überschreibt einzelne Felder von `Hub.runPage`).
+- Foto-Modus: Scrollen (`POKEHUB_SHOT_SCROLL`) jetzt 400 ms **vor** dem Foto und nach einmal Zeichnen – vorher bei 500 ms,
+  da standen spät kommende Daten (Hub.runPage) noch nicht in der Seite.
+- **Trainer-Flags → gelöst 06.12.2026 (8.4):** Das Flag-Feld liegt doch bei PKHeX' `0xFEC`; die frühere Suche fand nichts,
+  weil **Story-Kämpfe kein Trainer-Flag setzen** (dort alles 0), sondern eigene Marker. Einbau = Schritt 2 in „Kurz“.
+- **Routenliste (für Phase 8, Recherche fertig):** Hub `locations.js` `encounterList('platin')` (67 Orte, Reihenfolge
+  `LOCATION_ORDER`), Zuordnung Fangort → Route wie Hub `SaveViewer/main.js` `duoRoute()` (Starter → „Starter-Pokémon“,
+  Ei-Ort vor Fangort, Aliasse `DUO_ROUTE_ALIAS.pt`). Ohne passenden Fangort-Namen: Starter, Turm der Ruhenden (im Spiel
+  „Route 209“), Sendeturm / Geschenk, Wandernde → Umhängen von Hand nötig.
+
 ### Werkzeuge & Abläufe
 - Bauen: `scripts/msys.sh "cmake --build build -j\$(nproc)"` (dauert → ggf. im Hintergrund, nach `error` filtern). Nur Kern:
   `--target nuzlocke_check`. Starten: `scripts/start-pokehub.cmd`. Log: `build/pokehub.log` (pro Start neu).
@@ -748,7 +856,9 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 - `.sav` schnell prüfen: Node lädt Hub `data-pt.js` per `vm` (`window.PT_DATA`) und `pt-save.js` per `require` → `PtSave.parse(buf, D)`.
 - Fixtures (`melonDS/fixtures/`, nicht in Git, je 4 MB Main-RAM): `test-phase1.bin` (Testspiel kurz nach dem Laden, 2 Kopien
   A/B), Kampf-Dumps vom 03.12.2026 `IMKAMPF`, `kampf-besiegt`, `kampf-start`, `kampf-schaden` (Rossana 118/158),
-  `nach-kampf`, `nach-kampf-spaeter` – benutzt von `locator-test`, `battle-test`, `tracker-test`, `run-test`.
+  `nach-kampf`, `nach-kampf-spaeter` – benutzt von `locator-test`, `battle-test`, `tracker-test`, `run-test`;
+  `vor-trainer`/`nach-trainer` (06.12., Trainer-Flag, 8.4). Diff-Skript für Dumps war nur im Scratchpad – bei Bedarf neu
+  (General-Block der Live-Kopie byteweise vergleichen, Adresse per `nuzlocke_check … ram <dump>`).
 - Alle Kern-Prüfungen auf einmal: `build/nuzlocke_check.exe src/nuzlocke/data/pt-original.json <test> …` mit
   `locator-test fixtures/test-phase1.bin`, `battle-test fixtures`, `tracker-test fixtures`, `run-test fixtures`;
   Hub-Gegenproben `node tools/pokehub/check-save.mjs --hub … <.sav> [--ram …] [--random 40 <vorlage.sav>]` und die alten
@@ -795,22 +905,23 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   Für andere Spiele zeigt die Startseite einen Hinweis. Später je Spiel eine Datendatei `<spiel>-original.json` (HG/SS aus
   pret/pokeheartgold + Hub `Karte/hgss.json`; S/W über PokeAPI + Hub `Karte/unova*.json`). RAM-Tracking ist ebenfalls spielabhängig.
 
-### Nächster Schritt: 4c testen lassen, dann Phase 5
-**Testanleitung 4c für Nico** (am besten mit dem Testspiel; danach dessen Run-Datei wegräumen, siehe „Kurz“):
-1. App starten, Testspiel laden, „Weiter“, PokéHub öffnen.
-2. **Team:** oben „Level-Cap 53 · Herbaro (Top Vier)“ + „▲ … Pokémon sind drüber“; Level über 53 orange mit ▲.
-3. Pokémon fangen → **Startseite → Verlauf**: grüne Karte „GEFANGEN“ (Sprite, Name, Lv, Route, Ball), darunter „Start: Run begonnen“.
-4. Pokémon im Kampf K.O. → Verlauf: rötliche Karte „☠ TOT“; Team: dunkle Kachel „☠ TOT“, „Gestorben mit Lv …“.
-5. Pokémon-Center → bleibt tot.
-6. Totes Pokémon antippen → „Zurücknehmen“ → bestätigen → nach ≈ 1 s wieder normal, im Verlauf Karte „ZURÜCKGENOMMEN“.
-7. Verlauf auf „Alles“ → Level-Ups als schmale Zeilen. Optional: freilassen + 30 s spielen → „Verschwunden: …“.
-(Orden-Karte mit echtem Orden-Bild sieht man erst im echten Run beim nächsten Orden – Testspiel hat alle 8.)
+### Nächster Schritt: Story-Marker einbauen (8.4) – Plan in „Kurz“, Schritt 2
+Danach Testanleitung analog zur Run-Seite unten, plus: echter Run / Stand mit 8 Orden ohne Champ → „DU BIST HIER“ springt
+mit jedem Top-Vier-Sieg weiter; nach Betreten des Liga-Centers wieder bei Herbaro.
 
-**Phase 5 – Run-Dashboard (Windows), Eckpunkte für den Plan:**
-- Begegnungen pro Route: zuerst von Hand markieren (Routenliste aus Hub `locations.js`, Platin), später automatisch (Phase 8).
-- Friedhof: Tote aus dem Run (Art, Spitzname, Level, wann), ggf. „Schuld“ wie im Duo-Format (`killedBy`, Phase 7).
-- Bilanz: Fänge, Tote, Verschwundene, Orden, Level-Cap. Vorlage Hub `RunDashboard/` (dort auch `checkpoint` für die Top Vier).
-- Kleinkram, falls Zeit: Datenquelle-Wahl speichern; Fangrate-Seite auf `MonPicker` umstellen.
+**Testanleitung Run-Seite (Phase 5, von Nico am 06.12. bestanden)** (Testspiel; danach dessen Run-Datei wegräumen):
+1. App starten, PokéHub öffnen (noch ohne Spiel) → „Mein Spiel → Run“: Kopf „Rivale Barry, Route 201“, Hinweis
+   „Starte dein Spiel …“, darunter der Weg mit allen 28 Kämpfen, nichts abgehakt.
+2. Testspiel laden (hat den **Champ-Titel**), „Weiter“, ein paar Sekunden laufen → Run-Seite: Kopf „Geschafft – Alle
+   Story-Kämpfe gewonnen“, kein Cap, alle 8 Orden farbig, Bilanz mit Zahlen; „✓ 28 Kämpfe geschafft · anzeigen“ klappt die
+   Liste auf. (Ohne Titel, z. B. echter Run mit 8 Orden: „DU BIST HIER“ ganz oben beim Rivalen an der Liga, Cap 53.)
+3. Team-Seite: keine Cap-Leiste, keine ▲ mehr (nach dem Champ gibt es keinen Cap).
+4. Ein Pokémon K.O. gehen lassen → Friedhof auf der Run-Seite zeigt es (rötlich, ☠ Lv, Fangort); Tot-Zahl im Kopf +1.
+5. Trainer-Bilder/Orden laden beim ersten Mal kurz aus dem Netz.
+Bekannt: Rivale an der Liga/Top Vier werden erst mit den Story-Markern (8.4) einzeln abgehakt.
+
+**Kleinkram, falls Zeit:** Datenquelle-Wahl speichern; Fangrate-Seite auf `MonPicker` umstellen; Gegner-Level der Kämpfe
+aus der ROM (Randomizer kann Trainer-Level ändern – Hub `Bosse/rando.js` liest sie aus der ROM).
 
 ### Offene Entscheidungen (Nico fragen, wenn sie relevant werden)
 - Fork evtl. umbenennen (z. B. `PokeHub-Emu`) – dann `git remote set-url origin …`.
@@ -825,8 +936,11 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   Geschenke …), sie zeichnet nur auf und zeigt an. Entscheidungen treffen die Spieler.
 
 ### Bekannte Probleme / Grenzen
-- Level-Cap nach 8 Orden = erster der Top Vier (Herbaro 53); Fortschritt in der Top Vier wird nicht erkannt (Hub nutzt dafür
-  einen manuellen `checkpoint`).
+- Fortschritt in den Kämpfen kennt die App bisher nur über **Orden** und den **Champ-Titel**: Nach 8 Orden ohne Titel steht
+  „Du bist hier“ beim Rivalen an der Liga und der Cap bei Herbaro 53, egal wie weit man in der Top Vier ist → Story-Marker
+  (8.4, Abschnitt „Kurz“, Schritt 2). Gegner-Level der Kämpfe sind Originalwerte (Randomizer kann sie ändern).
+- Foto-Läufe mit `SHOT_ROM` hinterlassen evtl. Diagnose-Dumps `fixtures/auto-kein-stand-*.bin` (Titelbild: Ladepuffer
+  ändert sich, Locator „hängt“ ≥ 5 s) – vermutlich so entstanden `auto-kein-stand-20339.bin` (04.12., 12:41); harmlos.
 - Tod ohne Ort (Map-ID noch unbekannt, 8.3) – nur Level und Spielzeit.
 - Box-Level kommt aus den Original-Wachstumskurven (der Run-Worker bekommt die Originaldaten); bei Randomizern mit
   geänderter Wachstumskurve wäre das Level in Boxen evtl. falsch (nur Anzeige).
