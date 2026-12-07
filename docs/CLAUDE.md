@@ -135,7 +135,8 @@
 | `session` ✓ | eine pro Emulator-Instanz: RAM-Kopie alle 15 Frames → Hintergrund-Thread (Locator + Run) → Schnappschüsse |
 | `tracker` ✓ | zwei Abzüge vergleichen → Ereignisse (Port von Hub `live-diff.js`) |
 | `run_state` ✓ | dauerhafter Run: Fänge, Tote (bleiben tot), Verschwundene, Protokoll; JSON + events.jsonl |
-| `soul_link` | Paarbildung (Port von Hub `SaveViewer/soul-link.js`) – Phase 7 |
+| `soul_link` ✓ | Paarbildung (Port von Hub `SaveViewer/soul-link.js`) – Phase 7a |
+| `duo_state` ✓, `duo_client` ✓ | geteilter Duo-Stand (Seite, prüfen, zusammenführen) · Supabase-Protokoll als Zustandsautomat ohne Netz (7b) |
 | Daten (`data/pt-original.json`) ✓ | Namen, Orte, Typen, Zeichentabelle, Level-Caps – **generiert** (`tools/pokehub/gen-data-pt.mjs`), nie von Hand |
 | `type_calc`, `catch_calc`, `damage_calc`, `pokedex` ✓ | Rechner-/Seiten-Logik einmal in C++ → Windows direkt, Android per JNI. Nur die Oberfläche doppelt |
 | `game_data`, `games`, `nds_rom`, `rom_data` ✓ | Spieldaten (eingebaut oder aus der ROM), Spielerkennung am ROM-Code |
@@ -594,6 +595,20 @@ Android-App. Paarbildung als C++-Port (`soul_link`), Sync über einen eigenen Cl
 - Clients: anonyme Anmeldung, REST/RPC + Realtime-WebSocket (Phoenix-Protokoll). Desktop braucht dafür **Qt WebSockets**
   (`mingw-w64-ucrt-x86_64-qt6-websockets`, Stand 07.12. **nicht** installiert), Android OkHttp (hat WebSocket).
   Netzwerk nie im Emu-Thread. Bauplan Phase 7: Abschnitt 15.
+- **So gebaut (7b, `core/duo_client`):** Plattform führt nur `takeRequests()` aus (HTTP, WebSocket öffnen/senden/
+  schließen) und meldet `httpDone`/`ws…`/`tick(Unix-ms)` zurück. Auth `POST /auth/v1/signup` (`{"data":{}}`),
+  Auffrischen `POST /auth/v1/token?grant_type=refresh_token` 5 min vor Ablauf (Refresh-Token rotiert → sofort in die
+  Datei); RPCs per PostgREST `POST /rest/v1/rpc/<name>` (Fehler = 400 mit `message` = SQL-`raise`, abgelaufen = 401),
+  Laden `GET /rest/v1/duo_sessions?id=eq.<id>&select=state,rev`. Realtime `wss://…/realtime/v1/websocket?apikey=…&vsn=1.0.0`
+  (JSON-Objekte `{topic, event, payload, ref, join_ref}`), Kanal `realtime:pokehub-duo-<id>` (eigener Name, nicht der
+  der Website), `phx_join` mit `config` (broadcast self:false, presence key = Geräte-Kennung, postgres_changes UPDATE)
+  + `access_token`, Heartbeat `phoenix`/`heartbeat` alle 25 s (keine Antwort bis zum nächsten → neu verbinden),
+  neues Token → Event `access_token`. Broadcast `live` = `{slot, battle, party: [{key, hp, maxHp, status, lv}]}`.
+  Speichern: echte Änderung der eigenen Seite nach 2 s, nur KP/Status spätestens nach 30 s, Spielzeit allein nie,
+  Pins nach 0,4 s. Neue Kennung (Refresh-Token weg) → erst nach 2½ min mit `p_takeover` den eigenen alten Platz holen.
+- **Supabase/Cloudflare antwortet zeitweise mit 526** (Invalid SSL certificate) – am 07.12. zweimal hintereinander
+  beim Anmelden, curl/Node kurz danach ok. Client behandelt 5xx wie „kein Netz“; Erstellen/Beitreten versucht es
+  2× still nach 1,5 s, sonst Fehler „offline“.
 
 ### 10.1 Begegnungen & gesperrte Familien – Regeln von Nico und Freund (07.12.2026)
 Für „Erstbegegnung automatisch“ (Phase 8). Die App **zeigt an, erzwingt nichts** (Gentlemen's Agreement, 15 „Geklärt“).
@@ -672,6 +687,8 @@ Für „Erstbegegnung automatisch“ (Phase 8). Die App **zeigt an, erzwingt nic
      gefallen/= Wert) – für die Map-ID (Phase 8): Snapshot auf Route 201 → nach Route 202 laufen → „geändert“ → zurück → „gleich wie A“.
 3. **Unit-Tests ohne Emulator:** ✓ in `nuzlocke_check` (eigene kleine `expect`-Prüfungen, kein Framework): `locator-test`,
    `battle-test`, `tracker-test`, `run-test` (mit `fixtures/` zusätzlich Nicos Dumps). Tests laufen auf Nicos PC; Dumps nie committen.
+   Netz-Protokolle genauso: `duoclient-test` spielt den Duo-Client gegen einen in C++ nachgebauten Supabase-Server
+   durch (`tools/duo_client_test.cpp`); echt gegen Supabase über `duo-pipe` + `tools/pokehub/duo-partner.mjs`.
 4. **Hub-Logik mit Node gegenprüfen:** `pt-save.js` lässt sich direkt in Node laden (UMD). Für jedes C++-Feld einmal denselben Dump/
    dieselbe `.sav` mit Node und mit C++ decodieren und vergleichen.
 5. **Datentabellen generieren:** ✓ `tools/pokehub/gen-data-pt.mjs` → `src/nuzlocke/data/pt-original.json` (Quellen und Aufruf in
@@ -707,6 +724,9 @@ Für „Erstbegegnung automatisch“ (Phase 8). Die App **zeigt an, erzwingt nic
 - Kein `--force`-Push auf `master`, ohne Nico zu fragen.
 - `PauseLostFocus` (melonDS-Option): pausiert das Spiel, wenn das Hauptfenster den Fokus verliert → darf bei PokéHub-Seiten nie greifen (4.1).
 - Tests nur mit Kopien in `C:\dev\pokehub\testspiel\` – melonDS schreibt die `.sav` neben die ROM.
+- **`nuzlocke_check.exe` braucht die MSYS2-DLLs** (`libstdc++-6.dll` …, `C:\msys64\ucrt64\bin`). Aus Git Bash
+  findet es sie, aus Nicos PowerShell nicht → bricht stumm mit `0xC0000135` ab (07.12. beim Test 7b passiert).
+  `duo-partner.mjs` ergänzt den Ordner selbst; andere Aufrufe aus PowerShell: PATH ergänzen oder Git Bash nehmen.
 - **Kern muss auch mit clang (NDK) bauen:** clang lehnt z. B. `int` → `double` in `{…}`-Listen ab, GCC nicht. Vor dem
   Sync schnell prüfen (≈ 1 min, ohne Gradle): `for f in src/nuzlocke/core/*.cpp; do $NDK/bin/clang++.exe
   --target=x86_64-none-linux-android24 --sysroot=$NDK/sysroot -std=c++17 -fsyntax-only -Isrc -DANDROID $f; done`
@@ -766,7 +786,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 | **4 Events** ✓ | `tracker`, `run_state`, `events.jsonl`, Fang/Tod/Entwicklung/Ei/Verschwunden; Tot-Markierung, Level-Cap, Seite „Verlauf“ | Fang auf Route X erscheint automatisch mit richtigem Ort; K.O. bleibt nach Pokémon-Center tot |
 | **5 Live-Seiten (Windows)** ✓ (Run-Seite + Story-Marker 06.12.; Nachspiel gestrichen) | Run-Seite: nächster Kampf + Cap, Orden, Bilanz, 28 Story-Kämpfe als „Weg“, Friedhof (Nico 03./04.12.2026: **keine Routenliste** – ans Ende, Phase 8); Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
 | **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** ✓ (getestet) PokéHub als Vollbild über dem Spiel + Pokéball-Knopf/Controller-Taste, Startseite · **6f** Nachschlage-Seiten (6f1 ✓ Typen, 6f2 ✓ Pokédex + Pokémon, 6f3 ✓ Fangrate + Schaden) · **6g** ✓ Live-Seiten (6g1 Team + Boxen, 6g2 Run + Verlauf, 6g3 Daten aus dem Spiel/ROM mit Schalter) · **6h** ✓ In-App-Update (0.6.1/0.6.2, 07.12.): Versionsvergleich repariert, Release = Version hochzählen, App aktualisiert sich selbst (7) · **6i** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
-| **7 Duo live** (Plan 07.12.2026, `C:\Users\Cziec\.claude\plans\glittery-sauteeing-candle.md`) | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod. **7a** ✓ (07.12.) Kern `soul_link` (Port Hub) + `duo_state` (Seite, prüfen, zusammenführen) · **7b** Kern `duo_client` (Protokoll als Zustandsautomat ohne Netz: Auth, RPCs, Realtime mit Broadcast für KP) + Node-Testpartner · **7c** Android Transport (OkHttp) + Duo-Seite Teil 1 (verbinden, beide Teams live) · **7d** Android Paare, Warnungen, Partner wählen, Shiny · **7e** Windows (Qt WebSockets, `DuoPage.qml`) · **7f** Abnahme beide, Release 0.7.0 | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten; KP im Kampf ≤ 1 s beim Partner |
+| **7 Duo live** (Plan 07.12.2026, `C:\Users\Cziec\.claude\plans\glittery-sauteeing-candle.md`) | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod. **7a** ✓ (07.12.) Kern `soul_link` (Port Hub) + `duo_state` (Seite, prüfen, zusammenführen) · **7b** ✓ (gebaut 07.12., echt gegen Supabase geprüft) Kern `duo_client` (Protokoll als Zustandsautomat ohne Netz: Auth, RPCs, Realtime mit Broadcast für KP) + Node-Testpartner · **7c** Android Transport (OkHttp) + Duo-Seite Teil 1 (verbinden, beide Teams live) · **7d** Android Paare, Warnungen, Partner wählen, Shiny · **7e** Windows (Qt WebSockets, `DuoPage.qml`) · **7f** Abnahme beide, Release 0.7.0 | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten; KP im Kampf ≤ 1 s beim Partner |
 | **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf) **+ gesperrte Familien nach Nicos Regeln (10.1), subtil im Overlay** (≈ 3–4 Schritte; Nico fand die Idee gut, 07.12.), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
 
 **Forschungsnotizen** (hier eintragen, was im RAM gefunden wurde – mit Spielversion/Sprache und Methode):
@@ -833,9 +853,20 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
+- **Stand 07.12.2026, ≈ 21:45 – 7b fertig** (Kern `duo_client` + Fake-Server-Test + Pipe-Modus + `duo-partner.mjs`,
+  Details „Was gebaut ist (Phase 7)“ → 7b). **Nicos Test bestanden** (zwei `duo-partner`-Terminals in PowerShell,
+  Session `IVXSXK`: beide online, KP live beim Partner – erst nach dem PATH-Fix, siehe 12). Alle Kern-Tests grün
+  (`duoclient-test` 56 ok), Soul-Link-Hub-Vergleich 0 Abweichungen, NDK-clang ok, Desktop baut komplett, echt gegen
+  Supabase geprüft, Android-x86_64-Probe-Build ok (2 min). Committet + gepusht: Desktop (Kern, Tests, Skript,
+  `docs/CLAUDE.md`) und Android (Kern-Kopie, kein Release) – Hashes in „Git“ unten.
+  **Als Nächstes: 7c** (Android: `DuoTransport` mit OkHttp – HTTP + WebSocket, Pumpe alle 250 ms, solange der
+  Emulator läuft –, JNI, Duo-Seite Teil 1: erstellen/beitreten, Code teilen, beide Teams mit KP live, online-Punkt;
+  Live-KP des Partners nur zeigen, solange er online ist; Test im AVD gegen `duo-partner.mjs`). Vorher kurz Plan zeigen.
+  CI von Android `021ec47f` (7a) grün (lief verzögert an).
 - **Stand 07.12.2026, abends – 7a fertig** (Kern `soul_link` + `duo_state`, Details „Was gebaut ist (Phase 7)“).
   Nicos Test bestanden („Jo“). Alle Kern-Tests grün, Hub-Vergleich 20 000 Fälle 0 Abweichungen, NDK-clang ok.
-  Committet + gepusht: Desktop (Kern + Tests + `docs/CLAUDE.md`), Android (Kern-Kopie, kein Release).
+  Committet + gepusht: Desktop `63af4a6c` (Kern + Tests + `docs/CLAUDE.md`), Android `021ec47f` (Kern-Kopie, kein
+  Release; x86_64-Probe-Build vorher ok, 5½ min). CI-Lauf von `021ec47f` bei Gelegenheit prüfen.
   **Als Nächstes: 7b** (Kern `duo_client`: Protokoll als Zustandsautomat ohne Netz + Node-Testpartner, Plan-Datei).
   6i wartet weiter auf den Freund. Plan Phase 7 (Nico OK 07.12.): `C:\Users\Cziec\.claude\plans\glittery-sauteeing-candle.md`
   (Schritte 7a–7f auch in 14), Entscheidungen in **10**.
@@ -1028,10 +1059,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), Branch `master`, auf GitHub bis `3ca451f2` (Version 0.6.3). Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano), Branch `master`, auf GitHub bis `021ec47f` (7a Kern-Kopie, Version weiter 0.6.3). Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `2771abba` („Projektgedächtnis: Anleitung für den Freund …“). **Commit + Push ohne Rückfrage**
+  Auf GitHub bis `63af4a6c` („PokéHub 7a: Soul-Link-Paare …“, inkl. `docs/CLAUDE.md`). **Commit + Push ohne Rückfrage**
   (Abschnitt 2, außer Zerstörerischem).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
@@ -1236,7 +1267,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   (General-Block der Live-Kopie byteweise vergleichen, Adresse per `nuzlocke_check … ram <dump>`).
 - Alle Kern-Prüfungen auf einmal: `build/nuzlocke_check.exe src/nuzlocke/data/pt-original.json <test> …` mit
   `locator-test fixtures/test-phase1.bin`, `battle-test fixtures`, `tracker-test fixtures`, `run-test fixtures`,
-  `fights-test ../testspiel/Platin-Random-2026-10-27-0054.sav fixtures`, `duo-test ../testspiel/…sav`;
+  `fights-test ../testspiel/Platin-Random-2026-10-27-0054.sav fixtures`, `duo-test ../testspiel/…sav`, `duoclient-test`;
   Hub-Gegenproben `node tools/pokehub/check-save.mjs --hub … <.sav> [--ram …] [--random 40 <vorlage.sav>]`,
   `node tools/pokehub/check-soullink.mjs --hub … [anzahl] [seed]` und die alten
   `check-types/-catch/-damage.mjs`. Seiten-JSON ansehen: `nuzlocke_check … view speciesDetail '{"id":479,"form":0}'`.
@@ -1320,6 +1351,36 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     verfälschtem Hub-Ergebnis schlägt an).
 - **Noch offen für später (7d):** Shiny-Lock in der Oberfläche durchsetzen (`locks` werden gespeichert/zusammengeführt,
   aber noch nirgends geprüft); `soul::link` kennt keine Locks.
+- **7b (07.12.2026, abends, Kern ohne Netz, App unverändert):**
+  - `core/duo_client.{h,cpp}` (`duo::Client`, Protokoll in Abschnitt 10 „So gebaut“): Bedienung `create`, `join(code)`
+    (Leerzeichen/Kleinschreibung egal, Unsinn ohne Anfrage → `not_found`), `leave` (ohne letztes Speichern),
+    `setMySide(side, inBattle)` (bei jedem Live-Stand), `setPins(pins, locks)`; Ausgabe `status()` = `{state:
+    idle|busy|online|offline, busy, error: not_found|full|too_many|website|lost|offline|failed, code, lastCode, slot,
+    partnerOnline, pending}`, `shared()`, `partnerLive()`, `revision()`. `step()` entscheidet nach jedem Ereignis, was
+    als Nächstes zu senden ist (Anmelden → Wünsche → Mitgliedschaft → Laden → Speichern → Lebenszeichen → Realtime).
+    Datei (`storePath`): Geräte-Kennung, Tokens, Session/Platz, letzter Datenbank-Stand + eigener Stand + „ausstehend“
+    (Merge nach Neustart). Website-Session beim Beitreten → gleich wieder verlassen, Fehler `website`.
+    `HUB_SUPABASE_URL`/`HUB_SUPABASE_ANON_KEY` im Header (= Hub `Duo/main.js`, geprüft).
+    `LiveTeam` + `liveToJson`/`liveFromJson` (geprüft) / `liveFromSide`.
+  - Tests: `duoclient-test` (56 Prüfungen, Fake-Server nach `duo-setup.sql` inkl. Plätze/Übernahme/Fehlversuche/RLS,
+    Realtime mit Presence/Broadcast/Heartbeat): erstellen, beitreten, KP live + Takt, Spielzeit allein, Konflikt →
+    zusammenführen, Netz weg, Token 1 h/401/ungültig → neue Kennung + Platz, Neustart mit Ausstehendem, voll,
+    unbekannt, Website, 526-Aussetzer, Heartbeat tot, Verlassen + erneut. Gegenprobe: Zusammenführen abgeschaltet →
+    5 Fehler. Pipe-Modus `nuzlocke_check … duo-pipe <store|-> [<.sav>]` (`tools/duo_pipe.cpp`) +
+    `tools/pokehub/duo-partner.mjs` (README dort).
+  - **Echt gegen Supabase (07.12., ≈ 21:00):** zwei Partner-Prozesse, Session `SV3MPG` (Testspiel-Seiten, beide wieder
+    ausgetreten, Zeile bleibt in der Datenbank): Anmelden, Erstellen, Beitreten, Realtime, Presence beidseitig,
+    Seite nach 2 s beim anderen, KP im Kampf alle 2 s live beim Partner, Verlassen – alles ok. Dabei ≈ 4 anonyme
+    Test-Nutzer angelegt (auch durch curl-/Node-Proben beim 526).
+
+### Testanleitung 7b (für Nico, ≈ 5 min – App unverändert)
+1. `scripts/start-pokehub.cmd`, Testspiel laden, „Weiter“, PokéHub kurz durchklicken → alles wie vorher.
+2. Optional, zum Zuschauen: zwei Terminals in VS Code (PowerShell geht auch) im Ordner `C:\dev\pokehub\melonDS`:
+   `node tools/pokehub/duo-partner.mjs --create --sav ../testspiel/Platin-Random-2026-10-27-0054.sav` → zeigt CODE,
+   im zweiten `node tools/pokehub/duo-partner.mjs --join ABC123 --sav ../testspiel/sicherung-56h-champ.sav --battle`
+   (ABC123 durch den Code ersetzen – in PowerShell nie `<…>` tippen, `<` ist dort eine Umleitung).
+3. Erwartet: beide „online · Partner online“, im ersten Terminal „Partner live: …“ mit sinkenden KP alle 2 s.
+   Beenden mit `leave` + Enter, dann `quit` (oder Strg+C).
 
 ### Testanleitung 7a (für Nico, ≈ 2 min – App unverändert, nur prüfen, dass nichts kaputt ist)
 1. `scripts/start-pokehub.cmd`, Testspiel laden, „Weiter“.

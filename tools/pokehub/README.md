@@ -43,3 +43,24 @@ node tools/pokehub/gen-data-pt.mjs --pret ../cache/pokeplatinum --pokeapi ../cac
 
 Das Skript vergleicht Werte, Typen und Attacken mit `SaveViewer/data-pt.js` aus dem Hub und meldet Abweichungen.
 Bekannte, geprüfte Abweichungen (pret = Platin gewinnt) stehen in `KNOWN_DIFF` im Skript.
+
+## `duo-partner.mjs` – Duo-Testpartner (echter Client gegen Supabase)
+
+Lässt den Duo-Client aus `core/duo_client` (über `nuzlocke_check … duo-pipe`) echt gegen das Supabase des Hubs laufen.
+Node macht nur HTTP und WebSocket, das Protokoll ist derselbe C++-Code wie in den Apps. Gedacht als zweiter Spieler,
+wenn die App getestet wird und kein zweites Gerät da ist. Aus dem Repo-Ordner, nach dem Bauen von `nuzlocke_check`,
+Node 22+ (eingebautes `WebSocket`), aus Git Bash oder PowerShell (das Skript ergänzt `C:\msys64\ucrt64\bin` im PATH):
+
+```bash
+# Spieler 1: neue Session, zeigt den Code
+node tools/pokehub/duo-partner.mjs --create --sav ../testspiel/Platin-Random-2026-10-27-0054.sav
+# Spieler 2: beitreten (ABC123 = angezeigter Code) und einen Kampf spielen (Team-Platz 1 verliert alle 2 s KP)
+node tools/pokehub/duo-partner.mjs --join ABC123 --sav ../testspiel/sicherung-56h-champ.sav --battle
+```
+
+Weitere Optionen: `--store <datei.json>` (Anmeldung + Session merken, mit nur `--store` fortsetzen), `--seconds <n>`
+und `--leave` (nach n Sekunden verlassen). Während es läuft: `hit <platz> <schaden>`, `hp <platz> <kp>`,
+`faint <platz>`, `heal`, `leave`, `quit`. Jeder Start ohne `--store` legt einen neuen anonymen Supabase-Nutzer an.
+Die Session-Zeile bleibt nach dem Verlassen in der Datenbank (wird nach 180 Tagen ohne Änderung aufgeräumt).
+
+Ohne Netz geprüft wird derselbe Client mit `nuzlocke_check <daten.json> duoclient-test` (nachgebauter Server).

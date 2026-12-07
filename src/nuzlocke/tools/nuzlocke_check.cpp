@@ -11,6 +11,8 @@
 //   nuzlocke_check <daten.json> view <name> [<args-json>]   → eine Seiten-Ansicht aus core/hub_views (views::call)
 //   nuzlocke_check <daten.json> soullink <fälle.json>   → Soul-Link-Paare je Fall (Vergleich: check-soullink.mjs)
 //   nuzlocke_check <daten.json> duo-test [<test.sav>]   → Duo: Seite bauen, prüfen, zusammenführen, Paare mit Nicos Regeln
+//   nuzlocke_check <daten.json> duoclient-test           → Duo-Client gegen nachgebauten Supabase-Server (tools/duo_client_test.cpp)
+//   nuzlocke_check <daten.json> duo-pipe <store|-> [<.sav>]  → Duo-Client über stdin/stdout (Netz: tools/pokehub/duo-partner.mjs)
 
 #include <algorithm>
 #include <chrono>
@@ -44,6 +46,9 @@
 #include "nuzlocke/third_party/nlohmann/json.hpp"
 
 using namespace nuzlocke;
+
+int checkDuoClient();   // tools/duo_client_test.cpp
+int duoPipe(const GameData& data, const char* store, const char* savFile);   // tools/duo_pipe.cpp
 
 // Fälle aus einer JSON-Datei: [{ species, level, hp, falseSwipe, status: "none|sleep|other", firstTurn, dark,
 // diving, caught, turn }] → je Fall die Chancen aller Bälle in Spiel-Reihenfolge
@@ -1502,6 +1507,10 @@ int main(int argc, char** argv)
         return checkSoulLink(argv[3]);
     if (what == "duo-test")
         return checkDuo(*data, argc >= 4 ? argv[3] : nullptr);
+    if (what == "duoclient-test")
+        return checkDuoClient();
+    if (what == "duo-pipe" && argc >= 4)
+        return duoPipe(*data, argv[3], argc >= 5 ? argv[4] : nullptr);
     if (what == "view" && argc >= 4)
     {
         const nlohmann::json args = argc >= 5 ? nlohmann::json::parse(argv[4], nullptr, false) : nlohmann::json::object();
