@@ -668,7 +668,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 | **3 Team & Boxen** ✓ | `pk4`, `locator`, Datentabellen, Unit-Tests auf Dumps, Hypothese 8.3 prüfen, Team-Seite (3a–3c, erledigt 03.12.2026; KP auch im Kampf) | Team korrekt (deutsche Namen, Level, KP); Änderungen erscheinen in ≤ 1 s |
 | **4 Events** ✓ | `tracker`, `run_state`, `events.jsonl`, Fang/Tod/Entwicklung/Ei/Verschwunden; Tot-Markierung, Level-Cap, Seite „Verlauf“ | Fang auf Route X erscheint automatisch mit richtigem Ort; K.O. bleibt nach Pokémon-Center tot |
 | **5 Live-Seiten (Windows)** ✓ (Run-Seite + Story-Marker 06.12.; Nachspiel gestrichen) | Run-Seite: nächster Kampf + Cap, Orden, Bilanz, 28 Story-Kämpfe als „Weg“, Friedhof (Nico 03./04.12.2026: **keine Routenliste** – ans Ende, Phase 8); Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
-| **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** ✓ (getestet) PokéHub als Vollbild über dem Spiel + Pokéball-Knopf/Controller-Taste, Startseite · **6f** Nachschlage-Seiten · **6g** Live-Seiten · **6h** In-App-Update: Updater-Versionsvergleich reparieren (7), echtes Release `0.6.x` statt nur `pokehub-latest` → App meldet Updates selbst (Nico 07.12.: wichtig, weil später mehrere Spiele = viele Updates) · **6i** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
+| **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** ✓ (getestet) PokéHub als Vollbild über dem Spiel + Pokéball-Knopf/Controller-Taste, Startseite · **6f** Nachschlage-Seiten (6f1 ✓ Typen, 6f2 ✓ Pokédex + Pokémon, 6f3 Fangrate + Schaden) · **6g** Live-Seiten · **6h** In-App-Update: Updater-Versionsvergleich reparieren (7), echtes Release `0.6.x` statt nur `pokehub-latest` → App meldet Updates selbst (Nico 07.12.: wichtig, weil später mehrere Spiele = viele Updates) · **6i** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
 | **7 Duo live** | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten |
 | **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
 
@@ -736,8 +736,14 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
+- **Stand 07.12.2026, nachts (01:20) – 6f2 gebaut, im AVD geprüft, Nicos Test bestanden („klappt super“)** (Pokédex-Liste
+  mit Suche + Pokémon-Seite; Details „Was gebaut ist (Phase 6)“ → 6f2, Testanleitung 6f2).
+  **Committet + gepusht:** Android `fe429e40`, Desktop nur `docs/CLAUDE.md` („Projektgedächtnis: Stand nach 6f2“).
+  **Zuerst** CI von `fe429e40` prüfen (CI von 6f1 war grün). **Als Nächstes: 6f3** (Fangrate + Schaden; Vorlagen `CatchPage.qml`, `DamagePage.qml`,
+  `MonPicker.qml`, `Picker.qml`, `Stepper.qml`, `Toggle.qml`; Kern-Ansichten `catchChances`, `natureOptions`,
+  `abilityOptions`, `itemOptions`, `moveOptions`, `damageMove`, `damage`).
 - **Stand 07.12.2026, morgens – 6f1 fertig** (Typen-Seite + Typen ziehen + Tastatur-Fix, Nico OK).
-  **Committet + gepusht:** Android `564d18c5`, Desktop nur `docs/CLAUDE.md`. **Zuerst** CI von `564d18c5` prüfen.
+  **Committet + gepusht:** Android `564d18c5`, Desktop nur `docs/CLAUDE.md` (`109ff47c`). **Zuerst** CI von `564d18c5` prüfen.
   **Fokus Handy** (Nico, 4.1): Windows nicht mehr nachziehen. 6f ist in
   drei Teile geteilt (Nico OK): **6f1** Grundlage + Typen + Tastatur-Fix · **6f2** Pokédex + Pokémon-Seite ·
   **6f3** Fangrate + Schaden. Details „Was gebaut ist (Phase 6)“ → 6f1, Testanleitung 6f1. Danach committen
@@ -803,17 +809,17 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   2. ~~Story-Marker einbauen~~ ✓ gebaut, getestet, committet, gepusht (06.12.).
   3. ~~Nachspiel~~ **gestrichen** (Nico, 06.12., nach der Recherche – Notiz in 8.4). **Phase 5 damit abgeschlossen.**
   4. ~~Nico fragen, was als Nächstes kommt~~ → **Phase 6 Android** (06.12.2026). 6a ✓, 6b ✓, 6c ✓, 6d ✓ →
-     6e ✓, 6f1 ✓ → **JETZT: 6f2**.
+     6e ✓, 6f1 ✓, 6f2 ✓ (getestet) → **danach 6f3**.
   - (Alte Notiz zum Nachspiel, nur falls es zurückkommt:) nach dem Champ-Titel anklicken, ob es weitergeht → 11 Nachspiel-Kämpfe als Weg
      (Details „Was gebaut ist (Phase 5)“). Marker dafür vorher genauso in pret suchen (Kampfareal, Kahlberg, Revanchen).
      **Achtung:** Die pret-Skripte (`res/field/…`) liegen **nicht** mehr im Cache (Teil-Klon hat nur `res/pokemon|moves|items`,
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), Branch `master`, auf GitHub bis `564d18c5` (6f1). Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano), Branch `master`, auf GitHub bis `fe429e40` (6f2). Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min) und ersetzt sie im Release `pokehub-latest`.
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `165638cb` („Projektgedächtnis: Stand nach 6e“, `docs/CLAUDE.md` vom Stand vor dem Commit). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
+  Auf GitHub bis „Projektgedächtnis: Stand nach 6f2“ (`docs/CLAUDE.md` vom Stand vor dem Commit). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
   - Testspiel und Nicos echter Run haben **denselben Trainer** (Nico, ID 13706/52857) → dieselbe Run-Datei.
@@ -1179,6 +1185,29 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     Controller auch nicht; nur eine echte Tastatur mit belegten Buchstaben. Lösung in 6f: Ist PokéHub offen und ein
     Textfeld fokussiert, Tastatur-Ereignisse (nicht Gamepad) nicht an `nativeInputListener` geben.
 
+- **6f2 ✓ (07.12.2026, nachts; Android `fe429e40`, gepusht, Nicos Test bestanden):**
+  - Seitenstapel: `HubEntry(page, arg)` (Pokémon-Seite: `arg` = Nationaldex-Nr.), `HubEntry.title` (Kopfzeile;
+    Pokémon-Seite setzt den Namen), `HubPage.POKEMON`, `controller.open(page, arg)`. `LocalHubController` für
+    Bausteine tief in den Seiten. Overlay: Fokus + Bildschirmtastatur weg bei Schließen/Seitenwechsel.
+  - `HubInputs.kt`: `Segmented` (`SegOption(value, text)`; `fill` = Breite nach Textlänge; passt die natürliche
+    Breite nicht → gleich breite Teile wie QML `squeeze`; Textbreite per `rememberTextMeasurer`) und `SearchBox`
+    (`BasicTextField`, Platzhalter fest, ✕ leert, „Suchen“-Taste der Tastatur und Enter → `onAccepted`,
+    `hubTextInput` automatisch über `LocalHubController`).
+  - `HubSprites.kt`: `spriteUrl(id, female)` wie `Theme.spriteUrl`; `PixelSprite(url, box)` lädt die
+    Originalgröße (`Size.ORIGINAL`) und zeichnet im **nächsten ganzzahligen Vielfachen** zur Kastengröße ohne
+    Glätten (`FilterQuality.None`), mittig, überstehend abgeschnitten (Liste 56 dp → 2×, Seite 160 dp → 5× auf dem
+    Pixel 8). `HubCard`: Untertitel steht jetzt auch unter einem Kicker eng (2 dp, wie QML).
+  - `PokedexPage.kt` (Suche im Kern `searchSpecies`, `LazyColumn`, Liste + Suchtext bleiben beim Schließen/
+    Zurückkommen erhalten; „N Pokémon“ ohne Suche statt fest 493). `PokemonPage.kt` 1:1 nach `PokemonPage.qml`
+    (`speciesDetail`): Steckbrief (♂/♀ bei `hasFemale`, Formen ≤ 3 `Segmented`, mehr `DropdownMenu`), Basiswerte,
+    Typ-Wirkung, Fähigkeiten, Entwicklung (gemeinsame Stufen + eingerückte Zweige, Stufe antippen → neue
+    Pokémon-Seite), Attacken (Reiter mit Anzahl), Fundorte, Details. **Nur Android:** Attacke antippen klappt die
+    Beschreibung auf (`desc` lag schon im JSON; am Handy gibt es kein Darüberfahren).
+  - Geprüft im AVD: Liste, Suche „rotom“ → 1 Treffer, „Suchen“-Taste und Hardware-Enter öffnen den ersten Treffer,
+    Rotom-Formen (Wasch-Rotom: Werte 520), Evoli-Zweige = Windows-Foto, Flamara antippen → Zurück landet an
+    derselben Scroll-Stelle, Hippopotas ♀-Sprite, Fundorte/Details. Build (nur Kotlin) 1¼ min.
+  - Kleinkram gesehen: In Fundorten bricht „nachts 5 %“ zwischen Zahl und „%“ um (Kern-Text, normales Leerzeichen;
+    Windows genauso) → bei Gelegenheit im Kern geschütztes Leerzeichen.
 - **6f1 ✓ (07.12.2026, morgens; Android `564d18c5`, gepusht, Nico OK):**
   - JNI `viewJson(name, args)` → `pokehub::viewJson` → `views::call` mit den Original-Spieldaten (shared_ptr-Kopie
     unter Mutex, kaputtes args-JSON → `{}`, Ausnahme → `{ error }` + Log). Kotlin `PokeHubNative.viewJson`.
@@ -1204,6 +1233,19 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     Windows bekommt es nicht (Fokus Handy, 4.1).
   - AVD: Ziehen per Skript mit `adb shell input motionevent DOWN|MOVE|UP x y` (`input swipe` hält nicht vorher).
     Nach `am force-stop` + Start braucht die ROM-Liste ≈ 8 s, bevor ein Tipp aufs Spiel greift.
+
+### Testanleitung 6f2 (für Nico, AVD, ≈ 10 min)
+1. „PokéHub Emu Dev“ ist neu installiert → Platin starten → Pokéball → **Pokédex**.
+2. Erwartet: Suchfeld, „493 Pokémon“, Liste mit Sprite, Nummer, Name, Typ-Symbolen. Sprites laden beim ersten Mal
+   kurz aus dem Netz. Schnell durchscrollen → flüssig.
+3. Ins Suchfeld tippen, „rotom“ schreiben → 1 Treffer. „Suchen“ (Lupe auf der Tastatur) oder Enter → Rotom-Seite.
+4. Formen-Auswahl unter den Typen → Wasch-Rotom → Bild und Basiswerte ändern sich (Gesamt 520).
+5. Runterscrollen: Typ-Wirkung, Fähigkeiten, Entwicklung, Attacken (Reiter Level/TM/Tutor/Ei umschalten, eine
+   Attacke antippen → Beschreibung klappt auf), Fundorte, Details. Mit Windows vergleichen, wenn du magst.
+6. Zurück → Pokédex, Suche steht noch da. „evoli“ suchen → Entwicklung: Evoli oben, darunter 7 Zweige.
+   Flamara antippen → Flamara-Seite. Zurück → wieder Evoli an derselben Stelle.
+7. Hippopotas öffnen → oben rechts ♂/♀ → ♀ zeigt das Weibchen (dunkler).
+8. PokéHub mit ✕ zu, wieder auf → gleiche Seite. Tastatur (PC) im Suchfeld: Tasten gehen ins Feld, nicht ins Spiel.
 
 ### Testanleitung 6f1 (für Nico, AVD, ≈ 5 min)
 1. „PokéHub Emu Dev“ ist neu installiert → Platin starten → Pokéball → **Typen**.
