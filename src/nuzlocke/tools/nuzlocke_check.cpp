@@ -25,6 +25,7 @@
 
 #include "nuzlocke/core/catch_calc.h"
 #include "nuzlocke/core/damage_calc.h"
+#include "nuzlocke/core/duo_client.h"
 #include "nuzlocke/core/duo_state.h"
 #include "nuzlocke/core/game_data.h"
 #include "nuzlocke/core/hub_views.h"
@@ -1263,6 +1264,55 @@ static int checkDuo(const GameData& data, const char* savFile)
             expect(back && dump(duo::sideToJson(*back)) == dump(sj), "Seite übersteht JSON hin und zurück unverändert");
             const size_t bytes = sj.dump().size();
             expect(bytes < 150000, "Seite klein genug für die Datenbank (" + std::to_string(bytes) + " Byte, Grenze 300 000 für beide)");
+
+            // Duo-Seite (views::duoPage, 7c)
+            {
+                duo::Shared sh;
+                const json st = {{"state", "online"}};
+                const json none = views::duoPage(data, st, sh, 0, nullptr);
+                expect(none["me"].is_null() && none["partner"].is_null() && none["status"] == st && none["mySlot"] == 0,
+                       "Duo-Seite ohne Session: me/partner null, Status durchgereicht");
+                duo::Side other = side;
+                other.name = "Partner";
+                duo::Mon* firstTeam = nullptr;
+                for (duo::Mon& m : other.mons)
+                    if (m.area == "team" && !firstTeam)
+                        firstTeam = &m;
+                if (firstTeam && live.party.size() >= 3)
+                {
+                    other.mons[1].fate = "dead";
+                    other.mons[1].deathLevel = 41;
+                    sh.sides[0] = side;
+                    sh.sides[1] = other;
+                    duo::LiveTeam lt = duo::liveFromSide(other, true);
+                    lt.party[0].hp = std::max(0, lt.party[0].hp - 7);
+                    const json p = views::duoPage(data, st, sh, 1, &lt);
+                    const json& me = p["me"];
+                    const json& pa = p["partner"];
+                    bool fields = me.is_object() && me["team"].size() == live.party.size();
+                    for (size_t i = 0; fields && i < live.party.size(); i++)
+                    {
+                        const json& m = me["team"][i];
+                        fields = m["key"] == side.mons[i].key && !m["nick"].get<std::string>().empty() && m["maxHp"].get<int>() > 0
+                                 && m["level"] == live.party[i].level && m["fromBattle"] == false && m["dead"] == false;
+                    }
+                    expect(fields && me["slot"] == 1 && me["name"] == side.name && me["live"] == false && me["boxed"] == int(boxed),
+                           "Duo-Seite: eigenes Team " + std::to_string(me["team"].size()) + " Pokémon in Team-Reihenfolge, "
+                           + std::to_string(boxed) + " in Boxen");
+                    expect(pa.is_object() && pa["slot"] == 2 && pa["name"] == "Partner" && pa["live"] == true && pa["battle"] == true
+                               && pa["team"][0]["hp"] == lt.party[0].hp && pa["team"][0]["fromBattle"] == false,
+                           "Duo-Seite: Partner-KP aus dem Broadcast (" + std::to_string(lt.party[0].hp) + "/"
+                           + std::to_string(lt.party[0].maxHp) + "), Kampf läuft");
+                    expect(pa["team"][1]["dead"] == true && pa["team"][1]["deathLevel"] == 41 && pa["dead"] == 1,
+                           "Duo-Seite: Tod des Partners aus seiner Seite");
+                    const json offline = views::duoPage(data, st, sh, 2, nullptr);
+                    expect(offline["me"]["name"] == "Partner" && offline["partner"]["name"] == side.name
+                               && offline["partner"]["live"] == false && offline["partner"]["team"][0]["hp"] == side.mons[0].hp,
+                           "Duo-Seite als Platz 2, Partner ohne Broadcast: gespeicherte KP");
+                }
+                else
+                    expect(false, "Duo-Seite: Spielstand hat zu wenig Team-Pokémon für den Test");
+            }
 
             // Mit Run: Tod, freigelassener Toter, Verschwundener, kurz am PC-Cursor
             RunTracker t;
