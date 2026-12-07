@@ -830,8 +830,16 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   zurückgespielt (Scratchpad `runs-backup`). **Committet + gepusht:** Desktop `2a3c3669` (Kern + Test + .md),
   Android `3ca451f2` = **0.6.3**, **CI grün, Release 0.6.3 = latest** (APK geprüft: „0.6.3 (3ca451f) GH“, neue
   `.so` enthält „von Hand markiert“; Gesamtgröße zufällig byte-gleich mit 0.6.2 – Ausrichtung im ZIP, kein Fehler).
-  **Offen: Nico schickt dem Freund die Nachricht** (Link `…/releases/latest`, APK, ROM-Ordner, Pokéball, Tote von
-  Hand markieren – Text im Chat vom 07.12.) **und meldet dessen Ergebnis** → dann 6i abhaken, danach Phase 7 (Duo).
+  **Anleitung für den Freund** als Artifact-Seite (Handy, App-Farben, 6 Schritte zum Abhaken + „Klappt was nicht?“):
+  https://claude.ai/artifact/66SFFADwFytKVWD83EPfiY (privat – Nico muss sie über „Teilen“ freigeben; Quelle im
+  Scratchpad `pokehub-anleitung.html`, bei neuen Versionen dort ändern und neu veröffentlichen, gleiche URL nur aus
+  derselben Session, sonst mit `url`). Inhalt: vorher im Spiel speichern, Download `…/releases/latest`, Installieren
+  (Browser erlauben, Play Protect „App scannen“), „Set ROM directory“ = gleicher Ordner (Standard melonDS Android:
+  „Save next to ROM file“ an, Savestates bei den Saves), Weiter → Pokéball → Team „Live“, Tote markieren, ab jetzt
+  nur PokéHub Emu, Updates, Controller-Taste. Nico wollte sie dann **lieber als Text zum Reinkopieren** (Messenger,
+  `*fett*`) – für den Freund künftig Text statt Webseite. Nico hat die Schritte im AVD (Pixel 8) durchgespielt: „ging“.
+  Echte App im AVD steht danach noch auf **0.6.2** (17:57) → „Als tot markieren“ gab es dort noch nicht (nur in der
+  Dev-App); der Freund bekommt direkt 0.6.3. **Offen: Nico schickt dem Freund die Anleitung und meldet dessen Ergebnis** → dann 6i abhaken, danach Phase 7 (Duo).
   Mögliche Probleme beim Freund: anderer Speicherort der .sav (melonDS-Android-Einstellung „Save file location“),
   Play Protect, viele Tote → einzeln markieren (Massen-Markieren gibt es nicht).
 - **Stand 07.12.2026, ≈ 18:00 – 6h FERTIG** (Nico: „Hat alles geklappt“). Android `71e3bd3e` = **0.6.2**, Release
