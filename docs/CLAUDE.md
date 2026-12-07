@@ -347,6 +347,8 @@ Android Studios `jbr` und ruft `gradlew.bat`), `scripts/avd.sh shot <png> | tap 
 - **Zeilenenden:** Einzelne Upstream-Dateien liegen mit CRLF im Repo (z. B. `values-b+id/strings.xml`). `sed -i` aus
   Git Bash macht daraus LF → riesiger Diff. Solche Dateien mit dem Edit-Werkzeug ändern; vorher `git ls-files --eol`.
   Der gitHub-Flavor baut 3 ABIs (arm64, x86_64, armeabi-v7a) – für schnelle Probe-Builds später nur x86_64.
+  **Achtung:** Jede Änderung in `buildSrc` (z. B. Versionsnummer in `AppConfig.kt`) baut lokal **alles** neu
+  (≈ 11 min statt 12 s) → Version erst direkt vor dem Commit hochzählen, nicht zwischen Probe-Builds.
 - Testen ohne das Handy des Freundes: Android-Emulator aus Android Studio (x86_64-Image; die App baut auch für x86_64).
 - **Eigene App-Identität**, damit sie neben dem echten melonDS installiert werden kann:
   - In `app/build.gradle.kts` nur `applicationId` ändern (z. B. `de.nicoczieczor.pokehubemu`), **`namespace` bleibt** `me.magnum.melonds`
@@ -743,7 +745,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 | **3 Team & Boxen** ✓ | `pk4`, `locator`, Datentabellen, Unit-Tests auf Dumps, Hypothese 8.3 prüfen, Team-Seite (3a–3c, erledigt 03.12.2026; KP auch im Kampf) | Team korrekt (deutsche Namen, Level, KP); Änderungen erscheinen in ≤ 1 s |
 | **4 Events** ✓ | `tracker`, `run_state`, `events.jsonl`, Fang/Tod/Entwicklung/Ei/Verschwunden; Tot-Markierung, Level-Cap, Seite „Verlauf“ | Fang auf Route X erscheint automatisch mit richtigem Ort; K.O. bleibt nach Pokémon-Center tot |
 | **5 Live-Seiten (Windows)** ✓ (Run-Seite + Story-Marker 06.12.; Nachspiel gestrichen) | Run-Seite: nächster Kampf + Cap, Orden, Bilanz, 28 Story-Kämpfe als „Weg“, Friedhof (Nico 03./04.12.2026: **keine Routenliste** – ans Ende, Phase 8); Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
-| **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** ✓ (getestet) PokéHub als Vollbild über dem Spiel + Pokéball-Knopf/Controller-Taste, Startseite · **6f** Nachschlage-Seiten (6f1 ✓ Typen, 6f2 ✓ Pokédex + Pokémon, 6f3 ✓ Fangrate + Schaden) · **6g** ✓ Live-Seiten (6g1 Team + Boxen, 6g2 Run + Verlauf, 6g3 Daten aus dem Spiel/ROM mit Schalter) · **6h** In-App-Update: Updater-Versionsvergleich reparieren (7), echtes Release `0.6.x` statt nur `pokehub-latest` → App meldet Updates selbst (Nico 07.12.: wichtig, weil später mehrere Spiele = viele Updates) · **6i** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
+| **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** ✓ (getestet) PokéHub als Vollbild über dem Spiel + Pokéball-Knopf/Controller-Taste, Startseite · **6f** Nachschlage-Seiten (6f1 ✓ Typen, 6f2 ✓ Pokédex + Pokémon, 6f3 ✓ Fangrate + Schaden) · **6g** ✓ Live-Seiten (6g1 Team + Boxen, 6g2 Run + Verlauf, 6g3 Daten aus dem Spiel/ROM mit Schalter) · **6h** ✓ In-App-Update (0.6.1/0.6.2, 07.12.): Versionsvergleich repariert, Release = Version hochzählen, App aktualisiert sich selbst (7) · **6i** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
 | **7 Duo live** | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten |
 | **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf) **+ gesperrte Familien nach Nicos Regeln (10.1), subtil im Overlay** (≈ 3–4 Schritte; Nico fand die Idee gut, 07.12.), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
 
@@ -811,9 +813,33 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 07.12.2026, ≈ 17:05 – 6h committet + gepusht** (Android `1c7546b3`, Version **0.6.1**). CI lief an und soll
-  das erste echte Release „PokéHub Emu 0.6.1“ anlegen → **zuerst prüfen**: CI grün? Release unter
-  `…/releases/latest` mit APK? Dann Nicos Test (Testanleitung 6h unten). Neu: **Commit + Push ohne Rückfrage** (2).
+- **Stand 07.12.2026, ≈ 18:00 – 6h FERTIG** (Nico: „Hat alles geklappt“). Android `71e3bd3e` = **0.6.2**, Release
+  `releases/latest` = 0.6.2. Geprüft im AVD: echte App hat sich **selbst** von 0.6.1 auf **„0.6.2 (71e3bd3) GH“**
+  aktualisiert (17:57, Dialog → Update → Installer → Play Protect „Scan app“), Abbruch in der Dev-App → Hinweis +
+  Dialog beim nächsten Start wieder da. Dev-App im AVD ist noch 0.6.1 → zeigt bei jedem Start den 0.6.2-Dialog
+  (egal, „Skip“ oder neue Dev-App bauen). Alte Vorabversion `pokehub-latest` liegt noch auf GitHub (Nico kann sie
+  löschen, stört nicht). **Als Nächstes: 6i Abnahme beim Freund** (Link `…/releases/latest`, APK installieren,
+  ROM-Ordner wählen, Platin starten, Pokéball → Team live; danach kommen Updates über die App). Danach Phase 7 (Duo).
+- **Stand 07.12.2026, ≈ 17:35 – 0.6.1 per In-App-Update installiert, 0.6.2 in Arbeit.**
+  - Nicos 1. Versuch: Download ok, Android fragte nach „Unbekannte Apps“, er erlaubte, aber 0,2 s nach dem
+    „Update this app?“-Dialog brach die Sitzung ab (`Session … destroyed because of [User rejected permissions]`,
+    vermutlich ein Zurück zu viel). Die App sagte nichts, und wegen der 5-min-Sperre kam der Dialog nicht wieder →
+    Nico dachte, es lief („Jo geht“). **Immer selbst per `dumpsys package … | grep versionName` nachprüfen.**
+  - 2. Versuch (ich, per adb): Dialog → Update → „Update this app? PokéHub Emu“ → Update → **Google Play Protect
+    „App scan recommended“** (Scan app / Don't install app) → „Scan app“ → installiert: **echte App = „0.6.1
+    (1c7546b) GH“**. Koordinaten Pixel 8: Update-Knopf im Dialog 843,1864 · Installer „Update“ 818,1422 · „Scan app“ 540,1588.
+  - **0.6.2 committet + gepusht** (`71e3bd3e`), **CI grün, Release 0.6.2 = latest** (17:49). Tests a/b an Nico
+    übergeben (er war gerade selbst im AVD). Dev-App im AVD = „0.6.1 GH“ mit Toast (17:35). Inhalt: Sperre ganz weg (prüft bei jedem Start, `KEY_LAST_UPDATE_CHECK`
+    wird nicht mehr benutzt), `GitHubUpdateInstallManager`: Toast bei `STATUS_FAILURE_ABORTED` und anderen Fehlern
+    (`pokehub_update_aborted`/`_failed` in `pokehub_strings.xml`, Fehler zusätzlich ins Log), Release-Notiz mit
+    „Neu in 0.6.2“ + Hinweisen zu „Unbekannte Apps“ und Play Protect. Plan: Dev-App als 0.6.1 bauen + installieren,
+    dann Version 0.6.2, Commit + Push → (a) Dev-App: Update → Cancel → Toast? (b) echte App 0.6.1 aktualisiert
+    **sich selbst** auf 0.6.2 (prüft auch den Versionsvergleich im R8-Build).
+- **Stand 07.12.2026, ≈ 17:15 – 6h committet + gepusht** (Android `1c7546b3`, Version **0.6.1**). **CI grün, erstes
+  echtes Release „PokéHub Emu 0.6.1“** (Tag `0.6.1`, `releases/latest`, `PokeHubEmu.apk` 22 MB, Typ apk).
+  Dev-App (0.6.0 GH) zeigt im AVD **„Update available: 0.6.1“** mit dem deutschen Text (Markdown wird sauber
+  dargestellt) – Dialog für Nico offen gelassen. Offen: Nicos Schritte 2–3 der Testanleitung 6h (Update installieren,
+  echte App als 0.6.1 ohne Dialog). Danach 6i (Abnahme beim Freund). Neu: **Commit + Push ohne Rückfrage** (2).
 - **(Vorher) 6h gebaut:** Nico hat dem Plan nicht widersprochen
   (zweimal gefragt) → gebaut wie geplant, Release = Version hochzählen. Geändert im Android-Fork: `Version.kt`
   (`fromAppVersionName`), `VersionTest.kt` (5 neue Tests), `GitHubProdUpdatesRepository.kt` (neuer Vergleich,
@@ -940,14 +966,14 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   2. ~~Story-Marker einbauen~~ ✓ gebaut, getestet, committet, gepusht (06.12.).
   3. ~~Nachspiel~~ **gestrichen** (Nico, 06.12., nach der Recherche – Notiz in 8.4). **Phase 5 damit abgeschlossen.**
   4. ~~Nico fragen, was als Nächstes kommt~~ → **Phase 6 Android** (06.12.2026). 6a ✓, 6b ✓, 6c ✓, 6d ✓ →
-     6e ✓, 6f1 ✓, 6f2 ✓, 6f3 ✓, 6g1 ✓, 6g2 ✓, 6g3 ✓ (alle getestet + gepusht) → **als Nächstes 6h**.
+     6e ✓, 6f1 ✓, 6f2 ✓, 6f3 ✓, 6g1 ✓, 6g2 ✓, 6g3 ✓, 6h ✓ (alle getestet + gepusht) → **als Nächstes 6i**.
   - (Alte Notiz zum Nachspiel, nur falls es zurückkommt:) nach dem Champ-Titel anklicken, ob es weitergeht → 11 Nachspiel-Kämpfe als Weg
      (Details „Was gebaut ist (Phase 5)“). Marker dafür vorher genauso in pret suchen (Kampfareal, Kahlberg, Revanchen).
      **Achtung:** Die pret-Skripte (`res/field/…`) liegen **nicht** mehr im Cache (Teil-Klon hat nur `res/pokemon|moves|items`,
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), Branch `master`, auf GitHub bis `1c7546b3` (6h, Version 0.6.1). Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano), Branch `master`, auf GitHub bis `71e3bd3e` (Version 0.6.2). Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
   Auf GitHub bis „Projektgedächtnis: Stand nach 6g“ (`docs/CLAUDE.md` vom Stand vor dem Commit). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
@@ -1469,7 +1495,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   - AVD: Ziehen per Skript mit `adb shell input motionevent DOWN|MOVE|UP x y` (`input swipe` hält nicht vorher).
     Nach `am force-stop` + Start braucht die ROM-Liste ≈ 8 s, bevor ein Tipp aufs Spiel greift.
 
-### Testanleitung 6h (für Nico, AVD, nach grüner CI)
+### Testanleitung 6h (bestanden 07.12., als Vorlage für künftige Releases: Abbruch → Hinweis; echte App aktualisiert sich selbst)
 1. „PokéHub Emu Dev“ (0.6.0 mit neuem Updater) öffnen → erwartet Dialog „Update available: 0.6.1“ mit deutschem Text.
 2. „Update“ → Download → Android fragt einmal, ob die Dev-App Apps installieren darf → erlauben → „Aktualisieren“
    → die echte App „PokéHub Emu“ wird 0.6.1 (prüfen: `dumpsys package de.nicoczieczor.pokehubemu | grep versionName`).
