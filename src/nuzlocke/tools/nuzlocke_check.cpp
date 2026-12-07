@@ -848,6 +848,29 @@ static int checkRun(const GameData& data, const char* dir)
                "Tod von Hand zurückgenommen");
         expect(!t.revive(starter.key(), now), "… lebende kann man nicht zurücknehmen");
 
+        // Von Hand als tot markieren (Tote aus der Zeit vor der App, Grundstand hält sie für lebendig)
+        expect(t.markDead(staralili.key(), now) && fate(t, staralili) == "dead" && t.state()->log.back().type == "death"
+                   && t.state()->log.back().from == 1
+                   && describeEntry(t.state()->log.back(), data).find("von Hand") != std::string::npos,
+               "Von Hand als tot markiert: Eintrag „death“, „von Hand markiert“");
+        expect(!t.markDead(staralili.key(), now) && !t.markDead("gibt-es-nicht", now),
+               "… schon tote oder unbekannte kann man nicht nochmal markieren");
+        {
+            // Speichern und wie nach einem App-Neustart neu laden (Protokoll steht in der .events.jsonl)
+            expect(t.flush(), "… gespeichert");
+            RunTracker again;
+            again.setStorageDir(storage);
+            again.update(snap({starter, bidiza, staralili}, {}, 3800), now);
+            const RunState* r = again.state();
+            const bool ok = r && r->mons.count(staralili.key()) && r->mons.at(staralili.key()).fate == MonFate::Dead
+                            && r->mons.at(staralili.key()).deathLevel == staralili.level && !r->log.empty()
+                            && r->log.back().type == "death" && r->log.back().from == 1;
+            expect(ok, "… übersteht Speichern/Laden (Tod mit Level, Eintrag „von Hand“)");
+        }
+        ev = t.update(snap({starter, bidiza, staralili}, {}, 3805), now);
+        expect(ev.empty() && fate(t, staralili) == "dead", "… bleibt tot, auch wenn es im Spiel lebt");
+        expect(t.revive(staralili.key(), now) && fate(t, staralili) == "alive", "… und lässt sich zurücknehmen");
+
         // Anderer Spielstand: eigener Run; zurück → alter Run mit allem
         ev = t.update(snap({mon(10, 387)}, {}, 100, "Kai"), now);
         expect(types(ev) == "start" && t.state()->name == "Kai", "Anderer Trainer: neuer Run (" + types(ev) + ")");

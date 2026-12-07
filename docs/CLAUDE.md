@@ -813,6 +813,22 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
+- **Stand 07.12.2026, ≈ 18:30 – 6i läuft.** Release-APK 0.6.2 geprüft (arm64 + armv7 + x86_64, Signatur `0c10d8a3…`
+  wie immer, minSdk 24, `pt-original.json` drin). Nico: Freund spielt mit **melonDS Android** (.sav neben der ROM →
+  ROM-Ordner wählen genügt), **Run läuft schon, mit Toten** → beim ersten Start hält der Grundstand alle für lebendig.
+  Daher gebaut (nicht committet): **„Als tot markieren“** – Kern `RunTracker::markDead` (Eintrag „death“ mit
+  `from = 1`, Log/Verlauf „von Hand markiert“), `Session::markDead` (gemeinsame `fateQueue` mit revive, Reihenfolge
+  bleibt; Fehlschlag wird geloggt), `run-test` +5 Prüfungen (inkl. Speichern/Neuladen), alle Kern-Tests grün,
+  NDK-clang ok, Kern gesynct. Android: JNI `markDeadBytes`, `PokeHubNative.markDead`, Team-Schublade ganz unten
+  „Als tot markieren“ (unauffällig) → Rückfrage im Stil von „Zurücknehmen“. Windows bekommt keinen Knopf (Fokus
+  Handy) – falls Nico für seinen eigenen Run will, Bridge `markDead` + QML nachziehen. **Falle:** `runToJson`
+  speichert das Protokoll **nicht** (steht in `.events.jsonl`) → im Test `log.back()` auf leerer Liste = Absturz.
+  **Im AVD von mir geprüft (18:13–18:20):** Box 1 Kabutops → Schublade unten „Als tot markieren“ → Rückfrage →
+  Log „Tod: Kabutops (Lv 53) – von Hand markiert“; nach App-Neustart: Box-Kachel dunkel/grau/☠ (neu: `BoxCell`
+  zeigt Tote – vorher gar nicht, Windows-QML auch nicht), Schublade „☠ Tot … Zurücknehmen“, Run-Seite Friedhof
+  (1 Tot, Kabutops Lv 53 Trophäengarten), Verlauf „TOT · von Hand markiert“. AVD-Run danach aus Sicherung
+  zurückgespielt (Scratchpad `runs-backup`). → als **0.6.3** releasen, dann Nachricht an den Freund (Text im Chat
+  vom 07.12., 6i: Link `…/releases/latest`, APK, ROM-Ordner, Pokéball; dazu Tote von Hand markieren).
 - **Stand 07.12.2026, ≈ 18:00 – 6h FERTIG** (Nico: „Hat alles geklappt“). Android `71e3bd3e` = **0.6.2**, Release
   `releases/latest` = 0.6.2. Geprüft im AVD: echte App hat sich **selbst** von 0.6.1 auf **„0.6.2 (71e3bd3) GH“**
   aktualisiert (17:57, Dialog → Update → Installer → Play Protect „Scan app“), Abbruch in der Dev-App → Hinweis +
