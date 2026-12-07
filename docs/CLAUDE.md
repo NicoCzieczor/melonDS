@@ -154,6 +154,9 @@ Forks als Git-Submodul einbinden (Alternative: per Skript kopieren – Nico ents
 
 - **Nicos Entscheidung:** keine WebView, keine Website. Die **wichtigsten** Hub-Seiten werden als echte App-Seiten **neu gebaut**;
   der Hub-Code ist Vorlage für Logik, Daten und Texte. Die frühere WebView-Idee ist verworfen.
+- **Fokus Handy (Nico, 07.12.2026):** Die Windows-Version war das Testbett („erstmal obs überhaupt gut läuft“).
+  Neue Komfort-Funktionen (z. B. Typen ziehen) **nur auf Android** bauen, Windows nicht nachziehen, außer Nico
+  will es. Kern-Änderungen gelten natürlich weiter für beide.
 - **Erst Windows (Qt), dann Android (Compose).** Nico muss es selbst sehen und testen können. Doppelte Oberflächen-Arbeit ist bewusst
   akzeptiert → Logik (Rechner, Daten) möglichst einmal in C++ (`calc`, `data`) und auf Android per JNI wiederverwenden.
 - **Oberste Anforderung: Das Spiel wird beim Öffnen einer Seite nie pausiert oder unterbrochen.** Wechsel Spiel ↔ Seite fließend.
@@ -733,8 +736,16 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
+- **Stand 07.12.2026, morgens – 6f1 fertig** (Typen-Seite + Typen ziehen + Tastatur-Fix, Nico OK).
+  **Committet + gepusht:** Android `564d18c5`, Desktop nur `docs/CLAUDE.md`. **Zuerst** CI von `564d18c5` prüfen.
+  **Fokus Handy** (Nico, 4.1): Windows nicht mehr nachziehen. 6f ist in
+  drei Teile geteilt (Nico OK): **6f1** Grundlage + Typen + Tastatur-Fix · **6f2** Pokédex + Pokémon-Seite ·
+  **6f3** Fangrate + Schaden. Details „Was gebaut ist (Phase 6)“ → 6f1, Testanleitung 6f1. Danach committen
+  **Als Nächstes: 6f2** (Pokédex + Pokémon-Seite; braucht `Segmented` + `SearchBox` in Compose – in 6f1 bewusst
+  noch nicht gebaut, ohne Seite nicht prüfbar). Vorlagen `PokedexPage.qml`, `PokemonPage.qml`, `SearchBox.qml`,
+  `Segmented.qml`; Kern-Ansichten `searchSpecies`, `speciesDetail`. Sprites über Coil, scharf (`FilterQuality.None`).
 - **Stand 07.12.2026, frühmorgens – 6e fertig:** gebaut, im AVD geprüft, Nicos Test bestanden, Pokéball danach
-  noch umgedreht (weiße Hälfte unten). **Committet + gepusht:** Android `b136cf92`, Desktop nur `docs/CLAUDE.md`.
+  noch umgedreht (weiße Hälfte unten). **Committet + gepusht:** Android `b136cf92`, Desktop nur `docs/CLAUDE.md` (`165638cb`).
   Details „Was gebaut ist (Phase 6)“ → 6e. Nico hat entschieden: **Vollbild-Seite** + **Pokéball-Knopf in der
   Tastenleiste** (7). **Zuerst** CI-Lauf von `b136cf92` prüfen (curl wie unten). **Als Nächstes: 6f**
   (Nachschlage-Seiten in Compose: Pokédex + Pokémon, Typen, Fangrate, Schaden – braucht eine JNI-Funktion für
@@ -792,17 +803,17 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   2. ~~Story-Marker einbauen~~ ✓ gebaut, getestet, committet, gepusht (06.12.).
   3. ~~Nachspiel~~ **gestrichen** (Nico, 06.12., nach der Recherche – Notiz in 8.4). **Phase 5 damit abgeschlossen.**
   4. ~~Nico fragen, was als Nächstes kommt~~ → **Phase 6 Android** (06.12.2026). 6a ✓, 6b ✓, 6c ✓, 6d ✓ →
-     6e ✓ → **JETZT: 6f**.
+     6e ✓, 6f1 ✓ → **JETZT: 6f2**.
   - (Alte Notiz zum Nachspiel, nur falls es zurückkommt:) nach dem Champ-Titel anklicken, ob es weitergeht → 11 Nachspiel-Kämpfe als Weg
      (Details „Was gebaut ist (Phase 5)“). Marker dafür vorher genauso in pret suchen (Kampfareal, Kahlberg, Revanchen).
      **Achtung:** Die pret-Skripte (`res/field/…`) liegen **nicht** mehr im Cache (Teil-Klon hat nur `res/pokemon|moves|items`,
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), Branch `master`, auf GitHub bis `b136cf92` (6e). Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano), Branch `master`, auf GitHub bis `564d18c5` (6f1). Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min) und ersetzt sie im Release `pokehub-latest`.
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `9837284a` (6d, enthält `docs/CLAUDE.md` vom Stand vor dem Commit). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
+  Auf GitHub bis `165638cb` („Projektgedächtnis: Stand nach 6e“, `docs/CLAUDE.md` vom Stand vor dem Commit). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
   - Testspiel und Nicos echter Run haben **denselben Trainer** (Nico, ID 13706/52857) → dieselbe Run-Datei.
@@ -1167,6 +1178,48 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     wenn in PokéHub ein Textfeld den Fokus hat. Bildschirmtastatur ist nicht betroffen (schickt Text, keine Tasten),
     Controller auch nicht; nur eine echte Tastatur mit belegten Buchstaben. Lösung in 6f: Ist PokéHub offen und ein
     Textfeld fokussiert, Tastatur-Ereignisse (nicht Gamepad) nicht an `nativeInputListener` geben.
+
+- **6f1 ✓ (07.12.2026, morgens; Android `564d18c5`, gepusht, Nico OK):**
+  - JNI `viewJson(name, args)` → `pokehub::viewJson` → `views::call` mit den Original-Spieldaten (shared_ptr-Kopie
+    unter Mutex, kaputtes args-JSON → `{}`, Ausnahme → `{ error }` + Log). Kotlin `PokeHubNative.viewJson`.
+  - Compose: `HubData.kt` (`rememberView(name, args)` = `produceState`, rechnet auf `Dispatchers.Default`, alter Wert
+    bleibt bis der neue da ist; `LocalHubTypes`, `LocalHubInfo` (gameName/dataLabel aus `live.data`),
+    `LocalTypeSheet` = `Types.png` vom Hub über Coils Singleton-ImageLoader (Disk-Cache, `allowHardware(false)`);
+    Typfarben, `onColor`, `multColor`/`multText`, `darker`/`lighter` wie Qt). `TypeWidgets.kt` (`TypeIcon` = 144-px-
+    Ausschnitt aus der Grafik per `drawImage`, ohne Grafik Kreis in Typfarbe; `TypeChip` mit weißem Ring per
+    `drawBehind` außerhalb – belegt keinen Platz; `EffectRow` mit `FlowRow`; `NamePill`). `HubCard` (Verlauf,
+    kicker/heading/sub) und `Modifier.dashedBorder` in `HubComponents.kt`. `TypesPage.kt` 1:1 nach `TypesPage.qml`.
+  - Seitenzustand: Stapel aus `HubEntry` (Seite + `state(key) { … }` + `scroll`) → Auswahl und Scroll-Lage bleiben
+    beim Schließen/Öffnen erhalten, Zurück wirft sie weg (wie Windows).
+  - **Tastatur-Fix:** `Modifier.hubTextInput(controller)` an jedes Textfeld → `controller.textInputFocused`;
+    `EmulatorActivity.dispatchKeyEvent` gibt dann Tasten, die nicht von Gamepad/Joystick kommen, nicht ans Spiel.
+    Geprüft: P (bei Nico auf PokéHub gelegt) tippt im Feld „p“, ohne Feld schaltet es PokéHub.
+  - Geprüft: Typen-Seite im AVD = Windows-Foto mit gleicher Auswahl (Wasser → Feuer/Flug: ×2, ×4 Gestein …,
+    Glurak/Lavados/Ho-Oh). Build mit C++ 2 min.
+  - **Typen ziehen (Nico, nach seinem 6f1-Test):** Plakette **gedrückt halten** und in ein Feld ziehen
+    (`detectDragGesturesAfterLongPress` – sofortiges Ziehen würde mit dem Scrollen der Seite kollidieren).
+    Plakette hängt am Finger (weißer Ring, ×1,08), Feld darunter leuchtet (Akzent-Rand 3 dp, ×1,04), kurzes
+    Vibrieren. `TypesState.dropInto`: 2. Typ ohne Verteidiger rückt nach vorn, derselbe Typ nie zweimal. Loslassen
+    nach dem Ziehen zählt nicht als Antippen (Sperre 300 ms), nur Halten ohne Ziehen tut nichts. Nur Android –
+    Windows bekommt es nicht (Fokus Handy, 4.1).
+  - AVD: Ziehen per Skript mit `adb shell input motionevent DOWN|MOVE|UP x y` (`input swipe` hält nicht vorher).
+    Nach `am force-stop` + Start braucht die ROM-Liste ≈ 8 s, bevor ein Tipp aufs Spiel greift.
+
+### Testanleitung 6f1 (für Nico, AVD, ≈ 5 min)
+1. „PokéHub Emu Dev“ ist neu installiert → Platin starten → Pokéball → **Typen**.
+2. Erwartet: drei Felder (Angriff → Verteidiger, 2. Typ), darunter alle 17 Typen mit Symbol. Symbole laden beim
+   ersten Mal kurz aus dem Netz.
+3. Feuer und Flug antippen (füllen Verteidiger und 2. Typ), dann Feld „Angriff“ antippen, Wasser antippen.
+   Erwartet: „×2 Sehr effektiv“, darunter „Feuer / Flug verteidigt“ (×4 Gestein …), „Wasser-Attacken“ und
+   „Pokémon mit Feuer / Flug: Glurak, Lavados, Ho-Oh“ – gleich wie unter Windows.
+4. ✕ an einem Feld leert es, „Leeren“ leert alles, ein ausgewählter Typ nochmal angetippt wird abgewählt.
+5. Etwas auswählen, PokéHub zu (✕ oder P), wieder auf → Auswahl ist noch da. Zurück zur Startseite und wieder
+   in Typen → leer (wie Windows).
+6. Tastatur: Team → Platzhalter-Feld antippen → **P** tippen → erscheint als „p“, PokéHub bleibt offen. Auf der
+   Startseite schaltet P weiter PokéHub.
+7. (Nachtrag Ziehen) Einen Typ gedrückt halten, bis es vibriert, und in ein Feld ziehen → Feld leuchtet beim
+   Drüberziehen, nach dem Loslassen steht der Typ drin. In „2. Typ“ ziehen, solange Verteidiger leer ist → landet
+   im Verteidiger. Daneben loslassen → nichts passiert. Scrollen auf den Plaketten geht weiter.
 
 ### Testanleitung 6e (für Nico, AVD, ≈ 10 min)
 1. AVD „Pixel 8“ läuft, „PokéHub Emu Dev“ ist schon installiert. App öffnen → Platin → bis ins Spiel („Weiter“).
