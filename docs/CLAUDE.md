@@ -827,8 +827,13 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   Log „Tod: Kabutops (Lv 53) – von Hand markiert“; nach App-Neustart: Box-Kachel dunkel/grau/☠ (neu: `BoxCell`
   zeigt Tote – vorher gar nicht, Windows-QML auch nicht), Schublade „☠ Tot … Zurücknehmen“, Run-Seite Friedhof
   (1 Tot, Kabutops Lv 53 Trophäengarten), Verlauf „TOT · von Hand markiert“. AVD-Run danach aus Sicherung
-  zurückgespielt (Scratchpad `runs-backup`). → als **0.6.3** releasen, dann Nachricht an den Freund (Text im Chat
-  vom 07.12., 6i: Link `…/releases/latest`, APK, ROM-Ordner, Pokéball; dazu Tote von Hand markieren).
+  zurückgespielt (Scratchpad `runs-backup`). **Committet + gepusht:** Desktop `2a3c3669` (Kern + Test + .md),
+  Android `3ca451f2` = **0.6.3**, **CI grün, Release 0.6.3 = latest** (APK geprüft: „0.6.3 (3ca451f) GH“, neue
+  `.so` enthält „von Hand markiert“; Gesamtgröße zufällig byte-gleich mit 0.6.2 – Ausrichtung im ZIP, kein Fehler).
+  **Offen: Nico schickt dem Freund die Nachricht** (Link `…/releases/latest`, APK, ROM-Ordner, Pokéball, Tote von
+  Hand markieren – Text im Chat vom 07.12.) **und meldet dessen Ergebnis** → dann 6i abhaken, danach Phase 7 (Duo).
+  Mögliche Probleme beim Freund: anderer Speicherort der .sav (melonDS-Android-Einstellung „Save file location“),
+  Play Protect, viele Tote → einzeln markieren (Massen-Markieren gibt es nicht).
 - **Stand 07.12.2026, ≈ 18:00 – 6h FERTIG** (Nico: „Hat alles geklappt“). Android `71e3bd3e` = **0.6.2**, Release
   `releases/latest` = 0.6.2. Geprüft im AVD: echte App hat sich **selbst** von 0.6.1 auf **„0.6.2 (71e3bd3) GH“**
   aktualisiert (17:57, Dialog → Update → Installer → Play Protect „Scan app“), Abbruch in der Dev-App → Hinweis +
@@ -989,7 +994,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), Branch `master`, auf GitHub bis `71e3bd3e` (Version 0.6.2). Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano), Branch `master`, auf GitHub bis `3ca451f2` (Version 0.6.3). Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
   Auf GitHub bis „Projektgedächtnis: Stand nach 6g“ (`docs/CLAUDE.md` vom Stand vor dem Commit). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
