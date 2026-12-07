@@ -57,8 +57,10 @@
 - Kommunikation: **lockeres Deutsch, direkt, ohne Füllsätze.** Kurz antworten, nur erklären, wo es wirklich hilft.
 - **Git-Neuling.** Bisher hat er GitHub nur über die Webseite benutzt (Dateien hochladen), lokal VS Code ohne Git.
   - Du führst die Git-Befehle aus und sagst in einem Satz, was passiert.
-  - **Vorher fragen** bei: **`commit`** und `push` (am Ende jedes Schritts: „Soll ich committen und pushen?“ – erst nach seinem
-    Test), `reset --hard`, `rebase`, allem mit `--force`, Branches löschen, Submodule ändern.
+  - **Commit + Push ohne Rückfrage** (Nico, 07.12.2026: „Hör auf zu fragen und mach, du bist eh der Obermacker hier“) –
+    nach seinem Test committen und pushen, danach kurz sagen, was gepusht wurde. Auch ob ein Android-Commit ein Release
+    wird (Version hochzählen), entscheide ich selbst. **Weiter vorher fragen** bei Zerstörerischem: `reset --hard`,
+    `rebase`, allem mit `--force`, Branches/Tags/Releases löschen, Submodule ändern.
   - Kleine Commits mit klaren deutschen Commit-Messages („Team-Panel: KP-Balken ergänzt“).
 - **Testen macht Nico auf seinem PC** (Windows 11, RTX 3070, 1440p/144 Hz). **Am Ende jedes Schritts** eine nummerierte
   Testanleitung geben – auch wenn sich in der App kaum etwas ändert (dann prüfen, dass nichts kaputt ist): „1. Starte … 2. Fang ein Pokémon auf Route 202 … 3. Erwartet: …“. Danach auf sein Ergebnis warten, nicht raten.
@@ -66,7 +68,8 @@
 - **Nach jedem fertigen Aufgabenteil (Nico, 06.12.2026, sehr wichtig):** diese .md **selbst und ungefragt** aktualisieren
   (Abschnitt 15 + betroffene Fachabschnitte) – z. B. Recherche fertig, Schritt gebaut + Testanleitung gegeben, Test
   ausgewertet, Commit gemacht. Die .md muss jederzeit für einen neuen Chat reichen.
-- **Neuen Chat vorschlagen** (wörtlich **„jo öffne hier nen neuen chat“**) nur, wenn ein **ganzer Aufgabenblock** fertig ist
+- **Neuen Chat vorschlagen** (kurz und locker in eigenen Worten – „jo öffne hier nen neuen chat“ war nur ein Beispiel,
+  nicht wörtlich und nicht jedes Mal denselben Satz, Nico 07.12.2026) nur, wenn ein **ganzer Aufgabenblock** fertig ist
   (z. B. Story-Marker gebaut, getestet, committet) **oder** der Chat schon lang ist – **nicht** nach jedem kleinen Teil in
   einem frischen Chat (Nico, 06.12.2026: „der Chat hier ist ja noch frisch“). Grund: lange Chats werden teuer.
 - **Direkt bauen:** keine Testbilder/Mockups vorab, außer er fragt danach. Screenshots für ihn als VS-Code-Tab öffnen (`code -r <png>`).
@@ -92,7 +95,7 @@
 - Fang automatisch eintragen: Pokémon + **Fangort** + Fanglevel + Ball + Datum
 - Tod automatisch: KP fällt auf 0 → tot. **Bleibt tot**, auch nach dem Pokémon-Center (Zustand wird gespeichert, nicht aus dem RAM abgeleitet)
 - Friedhof, Entwicklung und Schlüpfen korrekt behandeln (gleiches Pokémon, kein neuer Fang)
-- Erstbegegnung pro Route – zuerst **manuell** markierbar
+- Erstbegegnung pro Route – zuerst **manuell** markierbar (Regeln inkl. gesperrter Familien: 10.1)
 - Level-Cap-Warnung (Caps aus Hub `Duo/level-caps.js`)
 - Soul Link: Paare automatisch nach Fangort, manuelle Korrektur, Partner-Tod anzeigen
 - Sync zwischen Windows (Nico) und Android (Freund)
@@ -277,7 +280,7 @@ zum Testen Kopien in `C:\dev\pokehub\testspiel\` benutzen, nie die Originale.
 - Kern per **Kopier-Skript** (`scripts/sync-core-android.sh` im Desktop-Fork, kommt in 6c) nach
   `melonDS-android/app/src/main/cpp/nuzlocke/` – **bearbeitet wird nur im Desktop-Fork**, die Kopie nie von Hand.
 - App **„PokéHub Emu“**, `applicationId = de.nicoczieczor.pokehubemu` (seit 6b; Debug-Build `….pokehubemu.dev`,
-  „PokéHub Emu Dev“). Version `AppConfig.versionName` = **`0.<Phase>.x`** (6b: `0.6.0`), `versionCode` bleibt 41
+  „PokéHub Emu Dev“). Version `AppConfig.versionName` = **`0.<Phase>.x`** (6b: `0.6.0`, 6h: `0.6.1`), `versionCode` bleibt 41
   (gleicher Code darf drüber installiert werden, nur kleiner nicht).
 - Getestet wird im **Android-Emulator (AVD) am PC** – Nico hat kein Android-Gerät. Ich mache Fotos/Taps per `scripts/avd.sh`.
 - Seiten-Logik aus `PokeHubBridge.cpp` wandert als JSON in den Kern (6d), damit Kotlin sie nicht nachbauen muss.
@@ -298,17 +301,23 @@ Schon im Projekt: Coil 2.7 (Bilder), OkHttp, kotlinx.serialization, navigation-c
   (`viewModel.pauseEmulator`), Overlays über `EmulatorOverlayTracker`/`EmulatorOverlay`; **Controller-/Tasten-Eingaben
   gehen nur ans Spiel, wenn kein Overlay aktiv ist** (`dispatchKeyEvent`, Z. ~890) → PokéHub dort **nicht** eintragen.
   `onPause()` pausiert das Spiel → PokéHub muss in derselben Activity bleiben (keine eigene Activity).
-- **CI seit 6b** (`.github/workflows/main.yaml`, „PokéHub Emu APK“): Push auf `master` (oder von Hand) →
-  `assembleGitHubProdRelease` → `PokeHubEmu.apk` ins Release **`pokehub-latest`** (Vorabversion, Tag wird per
-  `push -f` nachgezogen) + Artifact. `release.yaml`/`release-playstore.yaml` gelöscht. Fehlen die Secrets, bricht
-  der Build sofort mit Hinweis ab. Kein `gh` installiert → Status über die öffentliche API
+- **CI** (`.github/workflows/main.yaml`, „PokéHub Emu APK“, seit 6h): Push auf `master` (oder von Hand) →
+  `assembleGitHubProdRelease` → Artifact `PokeHubEmu.apk`. **Release = Versionsnummer hochzählen:** Gibt es zu
+  `AppConfig.versionName` (z. B. `0.6.1`) noch keinen Tag, legt die CI ein **echtes Release** an (Tag = Version ohne
+  „v“, Name „PokéHub Emu 0.6.1“, Text aus **`.github/pokehub-release.md`** – für den Freund auf Deutsch, erscheint
+  auch im Update-Dialog –, APK dran, „latest“). Sonst nur bauen. Vor jedem Android-Commit Nico fragen, ob er ein
+  Release wird (dann Version + Notiz-Datei anpassen). Die alte Vorabversion `pokehub-latest` (6b–6g) wird nicht mehr
+  aktualisiert. **Link für den Freund:** https://github.com/NicoCzieczor/melonDS-android/releases/latest.
+  Fehlen die Secrets, bricht der Build sofort mit Hinweis ab. Kein `gh` installiert → Status über die öffentliche API
   (`curl -s https://api.github.com/repos/NicoCzieczor/melonDS-android/actions/runs?per_page=3`).
 - **Eingebauter Updater** (gitHub-Flavor, `app/src/gitHub…/GitHubApi.kt`, `GitHubProdUpdatesRepository`): prüft
-  `releases/latest` (ignoriert Vorabversionen) und vergleicht den **Tag-Namen** als Version. Seit 6b auf
-  `NicoCzieczor/melonDS-android` umgebogen (vorher hätte er dem Freund das Original-melonDS angeboten). Solange es nur
-  `pokehub-latest` gibt, meldet er nichts. Für „In-App-Update“ (3, später) reicht: echtes Release mit Tag `0.6.1` o. ä.
-  **Achtung:** `getCurrentAppVersion` zerlegt die eigene `versionName` an Leerzeichen – „0.6.0 (abc1234) GH“ wirft
-  (Upstream-Fehler) → vorher reparieren. RetroAchievements bekommt User-Agent `melonDS-android/0.6.0-…` (egal: Random-ROM).
+  `releases/latest` (ignoriert Vorabversionen) und vergleicht den **Tag-Namen** mit der eigenen Version. Seit 6b auf
+  `NicoCzieczor/melonDS-android` umgebogen. Seit 6h: eigene Version per `Version.fromAppVersionName` (erste `x.y[.z]`
+  im versionName, Upstream warf bei „0.6.0 (abc1234) GH“), Schalter „Check for updates“ aus = wirklich aus
+  (Upstream-Fehler), Prüfung bei jedem App-Start (höchstens alle 5 min, Upstream 22 h). Ablauf: `RomListActivity` →
+  `UpdatesViewModel` → `ProdUpdateAvailableDialog` (Englisch, Release-Text als Markdown; Skip/Cancel/Update) →
+  `GitHubUpdateInstallManager` (DownloadManager → PackageInstaller-Session). RetroAchievements bekommt User-Agent
+  `melonDS-android/0.6.x-…` (egal: Random-ROM).
 **Skripte (im Android-Fork, seit 6a committet, beide erprobt):** `scripts/gradle.sh <tasks>` (setzt `JAVA_HOME` auf
 Android Studios `jbr` und ruft `gradlew.bat`), `scripts/avd.sh shot <png> | tap x y | log | install [apk] | adb …` (adb aus
 `%LOCALAPPDATA%\Android\Sdk`).
@@ -543,6 +552,9 @@ Android-App. Paarbildung als C++-Port (`soul_link`), Sync über einen eigenen Cl
 - Manuelle Korrekturen („Pins“) pro Schlüssel: `pins[key] = partnerKey` (beide Richtungen), `null` = bewusst ohne Partner, `'x'` = ignoriert.
 - „Fixes“: Regelverstoß festlegen, ohne im Spiel umzuräumen; gilt nur, solange beide Status unverändert sind.
 - Stirbt einer, ist der Partner laut Soul-Link-Regel auch dran → anzeigen („muss in die Box/zum Friedhof“).
+- **Shiny-Link (Nico, 07.12.2026):** Ein Shiny darf frei mit jedem Pokémon gelinkt werden (nicht an den Fangort
+  gebunden), aber sobald der Link steht, ist er fest – Korrektur danach nicht mehr erlauben. Weitere Regeln zu
+  Begegnungen/Dupes: 10.1.
 - **Verschwunden ≠ Verlust (Nico, 04.12.2026):** Verschwindet bei gekoppelten Spielern ein Pokémon (freigelassen), heißt das
   fast immer: **Der Link kam nicht zustande** – einer hatte auf der Route schon gefangen, der Partner nicht, und das
   überzählige Pokémon wird wieder freigelassen. Oder **Doppelte**: z. B. belebt der Freund dreimal dasselbe Fossil
@@ -560,6 +572,69 @@ Android-App. Paarbildung als C++-Port (`soul_link`), Sync über einen eigenen Cl
   Format? Nico in Phase 7 fragen. Kompatibel ist der Standard, solange nichts dagegen spricht.
 - Clients: Desktop über `QNetworkAccessManager` (REST/RPC von Supabase), Android über OkHttp/Ktor oder `supabase-kt`. Anonyme Anmeldung.
   Live-Updates über Supabase Realtime (prüfen, ob der Hub das schon nutzt – `Duo/main.js`). Netzwerk nie im Emu-Thread.
+
+### 10.1 Begegnungen & gesperrte Familien – Regeln von Nico und Freund (07.12.2026)
+Für „Erstbegegnung automatisch“ (Phase 8). Die App **zeigt an, erzwingt nichts** (Gentlemen's Agreement, 15 „Geklärt“).
+- **Begegnung = nur die erste pro Route.** Nicht jedes wilde Pokémon ist eine Begegnung – man muss ja durchs Gras, um
+  weiterzukommen. Spätere Wildkämpfe auf einer Route sind egal.
+- **Erstbegegnung verpasst** (nicht gefangen: geflohen, besiegt, weggelaufen) → **die ganze Entwicklungsreihe ist
+  gesperrt**, für immer (auch 20 Stunden und 200 Routen später).
+- **Gefangen sperrt auch** die ganze Entwicklungsreihe (Dupes-Klausel).
+- **Gilt im Soul Link für beide:** Hat Nico Schiggy gefangen, darf der Freund kein Turtok fangen (und umgekehrt).
+- **GILT – mit dem Freund geklärt (Nico, 07.12.2026; ersetzt Variante A/B und die Evoli- und
+  Geschlechts-Ausnahmen darunter – die Ausnahme für Statics/Geschenke/Eier/Honigbäume gilt weiter):**
+  - **Verzweigte Familien** (Trasla, Schneppke, Burmy, Myrapla, Duflor, Quapsel, Flegmon, Nincada, Rabauz, Perlu):
+    Stirbt der Stamm **oder flieht er bei der Erstbegegnung** (Trasla/Kirlia), sind Stamm + Zwischenstufen weg. Von den
+    Endzweigen darf man danach noch **genau einen** fangen – **wer zuerst kommt, mahlt zuerst** (wildes Guardevoir
+    gefangen → Galagladi gesperrt, und umgekehrt). Kein fester Hauptzweig.
+  - Hat man Trasla, **entwickelt es sich und stirbt dann → die ganze Familie ist weg**.
+  - **Evoli:** Fang einer Entwicklung (Flamara) sperrt nur diese. **Stirbt Evoli (oder flieht), dreht die App ein
+    Glücksrad** unter den **noch offenen** Evoli-Entwicklungen → die gezogene ist gesperrt (Nico: „bau ein Glücksrad
+    ein :D“). Im Duo müssen beide dasselbe Ergebnis sehen (Phase 7).
+  - Bestätigt (Nico, 07.12.): Trasla gefangen und lebt → wildes Galagladi/Guardevoir = **Dupe** (gesperrt). Evoli
+    darf man wieder fangen, solange eine Entwicklung offen ist. Entwickeltes Evoli (z. B. Aquana) stirbt → **nur
+    Aquana** weg. **Rabauz** (3 Endstufen): nach Tod/Flucht des Stamms bleiben **zwei** offen (allgemein: eine Endstufe
+    fällt weg, die übrigen nach „wer zuerst kommt“).
+  - **Falsch entwickelt** (Nico, 07.12.): Entwickelt sich ein Pokémon in eine gesperrte Art (Dupe, z. B. Rabauz
+    → schon benutztes Kapoera), **stirbt es – und der Soul-Link-Partner auch**. Für Phase 8: Entwicklungs-Ereignis
+    in gesperrte Art erkennen und anzeigen (wie K.O.: automatisch tot + von Hand zurücknehmbar? – beim Bauen fragen).
+  - **Familien aus den Originaldaten** (nicht aus der ROM): Nico und Freund spielen **verschiedene Seeds/Randomizer**,
+    aber Entwicklungen sind bei beiden nicht randomisiert. Geprüft an Nicos Random-ROM (Scratch-Programm `evodiff`,
+    07.12.): Bei allen 33 geänderten Pokémon ist nur die **Methode** anders (Tausch → Level 37/Item, Level gesenkt auf
+    30/40 – „Entwicklungen erleichtern“), die **Ziele sind gleich** → beide Spieler haben dieselben Familien.
+- **(Alt, überholt) Verzweigte Familien – noch unsicher (Nico, 07.12.2026, klärt mit dem Freund):** Nico erinnert sich inzwischen
+  eher an **Variante B**: Den **Stamm darf man immer nehmen, solange es noch eine unbenutzte Entwicklung gibt** – für
+  alle verzweigten Familien, nicht nur Evoli. Beispiel: Galagladi benutzt → Trasla darf man trotzdem fangen und zu
+  Guardevoir entwickeln; Evoli erlaubt, solange man zu einer unbenutzten Evoli-Entwicklung entwickelt. Dann würde ein
+  gefangenes Evoli ein zweites Evoli **nicht** sperren. Variante A = die Punkte direkt darunter (Stand vorher).
+  Beim Bauen: Regel als Einstellung anlegen oder vorher fragen. Offen auch in B: Was sperrt eine **verpasste**
+  Erstbegegnung eines Stamms (z. B. Trasla geflohen)?
+- **Ausnahmen (Variante A):**
+  - **Evoli-Reihe** zählt nicht als eine Familie („uncool, 1× Evoli tot = 8 Pokémon weg“): Jede Evoli-Entwicklung
+    sperrt nur sich selbst. Gefangenes Flamara sperrt Flamara; ein Evoli darf man danach fangen und zu allen anderen
+    entwickeln, nur nicht zu Flamara. Ein gefangenes Evoli sperrt ein zweites Evoli.
+  - **Geschlechtsgebundene Entwicklungszweige** sind getrennt: Frosdedje nicht gefangen → Firnontor und Schneppke
+    weiter erlaubt. Genauso Burmy → Burmadame ♀ / Moterpel ♂, Kirlia → Galagladi ♂, Wadribie → Honweisel ♀.
+  - **Statics, Geschenke, Eier, Honigbäume usw. sind beim Erhalten von allen Regeln ausgenommen** – darf man immer
+    fangen/annehmen, auch aus gesperrten Familien, und sie sperren beim Erhalten nichts. **Stirbt so ein Pokémon,
+    ist die Reihe trotzdem weg** (gesperrt) – die Ausnahme gilt nur für den Erhalt.
+- **Reroll (Dupes-Klausel):** Ist die Erstbegegnung auf einer neuen Route eine gesperrte Familie, zählt sie nicht –
+  die nächste Begegnung dort zählt.
+- ~~Familien aus den ROM-Daten bilden~~ → überholt: Familien aus den **Originaldaten** (siehe „GILT“ oben). Zweige
+  trotzdem aus den Daten erkennen (`evolutions` je Art), nicht von Hand auflisten.
+- **Overlay subtil** (Nico zur Skizze vom 07.12.: „geile Idee, aber etwas subtiler“): Kein Aufpoppen bei jedem
+  Wildkampf. Skizze (grüne Leiste „Erstbegegnung · zählt“, rote Leiste + 3-s-Karte „gesperrt“) war zu laut.
+  Vorschlag für später: nur bei der Erstbegegnung einer neuen Route etwas zeigen (zählt / zählt nicht, weil gesperrt).
+- **Doppelkämpfe** (zwei Wilde, z. B. mit Begleiter im Gras): zählen nicht – „machen wir, sobald wir alleine
+  herkommen können“. Die Erstbegegnung dieser Route ist dann die erste Einzel-Begegnung später.
+- **Shinys darf man immer fangen.** Im Soul Link darf ein Shiny **frei mit jedem Pokémon gelinkt** werden – aber
+  **sobald der Link steht, nicht mehr ändern** → braucht in Phase 7 eine eigene Funktion (Partner frei wählen, dann
+  festgeschrieben; Pins in 10 dafür sperren).
+- **Pokéradar** (und Ketten) benutzen sie nicht → ignorieren.
+- Alles mit Nico geklärt am 07.12.2026. Technisch beim Bauen noch zu lösen: Static/Geschenk/Ei/Honigbaum von einer
+  normalen Erstbegegnung unterscheiden (Begegnungsart 0x85 / Fangort im PK4, Kampfart im RAM) und Doppelkampf erkennen
+  (zwei Gegner in der Kampf-Kopie).
+- Technisch nötig: Map-ID im RAM (8.3, offen), Wild- vs. Trainerkampf im RAM (offen), Gegner-Team im Kampf (gefunden, 14).
 
 ---
 
@@ -670,7 +745,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 | **5 Live-Seiten (Windows)** ✓ (Run-Seite + Story-Marker 06.12.; Nachspiel gestrichen) | Run-Seite: nächster Kampf + Cap, Orden, Bilanz, 28 Story-Kämpfe als „Weg“, Friedhof (Nico 03./04.12.2026: **keine Routenliste** – ans Ende, Phase 8); Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
 | **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** ✓ (getestet) PokéHub als Vollbild über dem Spiel + Pokéball-Knopf/Controller-Taste, Startseite · **6f** Nachschlage-Seiten (6f1 ✓ Typen, 6f2 ✓ Pokédex + Pokémon, 6f3 ✓ Fangrate + Schaden) · **6g** ✓ Live-Seiten (6g1 Team + Boxen, 6g2 Run + Verlauf, 6g3 Daten aus dem Spiel/ROM mit Schalter) · **6h** In-App-Update: Updater-Versionsvergleich reparieren (7), echtes Release `0.6.x` statt nur `pokehub-latest` → App meldet Updates selbst (Nico 07.12.: wichtig, weil später mehrere Spiele = viele Updates) · **6i** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
 | **7 Duo live** | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten |
-| **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
+| **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf) **+ gesperrte Familien nach Nicos Regeln (10.1), subtil im Overlay** (≈ 3–4 Schritte; Nico fand die Idee gut, 07.12.), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
 
 **Forschungsnotizen** (hier eintragen, was im RAM gefunden wurde – mit Spielversion/Sprache und Methode):
 - 17.11.2026, Hub-LiveTest, melonDS 1.0 RC, Platin (Prozess-RAM von außen per ReadProcessMemory gelesen): Team-Einträge im Abstand 236;
@@ -736,6 +811,35 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
+- **Stand 07.12.2026, ≈ 17:05 – 6h committet + gepusht** (Android `1c7546b3`, Version **0.6.1**). CI lief an und soll
+  das erste echte Release „PokéHub Emu 0.6.1“ anlegen → **zuerst prüfen**: CI grün? Release unter
+  `…/releases/latest` mit APK? Dann Nicos Test (Testanleitung 6h unten). Neu: **Commit + Push ohne Rückfrage** (2).
+- **(Vorher) 6h gebaut:** Nico hat dem Plan nicht widersprochen
+  (zweimal gefragt) → gebaut wie geplant, Release = Version hochzählen. Geändert im Android-Fork: `Version.kt`
+  (`fromAppVersionName`), `VersionTest.kt` (5 neue Tests), `GitHubProdUpdatesRepository.kt` (neuer Vergleich,
+  Schalter-Fix, 5 min statt 22 h), `.github/workflows/main.yaml` (Release bei neuer Version, `pokehub-latest` weg),
+  neu `.github/pokehub-release.md` (Text für 0.6.1). `AppConfig.versionName` steht noch auf `0.6.0` – **erst vor dem
+  Commit auf `0.6.1`**, damit die lokale Dev-App (0.6.0) im AVD das Release 0.6.1 angeboten bekommt.
+  **Testplan:** Nico startet AVD → Dev-App (0.6.0, mit Fix) installieren → Push mit 0.6.1 (Nico fragen; Push ist hier
+  Teil des Tests) → CI legt Release 0.6.1 an → Dev-App zeigt „Update available: 0.6.1“ → Update installiert die
+  echte App `de.nicoczieczor.pokehubemu` drüber (gleiche Signatur) → die meldet als 0.6.1 nichts.
+  Stand AVD (17:02): echte App = „0.6.0 (af442e1) GH“ (Nico hat die alte `pokehub-latest`-APK per Link drüber
+  installiert – Update ging, Dialog konnte noch nicht kommen, kein 0.6.1), Dev-App mit Fix = „0.6.0 GH“ installiert,
+  startet ohne Absturz, danach beendet. **Wartet auf Nicos OK zum Commit + Push.**
+  Danach in den Regeln (10.1) noch geklärt: verzweigte Familien, Evoli-Glücksrad, „falsch entwickelt“, Familien aus
+  Originaldaten (beide Spieler: verschiedene Seeds, Entwicklungsziele nicht randomisiert – an Nicos ROM geprüft).
+- **Stand 07.12.2026 – 6h recherchiert, Plan gezeigt.** CI von `af442e11` grün.
+  Befund Updater (gitHubProd): (1) `getCurrentAppVersion` zerlegt „0.6.0 (af442e1) GH“ an Leerzeichen, hält „0.6.0“
+  für einen Release-Typ → Ausnahme, wird von `suspendMapCatching` still geschluckt → App meldet nie etwas;
+  (2) kein echtes Release, nur Vorabversion `pokehub-latest` → `releases/latest` = 404; (3) Upstream-Fehler
+  `shouldCheckUpdates`: Schalter „Check for updates“ **aus** → `return true` (prüft trotzdem); (4) prüft nur alle 22 h.
+  Ablauf sonst brauchbar: `RomListActivity` → `UpdatesViewModel` (prüft beim Start) → `ProdUpdateAvailableDialog`
+  (Englisch, Release-Text als Markdown) → `GitHubUpdateInstallManager` (DownloadManager → PackageInstaller-Session,
+  `REQUEST_INSTALL_PACKAGES` im gitHub-Manifest). Tag muss reine Zahl sein (`0.6.1`, kein `v` – `Version.fromString`).
+  **Plan 6h:** Version robust lesen (erste `x.y.z` im Namen, `Version.fromAppVersionName` + Unit-Tests), Schalter-Fehler
+  weg, Prüfen bei jedem App-Start höchstens 1×/h; CI: gibt es zur `AppConfig.versionName` noch kein Release → echtes
+  Release (Tag = Version, Text aus einer Notiz-Datei, APK), sonst nur bauen + Artifact; `pokehub-latest` fällt weg,
+  Link für den Freund `…/releases/latest`. Test: 0.6.1 einmal von Hand ins AVD, dann 0.6.2 → App meldet Update.
 - **Stand 07.12.2026, früh (≈ 05:40) – 6g komplett** (6g1 Team/Boxen, 6g2 Run/Verlauf, 6g3 Daten aus dem Spiel –
   alle von Nico getestet, „Passt“). **Committet + gepusht:** Android `af442e11` (6g3), Desktop nur `docs/CLAUDE.md`
   („Projektgedächtnis: Stand nach 6g“). **Zuerst** CI von `af442e11` prüfen (`5ec80e5d` lief gerade).
@@ -743,6 +847,9 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   „0.6.0 (abc1234) GH“ an Leerzeichen und wirft, siehe 7; echtes Release mit Tag `0.6.x` statt nur `pokehub-latest`,
   damit die App Updates selbst meldet) – vorher kurz Plan zeigen. Danach 6i Abnahme beim Freund.
   Die Windows-Seiten bleiben wie sie sind (Fokus Handy).
+  Danach im Chat noch besprochen (nicht gebaut): **Erstbegegnung + gesperrte Familien** – Nicos Regeln, Ausnahmen
+  (Evoli, Geschlechtszweige) und offene Fragen in **10.1**, Skizze des Overlays war ihm zu laut („subtiler“).
+  Bleibt Phase 8, außer Nico zieht es vor.
 - **Stand 07.12.2026, früh (≈ 05:30) – 6g2 fertig** (Nico: „Super dann weiter“). **Committet + gepusht:** Android
   `5ec80e5d` (CI von `bb52007d` grün).
 - **Stand 07.12.2026, früh (≈ 05:10) – 6g1 fertig** (Nico: „passt“, auch Runterziehen der Schublade).
@@ -840,8 +947,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), Branch `master`, auf GitHub bis `af442e11` (6g3). Fork-Config `core.safecrlf=false`.
-  Jeder Push auf `master` baut die APK neu (≈ 13 min) und ersetzt sie im Release `pokehub-latest`.
+  rafaelvcaetano), Branch `master`, auf GitHub bis `1c7546b3` (6h, Version 0.6.1). Fork-Config `core.safecrlf=false`.
+  Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
   Auf GitHub bis „Projektgedächtnis: Stand nach 6g“ (`docs/CLAUDE.md` vom Stand vor dem Commit). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
@@ -1100,6 +1207,15 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   - HG/SS und D/P sind Gen 4 (gleiches PK4, anderes Layout). S/W und S2/W2 sind Gen 5 (eigenes Pokémon-Format und
     Spielstand-Layout) → größerer Schritt. Layouts wie immer aus PKHeX/pret holen, nie raten (Regel 4).
   - Mehr Spiele = mehr Updates → In-App-Update (6h) vorher fertig.
+- **Aufwand S/W + S2/W2 geschätzt (07.12.2026, auf Nicos Frage):** ≈ 9–12 Schritte (etwa so viel wie Phase 3–5 für
+  Platin), S2/W2 danach ≈ +2–3. Hub hat schon: Level-Caps `schwarz-weiss`/`schwarz2-weiss2` (`Duo/level-caps.js`),
+  Karten/Fundorte `Karte/unova.json`/`unova-b2w2.json`, Fangrate mit Gen-5-Teilen (`Catchrate/encounter.js`: 3 statt 4
+  Wackler), Schaden nach Generation (`DamageCalc/mechanics.js`). Fehlt im Hub: Gen-5-Spielstand-Parser (SaveViewer nur
+  Platin + ORAS) → Referenz PKHeX (`PK5`, `SAV5BW`, `SAV5B2W2`); Story-Kämpfe für Einall (`Bosse/` nur Pt, ORAS, RB,
+  Gelb); keine vollständige Decomp wie pokeplatinum → Story-Marker evtl. nur über Orden. Reihenfolge: zuerst Kern
+  modular machen (auch für HG/SS), dann Daten-Generator, PK5 + Spielstand, RAM-Forschung (Dumps von Nico), Locator,
+  Run-Seite, ROM-Daten (Random-ROM), Rechner-Unterschiede. Oberflächen (Android/Windows) brauchen nichts Neues.
+  HG/SS zum Vergleich ≈ 4–6 Schritte (gleiches PK4).
 
 ### Was gebaut ist (Phase 6)
 - **6a ✓ (06.12.2026, `e21696c4`):** Klon, Remotes, `.gitignore`/`.gitattributes`, `scripts/gradle.sh` + `scripts/avd.sh`,
@@ -1113,7 +1229,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     `MELONDS_KEYSTORE_PASSWORD` gesetzt, Actions an. Neu erzeugen wäre `keytool -genkeypair -v -keystore … -alias melonds
     -keyalg RSA -keysize 2048 -validity 10000` (aus Android Studios `jbr\bin`) – würde aber die Signatur ändern.
   - CI ≈ 13 min grün → Release **`pokehub-latest`** (Vorabversion), `PokeHubEmu.apk` 20 MB, „0.6.0 (7c756d7) GH“.
-    **Link für den Freund:** https://github.com/NicoCzieczor/melonDS-android/releases/tag/pokehub-latest
+    Link damals `…/releases/tag/pokehub-latest` – **seit 6h:** https://github.com/NicoCzieczor/melonDS-android/releases/latest
   - Signatur geprüft (`apksigner verify --print-certs`, build-tools im SDK, `JAVA_HOME` = `jbr`): Zertifikat SHA-256
     `0c10d8a30b295d35ab5c7b0942c77c8debe9d2f1aebd9cab32b014dcc747c013` → künftige APKs müssen denselben Wert haben.
   - AVD hat jetzt drei Apps: `me.magnum.melonds.dev` (alt, 6a), `de.nicoczieczor.pokehubemu.dev` (Debug),
@@ -1353,6 +1469,12 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   - AVD: Ziehen per Skript mit `adb shell input motionevent DOWN|MOVE|UP x y` (`input swipe` hält nicht vorher).
     Nach `am force-stop` + Start braucht die ROM-Liste ≈ 8 s, bevor ein Tipp aufs Spiel greift.
 
+### Testanleitung 6h (für Nico, AVD, nach grüner CI)
+1. „PokéHub Emu Dev“ (0.6.0 mit neuem Updater) öffnen → erwartet Dialog „Update available: 0.6.1“ mit deutschem Text.
+2. „Update“ → Download → Android fragt einmal, ob die Dev-App Apps installieren darf → erlauben → „Aktualisieren“
+   → die echte App „PokéHub Emu“ wird 0.6.1 (prüfen: `dumpsys package de.nicoczieczor.pokehubemu | grep versionName`).
+3. „PokéHub Emu“ öffnen → kein Dialog, Platin läuft, PokéHub geht auf.
+
 ### Testanleitung 6g3 (für Nico, AVD, ≈ 5 min)
 1. „PokéHub Emu Dev“ ist neu installiert (App ist zu) → Platin → „Weiter“ → Pokéball.
 2. Startseite: Kopf „Platin · Daten aus dem Spiel“, darunter Karte **Daten** mit „Original | Aus dem Spiel“ und
@@ -1514,7 +1636,8 @@ aus der ROM (Randomizer kann Trainer-Level ändern – Hub `Bosse/rando.js` lies
 - Seiten: QML + Material, eigenes Fenster, mobil zuerst; Daten Original + ROM mit Schalter (2g).
 - **K.O. = sofort tot** (Nico, 03.12.2026), aber **von Hand zurücknehmbar** (z. B. wenn ein K.O. nicht zählen soll).
 - **Regeln:** nur Gentlemen's Agreement zwischen Nico und Freund → die App **erzwingt keine Klauseln** (Dupes, Shiny,
-  Geschenke …), sie zeichnet nur auf und zeigt an. Entscheidungen treffen die Spieler.
+  Geschenke …), sie zeichnet nur auf und zeigt an. Entscheidungen treffen die Spieler. Ihre Begegnungs-/Dupes-Regeln
+  samt Ausnahmen (Evoli, Geschlechtszweige) stehen in **10.1**.
 
 ### Bekannte Probleme / Grenzen
 - Story-Kämpfe einzeln erkannt seit 5b. Grenzen: ohne Live-Stand (kein Spiel) nur über die Orden des Runs; Rivale
