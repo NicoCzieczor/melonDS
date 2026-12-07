@@ -668,7 +668,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 | **3 Team & Boxen** ✓ | `pk4`, `locator`, Datentabellen, Unit-Tests auf Dumps, Hypothese 8.3 prüfen, Team-Seite (3a–3c, erledigt 03.12.2026; KP auch im Kampf) | Team korrekt (deutsche Namen, Level, KP); Änderungen erscheinen in ≤ 1 s |
 | **4 Events** ✓ | `tracker`, `run_state`, `events.jsonl`, Fang/Tod/Entwicklung/Ei/Verschwunden; Tot-Markierung, Level-Cap, Seite „Verlauf“ | Fang auf Route X erscheint automatisch mit richtigem Ort; K.O. bleibt nach Pokémon-Center tot |
 | **5 Live-Seiten (Windows)** ✓ (Run-Seite + Story-Marker 06.12.; Nachspiel gestrichen) | Run-Seite: nächster Kampf + Cap, Orden, Bilanz, 28 Story-Kämpfe als „Weg“, Friedhof (Nico 03./04.12.2026: **keine Routenliste** – ans Ende, Phase 8); Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
-| **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** ✓ (getestet) PokéHub als Vollbild über dem Spiel + Pokéball-Knopf/Controller-Taste, Startseite · **6f** Nachschlage-Seiten (6f1 ✓ Typen, 6f2 ✓ Pokédex + Pokémon, 6f3 ✓ Fangrate + Schaden) · **6g** Live-Seiten (6g1 Team + Boxen, 6g2 Run + Verlauf, 6g3 Daten aus dem Spiel/ROM mit Schalter) · **6h** In-App-Update: Updater-Versionsvergleich reparieren (7), echtes Release `0.6.x` statt nur `pokehub-latest` → App meldet Updates selbst (Nico 07.12.: wichtig, weil später mehrere Spiele = viele Updates) · **6i** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
+| **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** ✓ (getestet) PokéHub als Vollbild über dem Spiel + Pokéball-Knopf/Controller-Taste, Startseite · **6f** Nachschlage-Seiten (6f1 ✓ Typen, 6f2 ✓ Pokédex + Pokémon, 6f3 ✓ Fangrate + Schaden) · **6g** ✓ Live-Seiten (6g1 Team + Boxen, 6g2 Run + Verlauf, 6g3 Daten aus dem Spiel/ROM mit Schalter) · **6h** In-App-Update: Updater-Versionsvergleich reparieren (7), echtes Release `0.6.x` statt nur `pokehub-latest` → App meldet Updates selbst (Nico 07.12.: wichtig, weil später mehrere Spiele = viele Updates) · **6i** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
 | **7 Duo live** | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten |
 | **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
 
@@ -736,6 +736,15 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
+- **Stand 07.12.2026, früh (≈ 05:40) – 6g komplett** (6g1 Team/Boxen, 6g2 Run/Verlauf, 6g3 Daten aus dem Spiel –
+  alle von Nico getestet, „Passt“). **Committet + gepusht:** Android `af442e11` (6g3), Desktop nur `docs/CLAUDE.md`
+  („Projektgedächtnis: Stand nach 6g“). **Zuerst** CI von `af442e11` prüfen (`5ec80e5d` lief gerade).
+  **Als Nächstes: 6h In-App-Update** (Roadmap 14; Updater-Versionsvergleich `getCurrentAppVersion` reparieren – zerlegt
+  „0.6.0 (abc1234) GH“ an Leerzeichen und wirft, siehe 7; echtes Release mit Tag `0.6.x` statt nur `pokehub-latest`,
+  damit die App Updates selbst meldet) – vorher kurz Plan zeigen. Danach 6i Abnahme beim Freund.
+  Die Windows-Seiten bleiben wie sie sind (Fokus Handy).
+- **Stand 07.12.2026, früh (≈ 05:30) – 6g2 fertig** (Nico: „Super dann weiter“). **Committet + gepusht:** Android
+  `5ec80e5d` (CI von `bb52007d` grün).
 - **Stand 07.12.2026, früh (≈ 05:10) – 6g1 fertig** (Nico: „passt“, auch Runterziehen der Schublade).
   **Committet + gepusht:** Android `bb52007d`, Desktop nur `docs/CLAUDE.md` („Projektgedächtnis: Stand nach 6g1“).
   **Zuerst** CI von `bb52007d` prüfen (CI von 6f3 war grün). **Als Nächstes: 6g2** (Run + Verlauf, Nico: „mach dein
@@ -824,17 +833,17 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   2. ~~Story-Marker einbauen~~ ✓ gebaut, getestet, committet, gepusht (06.12.).
   3. ~~Nachspiel~~ **gestrichen** (Nico, 06.12., nach der Recherche – Notiz in 8.4). **Phase 5 damit abgeschlossen.**
   4. ~~Nico fragen, was als Nächstes kommt~~ → **Phase 6 Android** (06.12.2026). 6a ✓, 6b ✓, 6c ✓, 6d ✓ →
-     6e ✓, 6f1 ✓, 6f2 ✓, 6f3 ✓, 6g1 ✓ (alle getestet + gepusht) → **als Nächstes 6g2**, dann 6g3.
+     6e ✓, 6f1 ✓, 6f2 ✓, 6f3 ✓, 6g1 ✓, 6g2 ✓, 6g3 ✓ (alle getestet + gepusht) → **als Nächstes 6h**.
   - (Alte Notiz zum Nachspiel, nur falls es zurückkommt:) nach dem Champ-Titel anklicken, ob es weitergeht → 11 Nachspiel-Kämpfe als Weg
      (Details „Was gebaut ist (Phase 5)“). Marker dafür vorher genauso in pret suchen (Kampfareal, Kahlberg, Revanchen).
      **Achtung:** Die pret-Skripte (`res/field/…`) liegen **nicht** mehr im Cache (Teil-Klon hat nur `res/pokemon|moves|items`,
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), Branch `master`, auf GitHub bis `bb52007d` (6g1). Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano), Branch `master`, auf GitHub bis `af442e11` (6g3). Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min) und ersetzt sie im Release `pokehub-latest`.
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis „Projektgedächtnis: Stand nach 6g1“ (`docs/CLAUDE.md` vom Stand vor dem Commit). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
+  Auf GitHub bis „Projektgedächtnis: Stand nach 6g“ (`docs/CLAUDE.md` vom Stand vor dem Commit). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
   - Testspiel und Nicos echter Run haben **denselben Trainer** (Nico, ID 13706/52857) → dieselbe Run-Datei.
@@ -1200,6 +1209,46 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     Controller auch nicht; nur eine echte Tastatur mit belegten Buchstaben. Lösung in 6f: Ist PokéHub offen und ein
     Textfeld fokussiert, Tastatur-Ereignisse (nicht Gamepad) nicht an `nativeInputListener` geben.
 
+- **6g3 ✓ (07.12.2026, früh; nur Android-Fork, Kern unverändert, `af442e11`, gepusht, Nicos Test bestanden):** Daten aus dem Spiel wie
+  Windows 2g.
+  - C++ `PokeHubAndroid`: `onRomLoaded` liest bei Platin `gameDataFromRom` aus `cart->GetROM()` (Lade-Thread, im AVD
+    34 ms), gleiche ROM (`romDataFingerprint`) nur einmal; anderes/unlesbares Spiel → ROM-Daten weg.
+    `shownDataLocked()` = ROM-Daten, wenn an und vorhanden, sonst Original – benutzt von live/box/run/runLog/view.
+    `dataChangedLocked()` (Revision +1, alle Zwischenspeicher leer); Zwischenspeicher werden nur geschrieben, wenn die
+    Daten-Revision beim Bauen noch stimmt. `setDataSource(bool)`, `dataRevision()`. Run-Worker bleibt auf Original
+    (wie Desktop). `romSummary` = gleicher Text wie Desktop `romData` (bewusst doppelt, ist nur Anzeigetext).
+  - `liveJson.data` = { gameName, label „Daten aus dem Spiel“/„Originaldaten“, source, romAvailable, romSummary,
+    revision }.
+  - Kotlin: `PokeHubNative.dataRevision()`, `setDataSource(context, fromRom)` speichert in SharedPreferences
+    `pokehub`/`dataFromRom` (Standard true) und setzt sie beim App-Start nach `setup`. `HubInfo.revision` →
+    `rememberView` rechnet bei Datenwechsel neu, `LivePolling` holt bei neuer Daten-Revision alles neu.
+    Startseite: Karte „Daten“ (Original | Aus dem Spiel + Text mit Zusammenfassung) nur bei `romAvailable`,
+    Umschalter reagiert sofort (lokaler Zustand, Kern folgt).
+  - Geprüft im AVD (Random-ROM): Log „ROM-Daten gelesen (CPUD, 34 ms): bei 33 Pokémon die Entwicklungen, bei 490
+    Pokémon die Fundorte“ (= Windows), Kopf „Platin · Daten aus dem Spiel“, Staralili-Fundorte ROM: Sonnewik
+    Superangel 40 % Lv 30–55 / Original: Route 201/202, See der Wahrheit …; „Trägt (wild)“ — / Kiroyabeere.
+    Wahl „Original“ übersteht App-Neustart; danach wieder auf „Aus dem Spiel“ gestellt.
+- **6g2 ✓ (07.12.2026, früh; nur Android-Fork, nur Kotlin, `5ec80e5d`, gepusht, Nicos Test bestanden):**
+  - `RunPage.kt` 1:1 nach `RunPage.qml` (`controller.run.page`): Kopf (Trainer-Bild 3× über `PixelSprite` 88 dp,
+    nächster Kampf, Cap-Kasten, Orden grau/farbig, Bilanz oder Hinweis), „Dein Weg“ ab dem nächsten Kampf
+    (`PathStep`: Linie per `drawBehind`, Knoten bzw. Orden-Kreis, Karte nur bei Arenen/„Du bist hier“ sichtbar,
+    `CapChip`), Geschafftes einklappbar (Zustand bleibt in der Seite), Friedhof 4 Spalten (`Grave`, Symbol grau).
+    `TrainerPortrait`: 48 × 48-Ausschnitt ab (16, 2) aus dem 80 × 80-Hub-Bild in ganzer Vergrößerung
+    (`density` gerundet, Pixel 8 = 3×) per `layout`-Modifier. `BadgeImage` (Coil, glatt, `GreyMissing`).
+    `MonIcon` aus `TeamPage.kt` jetzt paketweit.
+  - `HistoryPage.kt` 1:1 nach `HistoryPage.qml` (`controller.runLog`, neueste oben, `LazyColumn` mit gespeicherter
+    Scroll-Lage): „Wichtig | Alles“, Karten (Streifen per `drawBehind`, Sprite/Ei/Orden, Tod rötlich + grau),
+    Kleinkram als Zeile.
+  - Platzhalter-Seite aus 6e entfernt (alle Seiten gebaut), `HubPage.step` weg.
+  - **Vorschau-Haken (nur Dev-App, `FLAG_DEBUGGABLE`):** `files/preview-run.json` überschreibt Felder der Run-Seite wie
+    `previewRunPage` am Desktop, `"doneUpTo": N` setzt Kämpfe 0…N-1 geschafft, Rest offen. Ablegen:
+    `printf '{"next":1,"doneUpTo":1,"capLevel":14,"hasRun":true}' > …`, `adb push` nach `/data/local/tmp`, `chmod 644`,
+    `run-as … cp … files/preview-run.json`; danach **löschen**. Gelesen bei jedem neuen Stand (App öffnen reicht).
+  - Geprüft im AVD: Champ-Fall (Geschafft, 8 Orden, Bilanz 49/0/0, 28 eingeklappt → aufgeklappt als blauer Weg),
+    früher Fall per Vorschau (Rivale Route 203, Cap 14, „1 von 28“, offene Arenen grau, Startseite „Als Nächstes:
+    Rivale Jochen · Level-Cap 14“), Friedhof + Verlauf per Test-Tod und Test-Protokoll (Tod, Orden 8 Volkner,
+    Entwicklung, Fang, Level nur bei „Alles“, Start). Danach AVD-Run-Datei, Protokoll und Vorschau wieder entfernt.
+  - Build nur Kotlin 12–52 s.
 - **6g1 ✓ (07.12.2026, früh; nur Android-Fork, Kern unverändert, `bb52007d`, gepusht, Nicos Test bestanden):**
   - C++ `PokeHubAndroid`: merkt sich zum Live-JSON den entschlüsselten Stand (`g_contents`) und zählt jeden Neubau
     (`g_liveBuild`). Neu: `boxJson(box)` (views::box), `runRevision()`, `runJson()` = `{ summary: views::runSummary,
@@ -1303,6 +1352,27 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     Windows bekommt es nicht (Fokus Handy, 4.1).
   - AVD: Ziehen per Skript mit `adb shell input motionevent DOWN|MOVE|UP x y` (`input swipe` hält nicht vorher).
     Nach `am force-stop` + Start braucht die ROM-Liste ≈ 8 s, bevor ein Tipp aufs Spiel greift.
+
+### Testanleitung 6g3 (für Nico, AVD, ≈ 5 min)
+1. „PokéHub Emu Dev“ ist neu installiert (App ist zu) → Platin → „Weiter“ → Pokéball.
+2. Startseite: Kopf „Platin · Daten aus dem Spiel“, darunter Karte **Daten** mit „Original | Aus dem Spiel“ und
+   „Anders als im Original: bei 33 Pokémon die Entwicklungen, bei 490 Pokémon die Fundorte.“
+3. Pokédex → „staralili“ → ganz runter zu Fundorte: **Sonnewik, Superangel** (deine Random-ROM).
+4. Zweimal zurück → „Original“ antippen → Kopf „Originaldaten“ → Pokédex → Staralili → Fundorte **Route 201/202 …**
+5. App ganz schließen und neu starten → PokéHub zeigt weiter „Original“ (Wahl wird gemerkt). Zum Schluss wieder
+   „Aus dem Spiel“ wählen.
+6. Team, Run, Verlauf, Typen, Fangrate, Schaden laufen wie vorher.
+
+### Testanleitung 6g2 (für Nico, AVD, ≈ 5 min)
+1. „PokéHub Emu Dev“ ist neu installiert (App ist zu) → Platin → „Weiter“ → Pokéball.
+2. **Run** → Kopf „Geschafft – Alle Story-Kämpfe gewonnen“, 8 farbige Orden, Bilanz 49 · 0 · 0.
+3. „✓ 28 Kämpfe geschafft · anzeigen“ → Weg mit blauer Linie, Orden farbig, Trainer grau. „zuklappen“ klappt zu.
+   PokéHub zu und wieder auf → Run steht noch so da.
+4. Friedhof: „Noch niemand gestorben.“
+5. Zurück → **Verlauf** → nur „Start: Run begonnen · 49 Pokémon übernommen“ (dein AVD-Run hat noch nichts erlebt).
+   „Alles“ umschalten geht.
+6. Optional live: ein Pokémon fangen oder K.O. gehen lassen → Verlauf zeigt eine Karte, bei K.O. auch der Friedhof.
+   (Den frühen Spielstand mit „Du bist hier“, Tod, Orden, Entwicklung hab ich per Testdaten geprüft – Bilder im Chat.)
 
 ### Testanleitung 6g1 (für Nico, AVD, ≈ 10 min)
 1. „PokéHub Emu Dev“ ist neu installiert (App ist zu) → öffnen → Platin → „Weiter“ bis ins Spiel → Pokéball.
