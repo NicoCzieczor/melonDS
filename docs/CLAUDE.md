@@ -668,7 +668,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 | **3 Team & Boxen** ✓ | `pk4`, `locator`, Datentabellen, Unit-Tests auf Dumps, Hypothese 8.3 prüfen, Team-Seite (3a–3c, erledigt 03.12.2026; KP auch im Kampf) | Team korrekt (deutsche Namen, Level, KP); Änderungen erscheinen in ≤ 1 s |
 | **4 Events** ✓ | `tracker`, `run_state`, `events.jsonl`, Fang/Tod/Entwicklung/Ei/Verschwunden; Tot-Markierung, Level-Cap, Seite „Verlauf“ | Fang auf Route X erscheint automatisch mit richtigem Ort; K.O. bleibt nach Pokémon-Center tot |
 | **5 Live-Seiten (Windows)** ✓ (Run-Seite + Story-Marker 06.12.; Nachspiel gestrichen) | Run-Seite: nächster Kampf + Cap, Orden, Bilanz, 28 Story-Kämpfe als „Weg“, Friedhof (Nico 03./04.12.2026: **keine Routenliste** – ans Ende, Phase 8); Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
-| **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** ✓ (getestet) PokéHub als Vollbild über dem Spiel + Pokéball-Knopf/Controller-Taste, Startseite · **6f** Nachschlage-Seiten (6f1 ✓ Typen, 6f2 ✓ Pokédex + Pokémon, 6f3 ✓ Fangrate + Schaden) · **6g** Live-Seiten · **6h** In-App-Update: Updater-Versionsvergleich reparieren (7), echtes Release `0.6.x` statt nur `pokehub-latest` → App meldet Updates selbst (Nico 07.12.: wichtig, weil später mehrere Spiele = viele Updates) · **6i** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
+| **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** ✓ (getestet) PokéHub als Vollbild über dem Spiel + Pokéball-Knopf/Controller-Taste, Startseite · **6f** Nachschlage-Seiten (6f1 ✓ Typen, 6f2 ✓ Pokédex + Pokémon, 6f3 ✓ Fangrate + Schaden) · **6g** Live-Seiten (6g1 Team + Boxen, 6g2 Run + Verlauf, 6g3 Daten aus dem Spiel/ROM mit Schalter) · **6h** In-App-Update: Updater-Versionsvergleich reparieren (7), echtes Release `0.6.x` statt nur `pokehub-latest` → App meldet Updates selbst (Nico 07.12.: wichtig, weil später mehrere Spiele = viele Updates) · **6i** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
 | **7 Duo live** | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten |
 | **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
 
@@ -736,6 +736,14 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
+- **Stand 07.12.2026, früh (≈ 05:10) – 6g1 fertig** (Nico: „passt“, auch Runterziehen der Schublade).
+  **Committet + gepusht:** Android `bb52007d`, Desktop nur `docs/CLAUDE.md` („Projektgedächtnis: Stand nach 6g1“).
+  **Zuerst** CI von `bb52007d` prüfen (CI von 6f3 war grün). **Als Nächstes: 6g2** (Run + Verlauf, Nico: „mach dein
+  Ding“ – Plan steht unten).
+  Plan 6g (Nico OK): **6g1** Team & Boxen · **6g2** Run + Verlauf (`RunPage.kt` nach `RunPage.qml` mit `PathStep`,
+  `HistoryPage.kt` nach `HistoryPage.qml`; Daten liegen schon in `controller.run.page` / `controller.runLog`) ·
+  **6g3** Daten aus dem Spiel (ROM) mit Schalter Original | Aus dem Spiel wie Windows 2g (wichtig, Freund spielt
+  randomisiert; heute zeigt Android immer Originaldaten). Nach Nicos OK: committen (fragen), dann 6g2.
 - **Stand 07.12.2026, nachts (≈ 02:45) – 6f3 fertig** (Fangrate + Schaden; Details „Was gebaut ist (Phase 6)“ → 6f3).
   Nicos Test bestanden („passt“). **Committet + gepusht:** Android `a06b0e9b`, Desktop nur `docs/CLAUDE.md`
   („Projektgedächtnis: Stand nach 6f3“). **Damit ist 6f komplett.** **Zuerst** CI von `a06b0e9b` prüfen
@@ -816,17 +824,17 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   2. ~~Story-Marker einbauen~~ ✓ gebaut, getestet, committet, gepusht (06.12.).
   3. ~~Nachspiel~~ **gestrichen** (Nico, 06.12., nach der Recherche – Notiz in 8.4). **Phase 5 damit abgeschlossen.**
   4. ~~Nico fragen, was als Nächstes kommt~~ → **Phase 6 Android** (06.12.2026). 6a ✓, 6b ✓, 6c ✓, 6d ✓ →
-     6e ✓, 6f1 ✓, 6f2 ✓, 6f3 ✓ (alle getestet + gepusht) → **als Nächstes 6g**.
+     6e ✓, 6f1 ✓, 6f2 ✓, 6f3 ✓, 6g1 ✓ (alle getestet + gepusht) → **als Nächstes 6g2**, dann 6g3.
   - (Alte Notiz zum Nachspiel, nur falls es zurückkommt:) nach dem Champ-Titel anklicken, ob es weitergeht → 11 Nachspiel-Kämpfe als Weg
      (Details „Was gebaut ist (Phase 5)“). Marker dafür vorher genauso in pret suchen (Kampfareal, Kahlberg, Revanchen).
      **Achtung:** Die pret-Skripte (`res/field/…`) liegen **nicht** mehr im Cache (Teil-Klon hat nur `res/pokemon|moves|items`,
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), Branch `master`, auf GitHub bis `a06b0e9b` (6f3). Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano), Branch `master`, auf GitHub bis `bb52007d` (6g1). Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min) und ersetzt sie im Release `pokehub-latest`.
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis „Projektgedächtnis: Stand nach 6f3“ (`docs/CLAUDE.md` vom Stand vor dem Commit). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
+  Auf GitHub bis „Projektgedächtnis: Stand nach 6g1“ (`docs/CLAUDE.md` vom Stand vor dem Commit). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
   - Testspiel und Nicos echter Run haben **denselben Trainer** (Nico, ID 13706/52857) → dieselbe Run-Datei.
@@ -1192,6 +1200,41 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     Controller auch nicht; nur eine echte Tastatur mit belegten Buchstaben. Lösung in 6f: Ist PokéHub offen und ein
     Textfeld fokussiert, Tastatur-Ereignisse (nicht Gamepad) nicht an `nativeInputListener` geben.
 
+- **6g1 ✓ (07.12.2026, früh; nur Android-Fork, Kern unverändert, `bb52007d`, gepusht, Nicos Test bestanden):**
+  - C++ `PokeHubAndroid`: merkt sich zum Live-JSON den entschlüsselten Stand (`g_contents`) und zählt jeden Neubau
+    (`g_liveBuild`). Neu: `boxJson(box)` (views::box), `runRevision()`, `runJson()` = `{ summary: views::runSummary,
+    page: views::runPage }` (Zwischenspeicher je Live-Neubau + Run-Revision), `runLogJson()` (views::runLog, je
+    Run-Revision), `reviveMon(key)`. JNI + Kotlin `PokeHubNative` entsprechend (Texte als UTF-8-Bytes).
+  - `PokeHubJNI.cpp` hatte seit 6f1 ein **echtes NUL-Byte** in `'\0'` (Git sah die Datei als binär, Edit-Werkzeug
+    verweigerte) → repariert. Solche Bytes nie per `sed` ersetzen (ging zweimal schief), sondern per Perl-Skript aus
+    einer Datei mit `chr(92)` für den Backslash.
+  - Kotlin: `PokeHubController.run`/`runLog`/`liveCount`, `push(entry)`; `LivePolling` pollt `liveRevision` +
+    `runRevision`, holt bei Änderung Live + Run, das Protokoll nur bei neuem Run. `HubSprites`: `iconUrl`, `badgeUrl`,
+    `greyFilter` (`GreyFaint` -0,15 / `GreyMissing` -0,4 = MultiEffect), `PixelSprite(url, width, height,
+    fallbackUrl, filter)` (Ersatzbild, wenn die Form kein eigenes Symbol hat). `HubData`: `statusColor`, `FaintRed`,
+    `DeadRed`, `hpColor(Double)`. `PokemonPage.kt`: `controller.openPokemon(id, form, female)` (Seite mit
+    vorbelegtem Zustand). Startseite: Run-Zeile „Als Nächstes: … · Level-Cap N“ wie Windows.
+  - `TeamPage.kt` 1:1 nach `TeamPage.qml`: Hinweise ohne Stand, Team | Boxen, Trainer · Orden · Live/Kampf läuft/
+    Letzter Stand, Cap-Leiste, Kacheln (Symbol darf links überstehen – Klickfläche ist eine eigene Ebene darunter),
+    Boxen 6 × 5 (`rememberBox` lädt bei neuem Live-Stand/anderer Box), Pension. **Schublade** eigene Lösung (kein
+    Material-BottomSheet): Ebene „Tippen daneben schließt“ + `AnimatedVisibility` von unten, max. 88 % Höhe,
+    `BackHandler` schließt zuerst die Schublade; zeigt immer den neuesten Stand des Pokémon (Schlüssel), sonst den beim
+    Antippen. **Tod zurücknehmen: Rückfrage in der Schublade** statt Dialog (ein Dialog wäre ein eigenes Fenster
+    über dem Spiel). Eier zeigen das Ei-Symbol.
+  - **Runterziehen zum Schließen** (Nico nach seinem 1. Test, „passt alles soweit“): `rememberSheetDrag` =
+    `NestedScrollConnection` am Schubladen-Scroll – steht der Inhalt oben, schiebt der restliche Zug die Schublade
+    mit (`TeamState.sheetDrag`, `offset`), hoch schiebt sie erst zurück. Loslassen ≥ 120 dp oder Wisch ≥ 900 dp/s →
+    zu, sonst federt sie in 160 ms zurück. Im AVD per `input motionevent` geprüft (200 px → zurück, 420 px → zu,
+    danach öffnet die nächste Schublade normal). Gilt für alle künftigen Schubladen (gleiches Muster nehmen).
+  - Geprüft im AVD (Champ-Stand): Team (6 Kacheln, ♀/♂, KP), Groudon-Schublade (Typ, Item, Wesen, Fähigkeit, EP,
+    Attacken mit AP, Fang mit Ball), „Im Pokédex ansehen“ → Groudon-Seite → Zurück, Zurück-Taste schließt Schublade,
+    Tippen daneben schließt, Boxen + Pfeile, Box-Pokémon-Schublade, Startseite. **Tot-Fall** per Test-Tod in der
+    AVD-Run-Datei: Kachel dunkel/grau, „☠ TOT“, „Gestorben mit Lv 70“, Schublade mit Tot-Hinweis → Rückfrage →
+    Zurücknehmen → Log „Tod zurückgenommen“, Kachel wieder normal. Danach Run-Datei + `events.jsonl` im AVD wieder
+    auf den alten Stand gesetzt. Nicht geprüft (kein Stand vor der Liga): Cap-Leiste, „Lv ▲“, Run-Zeile mit Kampf.
+  - **AVD-Run-Datei testen:** `am force-stop`, Datei per `adb push` nach `/data/local/tmp`, `chmod 644`,
+    `run-as <paket> cp … files/runs/…`. Holen nur mit `adb exec-out` – `adb shell cat` macht aus `\n` `\r\n`.
+  - Build mit C++ 51 s (x86_64).
 - **6f3 ✓ (07.12.2026, nachts; nur Android-Fork, nur Kotlin, `a06b0e9b`, gepusht, Nicos Test bestanden):**
   - `HubControls.kt`: `Toggle` (ganze Zeile tippbar, Schalter 42 × 24), `Stepper` (Knöpfe per `awaitEachGesture`:
     Antippen = Schritt beim Loslassen, Halten = nach 400 ms alle 80 ms; beginnt der Finger zu scrollen, zählt nichts),
@@ -1260,6 +1303,22 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     Windows bekommt es nicht (Fokus Handy, 4.1).
   - AVD: Ziehen per Skript mit `adb shell input motionevent DOWN|MOVE|UP x y` (`input swipe` hält nicht vorher).
     Nach `am force-stop` + Start braucht die ROM-Liste ≈ 8 s, bevor ein Tipp aufs Spiel greift.
+
+### Testanleitung 6g1 (für Nico, AVD, ≈ 10 min)
+1. „PokéHub Emu Dev“ ist neu installiert (App ist zu) → öffnen → Platin → „Weiter“ bis ins Spiel → Pokéball.
+2. Startseite: Team zeigt deine 6 Namen. Run: „Kämpfe, Level-Cap und Friedhof.“ (Champ-Titel → kein nächster Kampf).
+3. **Team** → 2 × 3 Kacheln mit Symbol, Name, ♀/♂, Lv, KP-Balken, oben „Nico · 8 Orden · Live“.
+4. Groudon antippen → Schublade von unten: Bild, Typ, KP, Item/Wesen/Fähigkeit/EP, Attacken, Fang (Superball, Route 210).
+   Zurück-Taste → nur die Schublade geht zu. Nochmal öffnen, daneben tippen → geht auch zu.
+4b. (Nachtrag) Schublade mit der Maus nach unten ziehen: folgt dem Zeiger; kurz ziehen → federt zurück, weit ziehen
+   oder schnell wischen → geht zu.
+5. Schublade → „Im Pokédex ansehen“ → Groudon-Seite → Zurück → wieder Team.
+6. **Boxen** → Box 1 mit Symbolen, ‹ › blättert, ein Pokémon antippen → Schublade.
+7. Live: Im Spiel ein Pokémon tauschen oder in die Box legen (Menü/PC), PokéHub öffnen → nach 1–2 s neuer Stand.
+8. Optional K.O.: Ein Pokémon im Kampf besiegen lassen → Kachel dunkel, „☠ TOT“, unten „Gestorben mit Lv …“.
+   Antippen → „Zurücknehmen“ → Rückfrage → „Zurücknehmen“ → nach 1–2 s wieder normal. (Ich hab das im AVD mit einem
+   Test-Tod schon durchgespielt.)
+9. Spiel läuft beim Öffnen/Blättern weiter, Ton stockt nicht.
 
 ### Testanleitung 6f3 (für Nico, AVD, ≈ 10 min)
 1. „PokéHub Emu Dev“ ist neu installiert → Platin starten → Pokéball → **Fangrate**.
