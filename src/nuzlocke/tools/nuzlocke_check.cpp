@@ -9,6 +9,8 @@
 //   nuzlocke_check <daten.json> locator-test <ram.bin>   → Szenarien für die Auswahl der Live-Kopie (ok/FEHLER)
 //   nuzlocke_check <daten.json> fights-test [<test.sav> [fixtures]]  → Story-Kämpfe: Daten, Marker, Fortschritt, Level-Cap
 //   nuzlocke_check <daten.json> view <name> [<args-json>]   → eine Seiten-Ansicht aus core/hub_views (views::call)
+//   nuzlocke_check <daten.json> soullink <fälle.json>   → Soul-Link-Paare je Fall (Vergleich: check-soullink.mjs)
+//   nuzlocke_check <daten.json> duo-test [<test.sav>]   → Duo: Seite bauen, prüfen, zusammenführen, Paare mit Nicos Regeln
 
 #include <algorithm>
 #include <chrono>
@@ -21,6 +23,7 @@
 
 #include "nuzlocke/core/catch_calc.h"
 #include "nuzlocke/core/damage_calc.h"
+#include "nuzlocke/core/duo_state.h"
 #include "nuzlocke/core/game_data.h"
 #include "nuzlocke/core/hub_views.h"
 #include "nuzlocke/core/locator.h"
@@ -28,7 +31,10 @@
 #include "nuzlocke/core/rom_data.h"
 #include "nuzlocke/core/run_state.h"
 #include "nuzlocke/core/save_block.h"
+#include "nuzlocke/core/soul_link.h"
 #include "nuzlocke/core/tracker.h"
+
+#include <set>
 
 #include <filesystem>
 #include "nuzlocke/core/type_calc.h"
@@ -1115,6 +1121,336 @@ static int checkFights(const GameData& data, const char* savFile, const char* fi
     return fails ? 1 : 0;
 }
 
+// ── Soul Link (Vergleich mit Hub SaveViewer/soul-link.js über tools/pokehub/check-soullink.mjs) ──
+// Fälle: [{ A: [Eintrag], B: [Eintrag], pins: { Schlüssel: Partner | null | "x" }, op: { op, a, b, key } }]
+// Eintrag: { key, own, status, order, met, eggMet, metLevel, metDate: [J,M,T] | null, eggDate }
+// → je Fall { pairs, unpairedA, unpairedB, ignoredA, ignoredB, warnings, pinsAfter } in der Form des Node-Skripts
+static soul::Entry soulEntry(const nlohmann::json& j)
+{
+    soul::Entry e;
+    e.key = j.at("key").get<std::string>();
+    e.own = j.at("own").get<bool>();
+    const std::string st = j.at("status").get<std::string>();
+    e.status = st == "team" ? soul::Status::Team : st == "daycare" ? soul::Status::Daycare
+             : st == "dead" ? soul::Status::Dead : st == "fainted" ? soul::Status::Fainted : soul::Status::Box;
+    e.order = j.at("order").get<int>();
+    e.met = j.at("met").get<int>();
+    e.eggMet = j.at("eggMet").get<int>();
+    e.metLevel = j.at("metLevel").get<int>();
+    auto date = [](const nlohmann::json& d) {
+        return d.is_array() ? Pk4Date{d[0].get<int>(), d[1].get<int>(), d[2].get<int>()} : Pk4Date{};
+    };
+    e.metDate = date(j.at("metDate"));
+    e.eggDate = date(j.at("eggDate"));
+    return e;
+}
+
+static int checkSoulLink(const char* casesFile)
+{
+    std::ifstream in(casesFile, std::ios::binary);
+    const nlohmann::json cases = nlohmann::json::parse(in, nullptr, false);
+    if (!cases.is_array())
+    {
+        std::cerr << "Fälle nicht lesbar: " << casesFile << "\n";
+        return 2;
+    }
+    nlohmann::json out = nlohmann::json::array();
+    for (const nlohmann::json& c : cases)
+    {
+        std::vector<soul::Entry> A, B;
+        for (const auto& e : c.at("A")) A.push_back(soulEntry(e));
+        for (const auto& e : c.at("B")) B.push_back(soulEntry(e));
+        const soul::Pins pins = duo::pinsFromJson(c.at("pins"));
+        const soul::Result r = soul::compute(A, B, pins);
+
+        nlohmann::json res;
+        res["pairs"] = nlohmann::json::array();
+        for (const soul::Pair& p : r.pairs)
+            res["pairs"].push_back({{"a", A[size_t(p.a)].key}, {"b", B[size_t(p.b)].key},
+                                    {"source", p.manual ? "manual" : "auto"}, {"sure", p.sure}, {"loc", p.loc}});
+        auto unpaired = [](const std::vector<soul::Unpaired>& list, const std::vector<soul::Entry>& side) {
+            nlohmann::json a = nlohmann::json::array();
+            for (const auto& u : list) a.push_back({{"key", side[size_t(u.e)].key}, {"reason", soul::reasonName(u.reason)}});
+            return a;
+        };
+        res["unpairedA"] = unpaired(r.unpairedA, A);
+        res["unpairedB"] = unpaired(r.unpairedB, B);
+        auto keys = [](const std::vector<int>& list, const std::vector<soul::Entry>& side) {
+            nlohmann::json a = nlohmann::json::array();
+            for (int i : list) a.push_back(side[size_t(i)].key);
+            return a;
+        };
+        res["ignoredA"] = keys(r.ignoredA, A);
+        res["ignoredB"] = keys(r.ignoredB, B);
+        res["warnings"] = nlohmann::json::array();
+        for (const soul::Warning& w : r.warnings)
+        {
+            nlohmann::json wj = {{"type", soul::warningName(w.type)}, {"side", w.sideA ? "a" : "b"}};
+            if (w.type == soul::Warning::Solo)
+                wj["key"] = (w.sideA ? A : B)[size_t(w.e)].key;
+            else
+            {
+                wj["a"] = A[size_t(r.pairs[size_t(w.pair)].a)].key;
+                wj["b"] = B[size_t(r.pairs[size_t(w.pair)].b)].key;
+            }
+            res["warnings"].push_back(std::move(wj));
+        }
+        const nlohmann::json& op = c.at("op");
+        const std::string o = op.at("op").get<std::string>();
+        soul::Pins after = pins;
+        if (o == "link") after = soul::link(pins, r, A, B, op.at("a"), op.at("b"));
+        else if (o == "unlink") after = soul::unlink(pins, op.at("a"), op.at("b"));
+        else if (o == "confirm") after = soul::confirm(pins, op.at("a"), op.at("b"));
+        else if (o == "ignore") after = soul::ignore(pins, r, A, B, op.at("key"));
+        else if (o == "restore") after = soul::restore(pins, op.at("key"));
+        res["pinsAfter"] = duo::pinsToJson(after);
+        out.push_back(std::move(res));
+    }
+    std::cout << out.dump() << "\n";
+    return 0;
+}
+
+// ── Duo: eigene Seite, Prüfen von außen, Zusammenführen, Paarbildung mit Nicos Regeln ──
+static int checkDuo(const GameData& data, const char* savFile)
+{
+    int fails = 0;
+    auto expect = [&](bool ok, const std::string& what) {
+        std::cout << (ok ? "  ok      " : "  FEHLER  ") << what << "\n";
+        fails += !ok;
+    };
+    using nlohmann::json;
+    auto dump = [](const json& j) { return j.dump(); };
+
+    if (savFile)
+    {
+        const std::vector<uint8_t> file = readFile(savFile);
+        const auto blocks = findSaveFileBlocks(file.data(), file.size());
+        expect(blocks.has_value(), std::string("Spielstand lesbar: ") + savFile);
+        if (blocks)
+        {
+            const SaveContents live = readSaveBlocks(data, file.data() + blocks->general, file.data() + blocks->storage);
+            size_t boxed = 0;
+            for (const BoxInfo& b : live.boxes)
+                for (const auto& m : b.mons)
+                    boxed += m.has_value();
+            const duo::Side side = duo::buildSide(live, nullptr);
+            const size_t inSave = live.party.size() + boxed + live.daycare.size();
+            expect(side.mons.size() == inSave && side.name == live.trainer.name && side.tid == live.trainer.tid,
+                   "Seite aus der .sav: " + std::to_string(side.mons.size()) + " Pokémon (Team " + std::to_string(live.party.size())
+                   + ", Boxen " + std::to_string(boxed) + ", Pension " + std::to_string(live.daycare.size()) + "), Trainer " + side.name);
+            std::set<std::string> keys;
+            bool order = true;
+            for (size_t i = 0; i < side.mons.size(); i++)
+            {
+                keys.insert(side.mons[i].key);
+                const std::string want = i < live.party.size() ? "team" : i < live.party.size() + boxed ? "box" : "daycare";
+                order = order && side.mons[i].area == want && side.mons[i].fate == "alive";
+            }
+            expect(keys.size() == side.mons.size() && order, "Schlüssel eindeutig, Reihenfolge Team → Boxen → Pension, ohne Run alle lebendig");
+            const RunSnapshot snap = makeSnapshot(live);
+            bool sameIds = snap.mons.size() == side.mons.size();
+            for (size_t i = 0; sameIds && i < side.mons.size(); i++)
+                sameIds = snap.mons[i].id == side.mons[i].key;
+            expect(sameIds, "Kennungen = Run-Kennungen (makeSnapshot)");
+
+            const json sj = duo::sideToJson(side);
+            const auto back = duo::sideFromJson(json::parse(sj.dump()));
+            expect(back && dump(duo::sideToJson(*back)) == dump(sj), "Seite übersteht JSON hin und zurück unverändert");
+            const size_t bytes = sj.dump().size();
+            expect(bytes < 150000, "Seite klein genug für die Datenbank (" + std::to_string(bytes) + " Byte, Grenze 300 000 für beide)");
+
+            // Mit Run: Tod, freigelassener Toter, Verschwundener, kurz am PC-Cursor
+            RunTracker t;
+            t.update(snap, 1000);
+            expect(t.state() && t.state()->mons.size() == side.mons.size(), "Run-Grundstand aus der .sav");
+            if (t.state() && side.mons.size() >= 8)
+            {
+                RunState run = *t.state();
+                const std::string dead = side.mons[1].key;
+                run.mons[dead].fate = MonFate::Dead;
+                run.mons[dead].deathLevel = 42;
+                auto extra = [&](const std::string& id, MonFate fate, int species, long long seen) {
+                    RunMon m;
+                    m.id = id;
+                    m.species = species;
+                    m.level = 30;
+                    m.met = 20;
+                    m.fate = fate;
+                    m.deathLevel = fate == MonFate::Dead ? 33 : 0;
+                    m.firstSeenPlayTime = seen;
+                    run.mons[id] = m;
+                };
+                const std::string own = "-" + std::to_string(live.trainer.tid) + "-" + std::to_string(live.trainer.sid);
+                extra("abc" + own, MonFate::Dead, 25, 20);       // tot und freigelassen
+                extra("def" + own, MonFate::Gone, 26, 10);       // verschwunden (früher gesehen → steht vorne)
+                extra("123-1-2", MonFate::Alive, 27, 30);        // getauscht, gerade nicht im Spielstand (z. B. PC-Cursor)
+                const duo::Side s2 = duo::buildSide(live, &run);
+                const auto find = [&](const duo::Side& s, const std::string& k) -> const duo::Mon* {
+                    for (const auto& m : s.mons) if (m.key == k) return &m;
+                    return nullptr;
+                };
+                const duo::Mon* d = find(s2, dead);
+                expect(d && d->fate == "dead" && d->deathLevel == 42 && d->area == "team", "Tot laut Run bleibt tot (Team-Platz 2, Lv 42)");
+                const size_t n = s2.mons.size();
+                expect(n == side.mons.size() + 3 && s2.mons[n - 3].key == "def" + own && s2.mons[n - 2].key == "abc" + own
+                           && s2.mons[n - 1].key == "123-1-2",
+                       "Nur aus dem Run bekannte hinten, nach erstem Sehen sortiert");
+                const duo::Mon* rel = find(s2, "abc" + own);
+                const duo::Mon* trd = find(s2, "123-1-2");
+                expect(rel && rel->area == "none" && rel->fate == "dead" && rel->level == 33 && rel->own,
+                       "Freigelassener Toter: Bereich none, Level beim Tod, eigener Fang");
+                expect(trd && !trd->own && trd->fate == "alive", "Fremder Schlüssel = getauscht");
+                RunState other = run;
+                other.name = "Andere";
+                expect(duo::buildSide(live, &other).mons.size() == side.mons.size(), "Run eines anderen Trainers wird nicht benutzt");
+
+                const auto entries = duo::linkEntries(s2);
+                bool goneOut = true, deadIn = false;
+                for (const auto& e : entries)
+                {
+                    goneOut = goneOut && e.key != "def" + own;
+                    deadIn = deadIn || (e.key == dead && e.status == soul::Status::Dead);
+                }
+                expect(entries.size() == n - 1 && goneOut && deadIn, "Soul-Link-Einträge: Verschwundene fehlen, Tote zählen als tot");
+            }
+        }
+    }
+
+    // ── Prüfen von außen ──
+    {
+        const json bad = {
+            {"name", "Kai\x01"}, {"tid", 12}, {"sid", 34}, {"badges", 5}, {"mons", json::array({
+                {{"key", "a1-12-34"}, {"sp", 25}, {"lv", 12}, {"hp", 50}, {"maxHp", 30}, {"nick", "Pika"}},
+                {{"key", "a1-12-34"}, {"sp", 26}},                       // doppelt → weg
+                {{"key", "A1-12-34"}, {"sp", 25}},                       // Großbuchstaben → weg
+                {{"key", "b2-12-34"}, {"sp", 999}},                      // Art unbekannt → weg
+                {{"key", "c3-12-34#2"}, {"sp", 1}, {"area", "himmel"}, {"fate", "zombie"}, {"lv", 300},
+                 {"nick", "Bad\nName"}, {"metDate", json::array({2026, 1})}},
+                "kein Objekt",
+            })},
+        };
+        const auto s = duo::sideFromJson(bad);
+        expect(s && s->name.empty() && s->tid == 12 && s->badges[0] && !s->badges[1] && s->badges[2],
+               "Fremde Seite: Name mit Steuerzeichen leer, Orden aus Bitmaske");
+        expect(s && s->mons.size() == 2 && s->mons[0].hp == 30 && s->mons[0].nick == "Pika",
+               "… nur gültige Pokémon (doppelt, falscher Schlüssel, Art 999 fallen weg), KP ≤ KP max");
+        expect(s && s->mons.size() == 2 && s->mons[1].area == "none" && s->mons[1].fate == "alive" && s->mons[1].level == 0
+                   && s->mons[1].nick.empty() && !s->mons[1].metDate.year,
+               "… unbekannte Werte → Standard (Bereich, Schicksal, Level, Name, Datum)");
+        expect(!duo::sideFromJson(json::array()) && !duo::sideFromJson({{"name", "x"}}), "Keine Seite ohne Objekt/Trainer");
+        expect(duo::validKey("4fbba15c-13706-52857") && duo::validKey("0-0-0#12") && !duo::validKey("4fbba15c-13706")
+                   && !duo::validKey("123456789-1-2") && !duo::validKey("1-1-1#") && !duo::validKey("1-1-1 "),
+               "Schlüssel-Format PID-TID-SID[#n]");
+
+        const json website = {{"team1", json::array()}, {"box1", json::array()}, {"game", "platin"}};
+        expect(!duo::sharedFromJson(website) && !duo::sharedFromJson(json::array()), "Website-Session (team1 …) wird abgelehnt");
+        const auto empty = duo::sharedFromJson(json::object());
+        expect(empty && !empty->sides[0] && !empty->sides[1] && empty->pins.empty(), "Leerer Stand {} = frische Session");
+    }
+
+    // ── Paarbildung mit Nicos Regeln ──
+    auto mon = [](const std::string& key, int met, const std::string& area, const std::string& fate = "alive", bool shiny = false) {
+        duo::Mon m;
+        m.key = key;
+        m.species = 25;
+        m.level = 10;
+        m.met = met;
+        m.metLevel = 5;
+        m.metDate = {2026, 12, 1};
+        m.area = area;
+        m.fate = fate;
+        m.shiny = shiny;
+        return m;
+    };
+    duo::Side a, b;
+    a.name = "Nico"; a.tid = 1; a.sid = 1;
+    b.name = "Kai"; b.tid = 2; b.sid = 2;
+    a.mons = {mon("a1-1-1", 16, "team"), mon("a2-1-1", 20, "team", "alive", true), mon("a3-1-1", 22, "none", "gone"),
+              mon("a4-1-1", 24, "box", "dead"), mon("a5-1-1", 26, "box")};
+    b.mons = {mon("b1-2-2", 16, "team"), mon("b2-2-2", 20, "box"), mon("b3-2-2", 22, "team"), mon("b4-2-2", 24, "team"),
+              mon("b5-2-2", 26, "box")};
+    duo::Shared sh;
+    sh.sides[0] = a;
+    sh.sides[1] = b;
+    sh.pins["a5-1-1"] = {soul::Pin::Partner, "a3-1-1"};   // Unsinn-Pin auf ein Verschwundenes
+    sh.pins["b5-2-2"] = {soul::Pin::Partner, "a3-1-1"};
+    sh.pins["a3-1-1"] = {soul::Pin::Partner, "b5-2-2"};
+    {
+        const duo::Links l = duo::computeLinks(sh);
+        auto pairOf = [&](const std::string& ka) -> const soul::Pair* {
+            for (const auto& p : l.result.pairs) if (l.A[size_t(p.a)].key == ka) return &p;
+            return nullptr;
+        };
+        auto reasonOf = [&](const std::vector<soul::Unpaired>& list, const std::vector<soul::Entry>& side, const std::string& k) {
+            for (const auto& u : list) if (side[size_t(u.e)].key == k) return std::string(soul::reasonName(u.reason));
+            return std::string("-");
+        };
+        const soul::Pair* p1 = pairOf("a1-1-1");
+        expect(p1 && l.B[size_t(p1->b)].key == "b1-2-2" && p1->sure && !p1->manual, "Gleicher Ort, je einer → Paar „sicher“");
+        expect(reasonOf(l.result.unpairedA, l.A, "a2-1-1") == "shiny" && reasonOf(l.result.unpairedB, l.B, "b2-2-2") == "noMatch",
+               "Shiny wird nie automatisch verknüpft, der Partner-Kandidat bleibt frei");
+        expect(l.A.size() == 4 && reasonOf(l.result.unpairedB, l.B, "b3-2-2") == "noMatch",
+               "Verschwundenes fehlt ganz – Partner am gleichen Ort bleibt frei (kein Tod, kein Regelbruch)");
+        const soul::Pair* p4 = pairOf("a4-1-1");
+        bool deathWarn = false, soloWarn = false;
+        for (const auto& w : l.result.warnings)
+        {
+            deathWarn = deathWarn || (w.type == soul::Warning::Death && p4 && &l.result.pairs[size_t(w.pair)] == p4 && w.sideA);
+            soloWarn = soloWarn || (w.type == soul::Warning::Solo && !w.sideA && l.B[size_t(w.e)].key == "b3-2-2");
+        }
+        expect(p4 && deathWarn, "Partner tot, eigener lebt → Warnung „death“");
+        expect(soloWarn, "b3 im Team ohne Partner → Warnung „solo“");
+        const soul::Pair* p5 = pairOf("a5-1-1");
+        expect(p5 && l.B[size_t(p5->b)].key == "b5-2-2" && !p5->manual && l.pins.empty(),
+               "Pins von/auf Verschwundene zählen nicht → wieder automatisch (b5 mit a5 am gleichen Ort)");
+    }
+
+    // ── Gemeinsamer Stand: JSON und Zusammenführen ──
+    {
+        sh.lastWriter = "gerät-1";
+        sh.locks.insert(soul::pairId("a2-1-1", "b2-2-2"));
+        const json j = duo::sharedToJson(sh);
+        const auto back = duo::sharedFromJson(json::parse(j.dump()));
+        expect(back && dump(duo::sharedToJson(*back)) == dump(j) && j.at("app") == "pokehub-emu",
+               "Gemeinsamer Stand übersteht JSON hin und zurück (app, Seiten, Pins, Locks)");
+
+        duo::Shared base;
+        base.sides[0] = a;
+        base.sides[1] = b;
+        base.pins["a1-1-1"] = {soul::Pin::Partner, "b1-2-2"};
+        base.pins["b1-2-2"] = {soul::Pin::Partner, "a1-1-1"};
+        base.pins["a5-1-1"] = {soul::Pin::Blocked, {}};
+        duo::Shared local = base, server = base;
+        local.lastWriter = "ich";
+        local.sides[0]->mons[0].level = 11;                              // eigene Seite geändert
+        local.pins["a2-1-1"] = {soul::Pin::Partner, "b2-2-2"};           // hier verknüpft
+        local.pins["b2-2-2"] = {soul::Pin::Partner, "a2-1-1"};
+        local.pins["a1-1-1"] = {soul::Pin::Blocked, {}};                 // beide ändern a1 → eigene Änderung gewinnt
+        local.pins.erase("a5-1-1");                                      // hier zurück auf automatisch
+        local.locks.insert(soul::pairId("a2-1-1", "b2-2-2"));
+        server.sides[1]->mons[0].level = 15;                             // Partner hat seine Seite geändert
+        server.sides[0]->mons[0].level = 99;                             // … und (falsch) meine – zählt nicht
+        server.pins["a1-1-1"] = {soul::Pin::Ignored, {}};
+        server.pins["b4-2-2"] = {soul::Pin::Ignored, {}};                // nur dort geändert
+        server.lastWriter = "partner";
+        const duo::Shared m = duo::merge(&base, local, server, 1);
+        expect(m.sides[0]->mons[0].level == 11 && m.sides[1]->mons[0].level == 15 && m.lastWriter == "ich",
+               "Zusammenführen: eigene Seite von hier, Partner-Seite aus der Datenbank");
+        expect(m.pins.at("a2-1-1").partner == "b2-2-2" && m.pins.at("a1-1-1").kind == soul::Pin::Blocked
+                   && m.pins.at("b4-2-2").kind == soul::Pin::Ignored && !m.pins.count("a5-1-1")
+                   && m.pins.at("b1-2-2").partner == "a1-1-1",
+               "… Pins: hier geändert → eigener, nur dort geändert → Datenbank, hier entfernt → weg");
+        expect(m.locks.count(soul::pairId("a2-1-1", "b2-2-2")) == 1, "… Locks bleiben (Vereinigung)");
+        const duo::Shared noBase = duo::merge(nullptr, local, server, 2);
+        expect(noBase.sides[1]->mons[0].level == b.mons[0].level && noBase.sides[0]->mons[0].level == 99
+                   && noBase.pins.at("a1-1-1").kind == soul::Pin::Ignored && !noBase.pins.count("a2-1-1"),
+               "… ohne Ausgangsstand (Platz 2): eigene Seite von hier, Pins aus der Datenbank");
+    }
+
+    std::cout << (fails ? "FEHLER: " + std::to_string(fails) : std::string("Alles ok")) << "\n";
+    return fails ? 1 : 0;
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 3)
@@ -1162,6 +1498,10 @@ int main(int argc, char** argv)
         return checkRun(*data, argc >= 4 ? argv[3] : nullptr);
     if (what == "fights-test")
         return checkFights(*data, argc >= 4 ? argv[3] : nullptr, argc >= 5 ? argv[4] : nullptr);
+    if (what == "soullink" && argc >= 4)
+        return checkSoulLink(argv[3]);
+    if (what == "duo-test")
+        return checkDuo(*data, argc >= 4 ? argv[3] : nullptr);
     if (what == "view" && argc >= 4)
     {
         const nlohmann::json args = argc >= 5 ? nlohmann::json::parse(argv[4], nullptr, false) : nlohmann::json::object();

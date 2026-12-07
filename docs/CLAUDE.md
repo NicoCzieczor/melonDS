@@ -263,6 +263,9 @@ Builds dauern → **im Hintergrund laufen lassen** und Fehlermeldungen gezielt l
 
 **CI:** `.github/workflows/build-windows.yml` baut bei Push auf `master` mit MSVC + vcpkg (Preset `release-windows-x86_64`) und lädt
 `melonDS.exe` als Artifact hoch. Die Workflows für macOS/BSD/Ubuntu können im Fork deaktiviert werden (spart Minuten).
+**Stand 07.12.2026:** Im Desktop-Fork ist Actions **aus** (0 Läufe). Würde auch scheitern: `vcpkg.json` hat kein
+`qtdeclarative` (QML) – und ab Phase 7 kein `qtwebsockets`. Gebaut wird nur lokal mit MSYS2. Erst angehen, wenn Nico
+eine Windows-EXE aus der CI will.
 
 **ROM/BIOS:** melonDS bringt eine freie BIOS-Ersatzimplementierung mit (`freebios/`, `src/FreeBIOS.*`). Pfade zu ROM, Spielstand und
 Savestates nie hart in den Code schreiben.
@@ -305,8 +308,8 @@ Schon im Projekt: Coil 2.7 (Bilder), OkHttp, kotlinx.serialization, navigation-c
   `assembleGitHubProdRelease` → Artifact `PokeHubEmu.apk`. **Release = Versionsnummer hochzählen:** Gibt es zu
   `AppConfig.versionName` (z. B. `0.6.1`) noch keinen Tag, legt die CI ein **echtes Release** an (Tag = Version ohne
   „v“, Name „PokéHub Emu 0.6.1“, Text aus **`.github/pokehub-release.md`** – für den Freund auf Deutsch, erscheint
-  auch im Update-Dialog –, APK dran, „latest“). Sonst nur bauen. Vor jedem Android-Commit Nico fragen, ob er ein
-  Release wird (dann Version + Notiz-Datei anpassen). Die alte Vorabversion `pokehub-latest` (6b–6g) wird nicht mehr
+  auch im Update-Dialog –, APK dran, „latest“). Sonst nur bauen. Ob ein Android-Commit ein Release wird, entscheide
+  ich selbst (Abschnitt 2; dann Version + Notiz-Datei anpassen). Die alte Vorabversion `pokehub-latest` (6b–6g) wird nicht mehr
   aktualisiert. **Link für den Freund:** https://github.com/NicoCzieczor/melonDS-android/releases/latest.
   Fehlen die Secrets, bricht der Build sofort mit Hinweis ab. Kein `gh` installiert → Status über die öffentliche API
   (`curl -s https://api.github.com/repos/NicoCzieczor/melonDS-android/actions/runs?per_page=3`).
@@ -570,10 +573,27 @@ Android-App. Paarbildung als C++-Port (`soul_link`), Sync über einen eigenen Cl
   `rev` passt – sonst kommt der aktuelle Stand zum Zusammenführen zurück), `duo_touch`, `duo_leave_session`.
 - Format des geteilten Stands und Zusammenführen: `Duo/shared-state.js` (`cleanSharedState`, `mergeSharedState`) – Felder u. a.
   `team1/2`, `box1/2`, `graves1/2`, `linkedTeam/Box`, `routeMarks`, `game`, `wild1/2`.
-- Format: **offen** – kompatibel zu `Duo/shared-state.js` halten (dann sieht auch der Web-Hub/Nicos iPhone die Session) oder eigenes
-  Format? Nico in Phase 7 fragen. Kompatibel ist der Standard, solange nichts dagegen spricht.
-- Clients: Desktop über `QNetworkAccessManager` (REST/RPC von Supabase), Android über OkHttp/Ktor oder `supabase-kt`. Anonyme Anmeldung.
-  Live-Updates über Supabase Realtime (prüfen, ob der Hub das schon nutzt – `Duo/main.js`). Netzwerk nie im Emu-Thread.
+- **Entschieden (Nico, 07.12.2026): eigenes Format, Duo-Seite in beiden Apps (erst Android, dann Windows), Hub bleibt
+  unverändert. KP laufen auch im Kampf live mit.** Begründung aus der Recherche (07.12.):
+  - Web-Duo ist eine **Tafel**: je Spieler 6 Team- + 30 Box-Plätze mit `{id, name (PokeAPI), sprite, germanName, types,
+    route}`, Paar = **gleicher Platz** (`linkedTeam`/`linkedBox` = Platz-Nummern). Keine Schlüssel, kein Level/KP/Status.
+    Die echte Paarbildung macht der SaveViewer (`soul-link.js`) und schiebt das Ergebnis per „In Duo übernehmen“
+    (localStorage `duo-import`, Namen nach Platz) rüber.
+  - `cleanSharedState`/`mergeSharedState` lassen **nur bekannte Felder** durch → schreibt die Website in eine Session,
+    sind fremde Felder weg. App-Sessions daher **nie** mit der Website teilen (Stand mit `app: "pokehub-emu"`
+    kennzeichnen, Website-Sessions beim Beitreten ablehnen).
+  - Datenbank passt ohne Änderung: RPCs nehmen beliebiges jsonb-Objekt ≤ 300 000 Byte, Code (6 Zeichen 0–9/A–Z) vergibt
+    der Server, Platz 1/2 atomar, Übernahme eines Platzes nach 2 min ohne Lebenszeichen (`p_takeover`), max. 10
+    Fehlversuche/h, Sessions verfallen nach 180 Tagen ohne Änderung. Lesen per REST `duo_sessions?id=eq.…&select=state,rev`
+    (RLS: nur Mitglieder). Realtime: `duo_sessions` ist in der Publikation `supabase_realtime`.
+  - Web-Client (`Duo/main.js` Z. ~900–1270, Vorlage für den Ablauf): anonyme Anmeldung (`signInAnonymously`),
+    Kanal `duo-sync-<id>` mit `postgres_changes` (UPDATE, Filter `id=eq.<id>`) + Presence (`track({slot})`),
+    eigenes Echo über `state.lastWriter` ausfiltern, `rev` merken, Schreiben 400 ms entprellt, bei Konflikt
+    zusammenführen und neu schreiben, `duo_touch` alle 45 s, nach Wiederverbinden erst neu laden, dann schreiben.
+  - Supabase-URL + `anon`-Key stehen öffentlich in `Duo/main.js` Z. 4–5 (darf ins Repo, Regel 6).
+- Clients: anonyme Anmeldung, REST/RPC + Realtime-WebSocket (Phoenix-Protokoll). Desktop braucht dafür **Qt WebSockets**
+  (`mingw-w64-ucrt-x86_64-qt6-websockets`, Stand 07.12. **nicht** installiert), Android OkHttp (hat WebSocket).
+  Netzwerk nie im Emu-Thread. Bauplan Phase 7: Abschnitt 15.
 
 ### 10.1 Begegnungen & gesperrte Familien – Regeln von Nico und Freund (07.12.2026)
 Für „Erstbegegnung automatisch“ (Phase 8). Die App **zeigt an, erzwingt nichts** (Gentlemen's Agreement, 15 „Geklärt“).
@@ -746,7 +766,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 | **4 Events** ✓ | `tracker`, `run_state`, `events.jsonl`, Fang/Tod/Entwicklung/Ei/Verschwunden; Tot-Markierung, Level-Cap, Seite „Verlauf“ | Fang auf Route X erscheint automatisch mit richtigem Ort; K.O. bleibt nach Pokémon-Center tot |
 | **5 Live-Seiten (Windows)** ✓ (Run-Seite + Story-Marker 06.12.; Nachspiel gestrichen) | Run-Seite: nächster Kampf + Cap, Orden, Bilanz, 28 Story-Kämpfe als „Weg“, Friedhof (Nico 03./04.12.2026: **keine Routenliste** – ans Ende, Phase 8); Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
 | **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** ✓ (getestet) PokéHub als Vollbild über dem Spiel + Pokéball-Knopf/Controller-Taste, Startseite · **6f** Nachschlage-Seiten (6f1 ✓ Typen, 6f2 ✓ Pokédex + Pokémon, 6f3 ✓ Fangrate + Schaden) · **6g** ✓ Live-Seiten (6g1 Team + Boxen, 6g2 Run + Verlauf, 6g3 Daten aus dem Spiel/ROM mit Schalter) · **6h** ✓ In-App-Update (0.6.1/0.6.2, 07.12.): Versionsvergleich repariert, Release = Version hochzählen, App aktualisiert sich selbst (7) · **6i** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
-| **7 Duo live** | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten |
+| **7 Duo live** (Plan 07.12.2026, `C:\Users\Cziec\.claude\plans\glittery-sauteeing-candle.md`) | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod. **7a** ✓ (07.12.) Kern `soul_link` (Port Hub) + `duo_state` (Seite, prüfen, zusammenführen) · **7b** Kern `duo_client` (Protokoll als Zustandsautomat ohne Netz: Auth, RPCs, Realtime mit Broadcast für KP) + Node-Testpartner · **7c** Android Transport (OkHttp) + Duo-Seite Teil 1 (verbinden, beide Teams live) · **7d** Android Paare, Warnungen, Partner wählen, Shiny · **7e** Windows (Qt WebSockets, `DuoPage.qml`) · **7f** Abnahme beide, Release 0.7.0 | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten; KP im Kampf ≤ 1 s beim Partner |
 | **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf) **+ gesperrte Familien nach Nicos Regeln (10.1), subtil im Overlay** (≈ 3–4 Schritte; Nico fand die Idee gut, 07.12.), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
 
 **Forschungsnotizen** (hier eintragen, was im RAM gefunden wurde – mit Spielversion/Sprache und Methode):
@@ -813,6 +833,12 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
+- **Stand 07.12.2026, abends – 7a fertig** (Kern `soul_link` + `duo_state`, Details „Was gebaut ist (Phase 7)“).
+  Nicos Test bestanden („Jo“). Alle Kern-Tests grün, Hub-Vergleich 20 000 Fälle 0 Abweichungen, NDK-clang ok.
+  Committet + gepusht: Desktop (Kern + Tests + `docs/CLAUDE.md`), Android (Kern-Kopie, kein Release).
+  **Als Nächstes: 7b** (Kern `duo_client`: Protokoll als Zustandsautomat ohne Netz + Node-Testpartner, Plan-Datei).
+  6i wartet weiter auf den Freund. Plan Phase 7 (Nico OK 07.12.): `C:\Users\Cziec\.claude\plans\glittery-sauteeing-candle.md`
+  (Schritte 7a–7f auch in 14), Entscheidungen in **10**.
 - **Stand 07.12.2026, ≈ 18:30 – 6i läuft.** Release-APK 0.6.2 geprüft (arm64 + armv7 + x86_64, Signatur `0c10d8a3…`
   wie immer, minSdk 24, `pt-original.json` drin). Nico: Freund spielt mit **melonDS Android** (.sav neben der ROM →
   ROM-Ordner wählen genügt), **Run läuft schon, mit Toten** → beim ersten Start hält der Grundstand alle für lebendig.
@@ -1005,7 +1031,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   rafaelvcaetano), Branch `master`, auf GitHub bis `3ca451f2` (Version 0.6.3). Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis „Projektgedächtnis: Stand nach 6g“ (`docs/CLAUDE.md` vom Stand vor dem Commit). **Vor jedem Commit und Push Nico fragen** (Abschnitt 2).
+  Auf GitHub bis `2771abba` („Projektgedächtnis: Anleitung für den Freund …“). **Commit + Push ohne Rückfrage**
+  (Abschnitt 2, außer Zerstörerischem).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
   - Testspiel und Nicos echter Run haben **denselben Trainer** (Nico, ID 13706/52857) → dieselbe Run-Datei.
@@ -1209,8 +1236,9 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   (General-Block der Live-Kopie byteweise vergleichen, Adresse per `nuzlocke_check … ram <dump>`).
 - Alle Kern-Prüfungen auf einmal: `build/nuzlocke_check.exe src/nuzlocke/data/pt-original.json <test> …` mit
   `locator-test fixtures/test-phase1.bin`, `battle-test fixtures`, `tracker-test fixtures`, `run-test fixtures`,
-  `fights-test ../testspiel/Platin-Random-2026-10-27-0054.sav fixtures`;
-  Hub-Gegenproben `node tools/pokehub/check-save.mjs --hub … <.sav> [--ram …] [--random 40 <vorlage.sav>]` und die alten
+  `fights-test ../testspiel/Platin-Random-2026-10-27-0054.sav fixtures`, `duo-test ../testspiel/…sav`;
+  Hub-Gegenproben `node tools/pokehub/check-save.mjs --hub … <.sav> [--ram …] [--random 40 <vorlage.sav>]`,
+  `node tools/pokehub/check-soullink.mjs --hub … [anzahl] [seed]` und die alten
   `check-types/-catch/-damage.mjs`. Seiten-JSON ansehen: `nuzlocke_check … view speciesDetail '{"id":479,"form":0}'`.
 
 ### Gestaltungsregeln (Nico, gelten für alle Seiten)
@@ -1271,6 +1299,32 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   modular machen (auch für HG/SS), dann Daten-Generator, PK5 + Spielstand, RAM-Forschung (Dumps von Nico), Locator,
   Run-Seite, ROM-Daten (Random-ROM), Rechner-Unterschiede. Oberflächen (Android/Windows) brauchen nichts Neues.
   HG/SS zum Vergleich ≈ 4–6 Schritte (gleiches PK4).
+
+### Was gebaut ist (Phase 7)
+- **7a (07.12.2026, abends, Kern ohne Netz, App unverändert):**
+  - `core/soul_link.{h,cpp}` (Namensraum `nuzlocke::soul`): Port von Hub `soul-link.js` – `compute(A, B, pins)`,
+    `link/unlink/confirm/ignore/restore`, `partnerOf`, `pairId`. Ergebnis mit Indizes in A/B (`Pair`, `Unpaired` +
+    `Reason`, `Warning` death/team/solo mit `sideA`). JS-Feinheiten nachgebaut: Orte aufsteigend (Zahl-Schlüssel eines
+    JS-Objekts), `stable_sort` (Hub-`sort` ist stabil). **Ohne Festlegungen (fixes).** Neu gegenüber Hub:
+    `Entry::autoLink` = false → Grund `shiny` (Shiny nie automatisch, Partner frei wählen).
+  - `core/duo_state.{h,cpp}` (Namensraum `nuzlocke::duo`): `Mon`/`Side` + `buildSide(live, run)` (Kennungen wie
+    `makeSnapshot` → gleich wie im Run, Doppelgänger „#2“; Schicksal aus dem Run; nur aus dem Run Bekannte hinten mit
+    `area: "none"`; Run eines anderen Trainers wird ignoriert), `sideToJson`/`sideFromJson` (Standardwerte weggelassen,
+    Testspiel-Seite 8 KB; fremde Daten geprüft: kaputte Pokémon weg, Texte mit Steuerzeichen/zu lang → leer statt
+    abschneiden, doppelte Schlüssel → erster), `linkEntries` (ohne Verschwundene, tot = Run), `computeLinks(shared)`
+    (Pins von/auf Verschwundene zählen nicht → Partner wieder automatisch), `Shared` + `sharedToJson/FromJson`
+    (`app: "pokehub-emu"`, Website-Session → nullopt, `{}` = frisch), `merge(base, local, server, mySlot)` (eigene
+    Seite von hier, Pins 3-Wege, Locks Vereinigung, ohne Ausgangsstand Pins aus der Datenbank), `validKey`.
+  - Tests: `nuzlocke_check … duo-test <.sav>` (31 Prüfungen), `… soullink <fälle.json>` +
+    `tools/pokehub/check-soullink.mjs` (Zufallsfälle gegen echten Hub-Code inkl. Pin-Änderungen; Gegenprobe mit
+    verfälschtem Hub-Ergebnis schlägt an).
+- **Noch offen für später (7d):** Shiny-Lock in der Oberfläche durchsetzen (`locks` werden gespeichert/zusammengeführt,
+  aber noch nirgends geprüft); `soul::link` kennt keine Locks.
+
+### Testanleitung 7a (für Nico, ≈ 2 min – App unverändert, nur prüfen, dass nichts kaputt ist)
+1. `scripts/start-pokehub.cmd`, Testspiel laden, „Weiter“.
+2. PokéHub öffnen → Team, Boxen, Run, Verlauf kurz durchklicken.
+3. Erwartet: alles wie vorher (neu ist nur Kern-Code, den noch keine Seite benutzt).
 
 ### Was gebaut ist (Phase 6)
 - **6a ✓ (06.12.2026, `e21696c4`):** Klon, Remotes, `.gitignore`/`.gitattributes`, `scripts/gradle.sh` + `scripts/avd.sh`,
@@ -1684,7 +1738,7 @@ aus der ROM (Randomizer kann Trainer-Level ändern – Hub `Bosse/rando.js` lies
 
 ### Offene Entscheidungen (Nico fragen, wenn sie relevant werden)
 - Fork evtl. umbenennen (z. B. `PokeHub-Emu`) – dann `git remote set-url origin …`.
-- Duo-Format kompatibel zum Web-Hub (iPhone liest mit) oder eigenes? (Phase 7)
+- ~~Duo-Format kompatibel zum Web-Hub oder eigenes?~~ → eigenes, Duo-Seite in beiden Apps (Nico, 07.12.2026, Abschnitt 10).
 
 ### Geklärt
 - ROM-Sprache **Deutsch**; sie spielen **randomisiert** (→ Basiswerte/Learnsets nie zur Plausibilität, siehe 2).
