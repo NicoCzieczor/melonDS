@@ -62,7 +62,9 @@ Weitere Optionen: `--store <datei.json>` (Anmeldung + Session merken, mit nur `-
 und `--leave` (nach n Sekunden verlassen), `--other` (als Trainer „Testpartner“ auftreten – nötig für Soul-Link-Paare,
 wenn App und Testpartner denselben Spielstand benutzen, sonst haben beide Seiten dieselben Schlüssel). Während es
 läuft (Platz 1–6 im Team): `hit <platz> <schaden>`, `hp <platz> <kp>`, `faint <platz>`, `heal`, `dead <platz>` (tot),
-`box <platz>` (in die Box), `release <platz>` (freilassen), `shiny <platz>`, `leave`, `quit`.
+`box <platz>` (in die Box), `release <platz>` (freilassen), `shiny <platz>`, `revive <platz>` (Tod zurücknehmen),
+`leave`, `quit`. Wie die App stirbt ein verknüpftes Pokémon automatisch mit, wenn es beim Partner stirbt
+(Soul Link, „Tod = Tod“), und lebt wieder mit, wenn der Partner den Tod zurücknimmt.
 Jeder Start ohne `--store` legt einen neuen anonymen Supabase-Nutzer an.
 Die Session-Zeile bleibt nach dem Verlassen in der Datenbank (wird nach 180 Tagen ohne Änderung aufgeräumt).
 

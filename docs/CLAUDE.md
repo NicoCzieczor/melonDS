@@ -334,6 +334,7 @@ Android Studios `jbr` und ruft `gradlew.bat`), `scripts/avd.sh shot <png> | tap 
 - **Installiert (06.12.2026):** SDK `C:\Users\Cziec\AppData\Local\Android\Sdk` (NDK 28.0.13004108, CMake 3.22.1,
   Plattform android-37.0), `local.properties` (`sdk.dir`, nicht in Git). Android Studios `jbr` ist **Java 25** (nicht 21).
 - `scripts/avd.sh` setzt `MSYS_NO_PATHCONV=1` – sonst macht Git Bash aus `/sdcard/…` einen Windows-Pfad.
+  Folge: Lokale Pfade für `adb push` selbst umwandeln (`"$(cygpath -w /c/…)"`), sonst „cannot stat“.
 - Testspiel-**Kopie** im AVD: `/sdcard/Download/PokeHub/Platin-Random-2026-10-27-0054.nds/.sav` (= Champ-Stand),
   in der App als ROM-Ordner gewählt (Datei-Auswahl → Downloads → PokeHub → „Use this folder“).
 - **AVD selbst starten lassen** (Nico über den Device Manager). Mein Start per `emulator.exe -avd Pixel_8` aus Git Bash
@@ -557,9 +558,24 @@ Android-App. Paarbildung als C++-Port (`soul_link`), Sync über einen eigenen Cl
 - Getauschte Pokémon nie automatisch.
 - Manuelle Korrekturen („Pins“) pro Schlüssel: `pins[key] = partnerKey` (beide Richtungen), `null` = bewusst ohne Partner, `'x'` = ignoriert.
 - „Fixes“: Regelverstoß festlegen, ohne im Spiel umzuräumen; gilt nur, solange beide Status unverändert sind.
-- Stirbt einer, ist der Partner laut Soul-Link-Regel auch dran → anzeigen („muss in die Box/zum Friedhof“).
+- Stirbt einer, ist der Partner laut Soul-Link-Regel auch dran. **Tod = Tod (Nico, 08.12.2026):** kein Bestätigen,
+  nichts „zu klären“ – das Paar ist sofort tot (Friedhof), und jede App trägt den Tod ihres Pokémon automatisch in
+  ihren Run ein („Soul Link (Partner gestorben)“). Nimmt der Partner seinen Tod zurück, lebt es automatisch wieder;
+  nimmt man einen Soul-Link-Tod selbst von Hand zurück, bleibt das so (Gentlemen's Agreement). So gebaut: 15 → 7d2.
+- **„Automatisch“ heißt wirklich automatisch (Nico, 08.12.2026):** Zurückstellen gibt auch das gesperrte Gegenstück
+  am gleichen Ort frei (Hub verlangt das auf beiden Seiten).
+- **Tod im Duo (Nico, 08.12.2026):** Tod zurücknehmen und als tot markieren geht direkt in der Paar-Schublade.
+  Zurücknehmen gilt für **beide** Pokémon des Paars (das des Partners per Auftrag an seine App).
+- **Hinweis am Pokémon (Nico, 08.12.2026):** Team-Pokémon ohne Partner bzw. mit Partner nicht im Team bekommen auf der
+  Kachel einen orangen Rand + Schildchen – sonst übersieht man es ohne die Paare-Ansicht und spielt einfach weiter.
 - **Shiny-Link (Nico, 07.12.2026):** Ein Shiny darf frei mit jedem Pokémon gelinkt werden (nicht an den Fangort
-  gebunden), aber sobald der Link steht, ist er fest – Korrektur danach nicht mehr erlauben. Weitere Regeln zu
+  gebunden), aber sobald der Link steht, ist er fest – Korrektur danach nicht mehr erlauben.
+  **Zweiter Partner (Nico, 08.12.2026):** Der Shiny-Link nimmt dem Ziel seinen bisherigen Partner **nicht** weg –
+  das Ziel hat dann zwei Partner (Groudon ═ Bisaflor bleibt, dazu Turtok✦ ═ Bisaflor). **Tod als Kette:** jedes Paar
+  teilt immer sein Schicksal (Turtok✦ stirbt → Bisaflor → Groudon, und umgekehrt). **Team:** Ist das Ziel im Team,
+  muss **genau einer** seiner Partner im Team sein – Groudon ODER Turtok✦, **nie beide** (Nico, 08.12.2026: „NUR
+  EINES der Linkpartner bei Shinys“). Keiner drin → Warnung „Partner nicht im Team“, beide drin → Warnung „nur einer
+  darf ins Team“. Umgekehrt: Groudon oder Turtok✦ im Team → Bisaflor muss ins Team. Weitere Regeln zu
   Begegnungen/Dupes: 10.1.
 - **Verschwunden ≠ Verlust (Nico, 04.12.2026):** Verschwindet bei gekoppelten Spielern ein Pokémon (freigelassen), heißt das
   fast immer: **Der Link kam nicht zustande** – einer hatte auf der Route schon gefangen, der Partner nicht, und das
@@ -727,6 +743,9 @@ Für „Erstbegegnung automatisch“ (Phase 8). Die App **zeigt an, erzwingt nic
 - **`nuzlocke_check.exe` braucht die MSYS2-DLLs** (`libstdc++-6.dll` …, `C:\msys64\ucrt64\bin`). Aus Git Bash
   findet es sie, aus Nicos PowerShell nicht → bricht stumm mit `0xC0000135` ab (07.12. beim Test 7b passiert).
   `duo-partner.mjs` ergänzt den Ordner selbst; andere Aufrufe aus PowerShell: PATH ergänzen oder Git Bash nehmen.
+- **`g_duoMutex` (Android) ist nicht rekursiv:** Funktionen, die sie selbst sperren (`soulLinkTick`, `duoPageJson` …),
+  nie aus einem Block heraus aufrufen, der sie schon hält – sonst hängt der Duo-Thread, und die Oberfläche (pollt
+  `DuoNative.revision()`) friert ein → ANR „isn't responding“ (08.12.2026 passiert).
 - **Kern muss auch mit clang (NDK) bauen:** clang lehnt z. B. `int` → `double` in `{…}`-Listen ab, GCC nicht. Vor dem
   Sync schnell prüfen (≈ 1 min, ohne Gradle): `for f in src/nuzlocke/core/*.cpp; do $NDK/bin/clang++.exe
   --target=x86_64-none-linux-android24 --sysroot=$NDK/sysroot -std=c++17 -fsyntax-only -Isrc -DANDROID $f; done`
@@ -786,7 +805,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 | **4 Events** ✓ | `tracker`, `run_state`, `events.jsonl`, Fang/Tod/Entwicklung/Ei/Verschwunden; Tot-Markierung, Level-Cap, Seite „Verlauf“ | Fang auf Route X erscheint automatisch mit richtigem Ort; K.O. bleibt nach Pokémon-Center tot |
 | **5 Live-Seiten (Windows)** ✓ (Run-Seite + Story-Marker 06.12.; Nachspiel gestrichen) | Run-Seite: nächster Kampf + Cap, Orden, Bilanz, 28 Story-Kämpfe als „Weg“, Friedhof (Nico 03./04.12.2026: **keine Routenliste** – ans Ende, Phase 8); Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
 | **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** ✓ (getestet) PokéHub als Vollbild über dem Spiel + Pokéball-Knopf/Controller-Taste, Startseite · **6f** Nachschlage-Seiten (6f1 ✓ Typen, 6f2 ✓ Pokédex + Pokémon, 6f3 ✓ Fangrate + Schaden) · **6g** ✓ Live-Seiten (6g1 Team + Boxen, 6g2 Run + Verlauf, 6g3 Daten aus dem Spiel/ROM mit Schalter) · **6h** ✓ In-App-Update (0.6.1/0.6.2, 07.12.): Versionsvergleich repariert, Release = Version hochzählen, App aktualisiert sich selbst (7) · **6i** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
-| **7 Duo live** (Plan 07.12.2026, `C:\Users\Cziec\.claude\plans\glittery-sauteeing-candle.md`) | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod. **7a** ✓ (07.12.) Kern `soul_link` (Port Hub) + `duo_state` (Seite, prüfen, zusammenführen) · **7b** ✓ (gebaut 07.12., echt gegen Supabase geprüft) Kern `duo_client` (Protokoll als Zustandsautomat ohne Netz: Auth, RPCs, Realtime mit Broadcast für KP) + Node-Testpartner · **7c** ✓ (07.12., getestet) Android Transport (OkHttp) + Duo-Seite Teil 1 (verbinden, beide Teams live) · **7d** Android Paare, Warnungen, Partner wählen, Shiny · **7e** Windows (Qt WebSockets, `DuoPage.qml`) · **7f** Abnahme beide, Release 0.7.0 | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten; KP im Kampf ≤ 1 s beim Partner |
+| **7 Duo live** (Plan 07.12.2026, `C:\Users\Cziec\.claude\plans\glittery-sauteeing-candle.md`) | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod. **7a** ✓ (07.12.) Kern `soul_link` (Port Hub) + `duo_state` (Seite, prüfen, zusammenführen) · **7b** ✓ (gebaut 07.12., echt gegen Supabase geprüft) Kern `duo_client` (Protokoll als Zustandsautomat ohne Netz: Auth, RPCs, Realtime mit Broadcast für KP) + Node-Testpartner · **7c** ✓ (07.12., getestet) Android Transport (OkHttp) + Duo-Seite Teil 1 (verbinden, beide Teams live) · **7d** ✓ (08.12., getestet) Android Paare, Warnungen, Partner wählen, Shiny (7d1 Anzeige, 7d2 Bedienen + Tod = Tod, 7d3 Shiny-Zusatzlink + Reiter Team/Box/Friedhof/Offen) · **7e** Windows (Qt WebSockets, `DuoPage.qml`) · **7f** Abnahme beide, Release 0.7.0 | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten; KP im Kampf ≤ 1 s beim Partner |
 | **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf) **+ gesperrte Familien nach Nicos Regeln (10.1), subtil im Overlay** (≈ 3–4 Schritte; Nico fand die Idee gut, 07.12.), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
 
 **Forschungsnotizen** (hier eintragen, was im RAM gefunden wurde – mit Spielversion/Sprache und Methode):
@@ -853,8 +872,71 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 08.12.2026 – 7d1 FERTIG, Nicos Test bestanden** („Jo ging alles … konnte noch nichts ändern“ – gewollt,
-  Ändern ist 7d2). Committet + gepusht (Desktop + Android, kein Release, Version bleibt 0.6.3).
+- **Stand 08.12.2026 – Block 7d FERTIG.** Nicos Test 7d3 bestanden („Der Test von letztem Mal hat auch geklappt“).
+  Committet + gepusht: Desktop + Android (Hashes unter „Git“ weiter unten; kein Release, Version bleibt 0.6.3; CI des
+  Android-Pushs bei Gelegenheit prüfen). **Als Nächstes: 7e** (Windows-Duo: Qt WebSockets nachinstallieren,
+  Transport in Qt, `DuoPage.qml` mit den 4 Reitern Team | Box | Friedhof | Offen – Logik kommt komplett aus
+  `views::duoLinks`/`duoPage`) **oder 7f** (Abnahme mit dem Freund, Release 0.7.0) – Nico fragen.
+  Hinweis zu 7e: Fokus Handy (4.1) – Nico fragen, ob Windows-Duo überhaupt nötig ist (er spielt selbst am PC, also
+  vermutlich ja: sonst kann er nicht mit dem Freund verbunden sein).
+- **(Erledigt) 08.12.2026, neuer Chat – Nicos Anmerkungen nach Test 7d2 (Runde 3, Tests liefen):**
+  (1) **Shiny-Link nimmt dem Ziel nicht mehr den Partner:** Turtok✦ an Bisaflor linken → Bisaflor behält Groudon und
+  hat dann **zwei Partner** (heute wird Groudon „ohne Partner“). (2) „2 Sachen zu klären“ für eigenes + Partner-
+  Pokémon ohne Partner im Team ist eigentlich **eine** Sache; Darstellung wirkt schwach. (3) Seite braucht einen
+  Stil-Rework, Box-Abschnitt (41 Paare als große Karten) sehr unübersichtlich. (4) Umschalter Teams | Paare oben nervt
+  (ständig hochscrollen, um Team- und Box-Paare zum Tauschen zu vergleichen). Rückfragen dazu gestellt (Shiny-Tod-Kette,
+  wer bei zwei Partnern ins Team muss, Seiten-Aufbau) – Antworten und Umsetzung folgen hier.
+  **Entschieden:** Shiny-Regeln in 10 (Tod als Kette, im Team reicht einer). Seiten-Aufbau nach zwei Skizzen
+  (Scratchpad dieser Session `duo-skizze.png` A/B, `duo-mix.png`, HTML daneben, gerendert mit Edge headless):
+  **Mix** – schmale Session-Zeile (Code + Punkte + ⋯), schlichter Umschalter mit 4 Reitern **Team | Box | Friedhof |
+  Offen (Zahl)**, klebt oben, jeder Reiter eigene Seite. Team = Kacheln wie heute + klein unten links der Partner.
+  Box = Raster aus Paar-Kacheln (oben du, unten Partner) je Box. Friedhof = Gräber der toten Paare. Offen = „Zu
+  klären“-Kästen (ein Kasten pro Problem, z. B. eigenes + Partner-Pokémon ohne Partner im Team = **eine** Sache mit
+  „Verknüpfen“) + darunter „Zu prüfen“ mit „✓ Passt“. **Nico OK** („richtig gut“), mit der Team-Regel oben (genau
+  einer der beiden Shiny-Partner im Team). Team-Kachel antippen → Paar-Schublade (mit „Im Pokédex ansehen“).
+  Bau: erst Kern (Shiny-Zusatzlink, Tod als Kette, Team-Regel, Ansichten für die 4 Reiter), dann Android-Seite.
+  **Gebaut + im AVD geprüft (08.12., ≈ 05:15, nicht committet), wartet auf Nicos Test (Testanleitung 7d3 unten):**
+  Details „Was gebaut ist (Phase 7)“ → 7d3. Kern-Tests grün (`duo-test` 96 ok), `check-soullink` 0 Abweichungen,
+  NDK-clang ok, Kern gesynct, Windows baut, APK (x86_64) im AVD. Im AVD gegen den Testpartner geprüft: 4 Reiter,
+  Partner klein an den Kacheln, Offen fasst zwei Partnerlose zu einer Sache zusammen, Shiny-Bisaflor an ein schon
+  verknüpftes Bisaflor (behält Groudon, „Nur einer darf ins Team“, „Nur einer erlaubt“ an den Kacheln), Tod als
+  Kette über beide Apps, Grab → „Tod zurücknehmen“ für alle drei, Box-Raster, ⋯ → Verlassen. AVD-Dev-App steht
+  danach **ohne Session** im Spiel. Session YNSMRK hat einen festen Shiny-Link aus meinem Test → nicht mehr benutzen.
+  Nach Nicos OK: Desktop committen (Kern + Tests + `docs/CLAUDE.md`), Kern nochmal syncen, Android committen (kein
+  Release), pushen → Block 7d fertig, neuen Chat vorschlagen; danach 7e (Windows-Duo) oder 7f – Nico fragen.
+- **(Erledigt) ÜBERGABE 08.12.2026, ≈ 03:45 – neuer Chat, 7d2 ist NOCH NICHT FERTIG.** Nico: „wir sind hier noch nicht fertig …
+  ich habe nämlich ein paar Anmerkungen“. **Als Erstes im neuen Chat: Nico nach seinen Anmerkungen fragen** (falls er
+  sie nicht gleich mitschickt) und sie einzeln umsetzen – nicht vorher committen, nichts Neues anfangen.
+  - Stand des Codes: 7d2 mit allen Änderungen aus Nicos 1. und 2. Test gebaut (siehe Eintrag darunter und
+    „Was gebaut ist (Phase 7)“ → 7d2), im AVD geprüft, Kern-Tests grün, Windows baut, APK (x86_64) ist im AVD.
+    Ob Nico die „Testanleitung 7d2“ (3. Runde) schon durchgespielt hat, ist offen – seine Anmerkungen kommen
+    vermutlich daher.
+  - **Alles ungecommittet** (Stand auf GitHub: Desktop `8bd244fd`, Android `020b8927` = 7d1):
+    Desktop `src/nuzlocke/core/` duo_client, duo_state, hub_views, run_state, session (je .h/.cpp),
+    `src/nuzlocke/tools/duo_pipe.cpp`, `nuzlocke_check.cpp`, `tools/pokehub/README.md`, `duo-partner.mjs`.
+    Android: Kern-Kopie `app/src/main/cpp/nuzlocke/` (gesynct), `pokehub/PokeHubAndroid.{h,cpp}`, `PokeHubJNI.cpp`,
+    `DuoNative.kt`, `DuoTransport.kt`, `ui/DuoLinks.kt`, `ui/DuoPage.kt`, `ui/TeamPage.kt`, neu `ui/HubSheet.kt`.
+  - Nach jeder Kern-Änderung: `nuzlocke_check`-Tests (Liste unter „Werkzeuge & Abläufe“), `check-soullink`,
+    NDK-clang, `scripts/sync-core-android.sh`, x86_64-Probe-Build, `scripts/avd.sh install`. **Vorher laufende
+    Testpartner beenden** (halten `build/nuzlocke_check.exe` offen → Linker-Fehler, Tests laufen dann mit der
+    alten Datei). Testpartner im Hintergrund: `tail -f <datei> | node tools/pokehub/duo-partner.mjs … &`, Befehle
+    an die Datei anhängen (`dead/revive/box/release/shiny <platz 1–6>`, `leave`, `quit`).
+  - Erst wenn Nico zufrieden ist: Commit + Push wie unten im Eintrag „Stand … 03:40“ beschrieben; dann ist Block 7d
+    fertig.
+- **Stand 08.12.2026, ≈ 03:40 – 7d2 nach Nicos 2. Test erweitert, im AVD von mir geprüft, wartet auf Nicos 3. Test**
+  (Testanleitung 7d2 unten, Details „Was gebaut ist (Phase 7)“ → 7d2 + „Nach Nicos 1./2. Test“). Nicos 2. Rückmeldung:
+  (1) **Tod im Duo** – zurücknehmen (für beide!) und als tot markieren direkt in der Paar-Schublade, (2) **Hinweis
+  direkt am Pokémon**, wenn der Partner fehlt / nicht im Team ist. Beides gebaut. Kern-Tests grün, `check-soullink`
+  0 Abweichungen, NDK-clang ok, Windows baut, Kern gesynct. Nichts committet. Nach Nicos OK: Desktop committen (Kern +
+  Tests + Testpartner + `docs/CLAUDE.md`), Kern **nochmal syncen** (Hinweisdatei nennt dann den Commit), Android
+  committen (kein Release), pushen. **Danach: 7e** (Windows-Duo) oder erst 7f-Abnahme mit dem Freund – Nico fragen.
+  Block 7d fertig → neuen Chat vorschlagen.
+  AVD: Dev-App **ohne Session**, AVD-Run = Nicos Stand nach seinem 2. Test (Sicherung `runs-backup-7d2c` im
+  Scratchpad): Vulnona lebt, ist aber für das Partner-Vulnona **verschont** (`linkSpared`) → stirbt im Test mit
+  `dead 1` nicht mit (gewollt) – deshalb testet die Anleitung mit Milotic/Groudon. Walraisa tot (eigener Tod).
+- **(Vorher) Stand 08.12.2026 – 7d1 FERTIG, Nicos Test bestanden** („Jo ging alles … konnte noch nichts ändern“ – gewollt,
+  Ändern ist 7d2). Committet + gepusht: Desktop `8bd244fd` (inkl. `docs/CLAUDE.md`), Android `020b8927` (kein
+  Release, Version bleibt 0.6.3; CI bei Gelegenheit prüfen).
   **Als Nächstes: 7d2** (Android-Bedienung der Paare, Plan unten im Eintrag „Plan 7d“ und „Noch offen (7d2)“ in
   „Was gebaut ist (Phase 7)“) – Plan ist schon abgesegnet, direkt bauen.
 - **(Vorher) 7d1 gebaut, im AVD von mir geprüft** (Testanleitung 7d1
@@ -1108,10 +1190,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), Branch `master`, auf GitHub bis `a9319336` (7c Duo-Seite, Version weiter 0.6.3). Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano), Branch `master`, auf GitHub bis `020b8927` (7d1 Paare, Version weiter 0.6.3). Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `398a78eb` („PokéHub 7c: Duo-Seite als Kern-Ansicht …“, inkl. `docs/CLAUDE.md`). **Commit + Push ohne Rückfrage**
+  Auf GitHub bis `8bd244fd` („PokéHub 7d1: Soul-Link-Paare als Kern-Ansicht …“, inkl. `docs/CLAUDE.md`). **Commit + Push ohne Rückfrage**
   (Abschnitt 2, außer Zerstörerischem).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
@@ -1427,7 +1509,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   - AVD-Kniffe: Flugmodus per `scripts/avd.sh adb shell cmd connectivity airplane-mode enable|disable`; Code
     tippen per `input text` (vorher `KEYCODE_MOVE_END` + 6× `KEYCODE_DEL`), Enter = Beitreten. Pixel 8: Duo-Zeile
     auf der Startseite 540,1950 · „Session erstellen“ 540,948 · Code-Feld 540,1342.
-- **7d1 (08.12.2026, Kern + Android-Anzeige, nicht committet):**
+- **7d1 (08.12.2026, Kern + Android-Anzeige, committet `8bd244fd`/`020b8927`):**
   - Kern `duo_state`: `Links::locked` (feste Paare, die gerade gelten: beide da, verschiedene Seiten; widersprechende
     Locks → erstes gilt) – `computeLinks` setzt sie **über** alle Pins (auch gleichzeitige Änderungen des Partners).
     `linkAction(shared, act, a, b)` → `LinkEdit{pins, locks}` für confirm/link/unlink/none/ignore/restore (wie Hub
@@ -1455,8 +1537,104 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   - Geprüft im AVD: Hinweis „6 Sachen zu klären“, Partner tot (beide Richtungen, rot), nur einer im Team (orange),
     Shiny „Partner frei wählen“, Freigelassenes → eigenes „Testpartner hat hier nichts“ (kein Tod), getauschte
     „Getauscht“, Box 41, Ansicht bleibt beim Hin- und Herschalten, Session übersteht App-Neustart.
-- **Noch offen (7d2):** Zeile antippen → Schublade mit Aktionen (JNI `duoLinkAction`, `duoPickJson`), „Als tot
-  markieren“ aus `markDead`, Shiny-Rückfrage „danach fest“.
+- **7d2 (08.12.2026, nachts; Kern + Android, zusammen mit 7d3 committet):**
+  - Kern `views::duoLinks`: jede Zeile hat jetzt `acts` (Knöpfe der Schublade: `{act, a, b, text, kind:
+    primary|normal|danger}`), `reason` (nur solo, `soul::reasonName`) und `lockNote` (feste Paare). Paar: zuerst
+    „Meins als tot markieren“ (danger, nur wenn `markDead`), „✓ Passt“ (nur „prüfen“), „Partner ändern“, „Trennen“;
+    festes Paar: keine Knöpfe, nur `lockNote`. Ohne Partner: „Partner wählen“ (primary), „Automatisch“ (nur bei
+    blocked/partnerGone), „Nicht im Run“. `act = pick` öffnet die Auswahl, `markDead` = Run, sonst
+    `duo::linkAction`. Damit braucht Windows (7e) keine eigene Logik. `duo-test` +7 Prüfungen.
+  - Android C++: `duoLinkAction(act, a, b)` (unter `g_duoMutex`: `linkAction` → `Client::setPins`; abgelehnt → Log),
+    `duoPickJson(key)` (`views::duoPick`). JNI `DuoNative.linkActionBytes/pickJsonBytes`, Kotlin
+    `DuoNative.linkAction/pickJson`, `DuoTransport.linkAction` (auf dem Duo-Thread, danach `drain`).
+  - Neu **`HubSheet.kt`**: gemeinsame Schublade (`HubSheetState` mit `open/drag/scroll`, `BoxScope.HubSheet(sheet,
+    visible, maxHeight, onDismiss) { … }`: Tippen daneben, Zurück, Runterziehen, Griff, Rand). Team-Seite darauf
+    umgestellt (`DetailSheet` ist jetzt nur noch Inhalt, `ColumnScope`). **Künftige Schubladen nur noch damit.**
+    Eigene `BackHandler` im Inhalt gewinnen (später komponiert) → so geht „Zurück“ in der Partner-Auswahl erst zu
+    den Knöpfen. `TextAction` (TeamPage) ist jetzt paketweit.
+  - `DuoLinks.kt`: Zeilen antippbar (`PairRow` + `PairBody`, auch oben in der Schublade), `PairSheetState` (Zeile
+    per id, sonst Stand beim Antippen; `pickKey`; `confirm` = „markDead“ oder Schlüssel des Shiny-Kandidaten),
+    `PairActions` (Knöpfe aus `acts`; „Meins als tot markieren“ mit Rückfrage → `PokeHubNative.markDead`),
+    `PickPartner` (`produceState` auf `DuoNative.pickJson`, neu bei jedem neuen Paar-Stand; Gruppen wie Hub;
+    `lock` → Rückfrage „Festes Paar?“; unten „Zurück“ + „Ohne Partner lassen“ = `none`), `ConfirmBox`,
+    `SheetButton`. „N nicht im Run“: je Pokémon „Zurückholen“ (`restore`). `DuoPage.kt`: Seite in
+    `BoxWithConstraints`, `HubSheet` unten.
+  - Geprüft im AVD gegen `duo-partner.mjs --other` (`dead 1`, `shiny 4`): Passt → „manuell“ (Pins beim Partner),
+    Meins als tot → Rückfrage → Friedhof + Team-Seite „TOT“, Shiny-Bisaflor wählen → Rückfrage → „fest“, festes
+    Paar ohne Knöpfe + Hinweis, nicht mehr in fremden Auswahllisten, Trennen → beide „Manuell getrennt“,
+    Automatisch-Knopf, Nicht im Run → Zurückholen, Partner wählen → „manuell“, Zurück in der Auswahl → Knöpfe,
+    Team-Schublade (Tot-Hinweis, Ziehen schließt).
+  - Kleinkram gesehen: Bei Shiny-Namen („Bisaflor ✦“) rutscht die Zeile darunter 1–2 px tiefer (✦ aus einer
+    Ersatzschrift, höher) – egal.
+  - **Nach Nicos 1. Test (08.12., ≈ 03:00):**
+    - **„Automatisch“** (`linkAction restore`, gilt auch für „Zurückholen“) gibt jetzt auch gesperrte Pokémon am
+      gleichen Fangort auf der anderen Seite frei – ein Tipp, und das Paar steht wieder (vorher Hub-Verhalten: nach
+      „Trennen“ beide gesperrt, eine Seite zurück → „… hat hier nichts“).
+    - **Tod = Tod** (Entscheidung in 10): Abschnitt „Partner tot“ und Knopf „Meins als tot markieren“ sind weg. Ein
+      Paar mit einem Toten steht sofort im Friedhof (`duo::deadInPair`), der Lebende als „Tot · Soul Link“; Hinweis
+      „Stirbt bei X automatisch mit, sobald die App dort läuft“, solange es dort noch lebt. Jede App trägt den Tod
+      ihres Pokémon selbst in den Run ein: Kern `duo::soulLinkFates(shared, mySlot, run)` → `kill`/`revive`, Android
+      `soulLinkTick` im Duo-Takt (bei neuer Client- oder Run-Revision; je Schlüssel höchstens alle 10 s einreihen) →
+      `Session::soulLinkDeath/soulLinkRevive` (gemeinsame `fateQueue`, jetzt `FateChange`).
+    - Run: `RunMon::linkPartner` (tot durch diesen Partner), `linkSpared` (von Hand zurückgenommen → derselbe Partner
+      tötet es nicht nochmal); Log `death` from 2 „Soul Link (Partner gestorben)“, `revive` from 2 „Soul Link (Partner
+      lebt wieder)“ – lebt der Partner wieder (sein K.O. zurückgenommen), lebt es automatisch wieder. `duo::Mon::linkDeath`
+      geht mit in die Seite (sonst würde ein von Hand zurückgenommener Tod sofort wieder durch den Partner getötet,
+      der ja nur wegen ihm tot ist). `runSummary.dead[…].soulLink` → Team-Seite „☠ Tot · Soul Link“ + eigener Text
+      beim Zurücknehmen; Verlauf „· Soul Link“.
+    - Testpartner (`duo-pipe`) macht das auch (stirbt/lebt mit, Log „Soul Link: …“), neuer Befehl `revive <platz>`.
+    - **Fehler beim ersten Probelauf:** ANR – `soulLinkTick` wurde im kurzen Weg von `duoTick` noch unter
+      `g_duoMutex` aufgerufen und sperrte sie nochmal (std::mutex ist nicht rekursiv → Duo-Thread hängt, UI wartet
+      auf `DuoNative.revision()`). Behoben, Stolperfalle in 12.
+    - Geprüft im AVD gegen den neuen Testpartner (Session 1PAB7K): Beitreten → Partner stirbt sofort mit Vulnona/
+      Walraisa mit (AVD-Seite tot); `dead 2` → AVD-Mamutel stirbt mit (Log), nichts „zu klären“; `revive 2` →
+      lebt wieder (Log); `dead 3` → Groudon tot, Team-Seite „☠ Tot · Soul Link“ → von Hand zurück → bleibt am
+      Leben; Mamutel in Nicos Session per „Automatisch“ mit einem Tipp wieder „auto“-Paar.
+  - **Nach Nicos 2. Test (08.12., ≈ 03:20):**
+    - **Tod im Duo:** Paar-Schublade hat „Tod zurücknehmen“ (tote Paare, zuerst; auch tote Einzelne) und „Als tot
+      markieren“ (lebende, zuletzt, rot; nur eigene – der Partner stirbt per Soul Link mit). Beide mit Rückfrage; die
+      Texte kommen aus dem Kern (`acts[].confirm {title, text, ok}`, „Dein X und X von <Partner> leben dann wieder“).
+      Gehen auch bei festen Paaren. Kern `duo::fateAction(shared, mySlot, act, a, b)` → `FateEdit{killOwn, reviveOwn,
+      revives}`: eigene über die Run-Warteschlange (`Session::markDead/reviveMon`, wie Team-Seite), die des Partners
+      als **Auftrag** `Shared::revives` (Schlüssel → `Mon::deathMs` = Todeszeit des Besitzers, kennzeichnet genau diesen
+      Tod; JSON `revives`, Zusammenführen = Vereinigung/neuester). Die App des Partners führt ihn aus
+      (`LinkFates::reviveAsked` → `soulLinkRevive(key, 3)`, Log „Tod zurückgenommen: X – vom Partner im Duo“,
+      Verlauf „· vom Partner im Duo“). Aufträge bleiben stehen – stirbt es später wieder, passt die Zeit nicht.
+      `RunTracker::revive(id, ms, from)` (0 von Hand / 2 Soul Link / 3 Duo), `Client::requestRevives`, JNI
+      `DuoNative.fateAction` → `pokehub::duoFateAction`, `DuoTransport.fateAction`. Testpartner führt Aufträge aus und
+      setzt Todeszeiten.
+    - **Hinweis an der Kachel:** `duoLinks.marks` = { Schlüssel: { kind solo|team, text „Kein Partner“ | „Partner
+      nicht im Team“ } } für Team-Pokémon beider Seiten (Abschnitte teamSolo/teamDiff). `MonTile(mark = …)`: Rand
+      orange 2 dp + Schildchen oben rechts auf dem Rand (getönt, nicht knallig). Auf der Team-Seite und in den
+      Duo-Teams (beide über `controller.duoLinks`, wird auf allen Seiten gepollt).
+    - Geprüft im AVD (Session 5H079I gegen Testpartner): `dead 6` → Milotic stirbt mit → Friedhof → „Tod
+      zurücknehmen“ → Rückfrage → beide leben (AVD-Log + Partner „Tod vom Partner zurückgenommen“); Groudon „Als tot
+      markieren“ → Rückfrage → tot, Partner-Groudon stirbt mit; `shiny`/`box` → Schildchen „Kein Partner“ /
+      „Partner nicht im Team“ in Duo-Teams und Team-Seite.
+    - Stolperer beim Bauen: Mein eigener Testpartner hielt `build/nuzlocke_check.exe` offen → Linker-Fehler, die
+      Tests liefen kurz mit der alten Datei („Alles ok“ war nichtssagend). **Vor dem Bauen Testpartner beenden.**
+- **7d3 (08.12.2026, früh; nach Nicos 3. Test 7d2 – Shiny-Zusatzlink, Reiter-Seite):**
+  - Kern `duo_state`: `Shared::locks` = **Shiny-Links, zusätzlich** zu den normalen Paaren (Ziel behält seinen
+    Partner → zwei). `Links::shiny` (Index-Paare) + `shinyOf` (statt `locked`); gültig nur mit einem Shiny, je
+    Pokémon höchstens einer; Partner-Pins von/auf Shinys zählen nicht, Shiny-Link schlägt Ignored-Pins. `allLinks`,
+    `linkGroup` (Soul-Link-Gruppe über alle Verknüpfungen). `linkAction link` mit Shiny → nur Lock, nimmt niemandem
+    den Partner; Shiny mit Link = alles gesperrt, Ziel darf seinen normalen Partner ändern (nicht „ignore“).
+    `soulLinkFates` über Paare + Shiny-Links (je Pokémon ein kill) → Kette läuft über beide Apps. `fateAction revive`
+    nimmt die ganze Gruppe zurück.
+  - Kern `views::duoLinks` neu (Felder im Header): `rows` (Map), `byKey`, `partners`, `marks`, `open` (Sachen:
+    noPair = eigenes + Partner-Pokémon im Team ohne Partner = **eine** Sache mit „Verknüpfen“, solo, team, both),
+    `check`, `box` (nach eigenen Boxen, „Pension“, „Nur bei <Partner>“), `graves`/`gravesSolo` (neueste zuerst),
+    `ignored` (eigene Zeilen mit „Zurückholen“). Gruppen-Tod: stirbt einer, ist die ganze Gruppe im Friedhof.
+    Team-Regel je Pokémon: im Team → genau ein Partner im Team (0 → „Partner nicht im Team“, 2 → an beiden „Nur einer
+    erlaubt“). Rückfrage-Texte nennen die ganze Gruppe („Dein X, dein Y und Z von Kai leben dann wieder“).
+    `duoPick`: Shiny-Kandidaten mit `lock`, Gruppe „Schon verknüpft – behält seinen Partner (dann zwei)“.
+  - Tests `duo-test` 96 ok (neuer Block „Shiny mit zweitem Partner, Tod als Kette, Team-Regel“).
+  - Android: `DuoPage.kt` = schmale Code-Zeile (Code antippen kopiert, ⋯ = Kopieren/Teilen/Verlassen) + Reiter
+    `DuoTabs` (Offen mit Zahl), beide kleben oben, jeder Reiter eigene Scroll-Lage. Team-Reiter = Kacheln wie vorher,
+    `MonTile(partners = …)` zeigt unten links klein den/die Partner; Kachel → Paar-Schublade mit allen Zeilen des
+    Pokémon + „Im Pokédex ansehen“. `DuoLinks.kt` neu: `BoxTab` (Raster 4 Spalten, `PairTile`), `GraveTab`
+    (`GraveTile` 3 Spalten), `OpenTab` (`IssueCard`, `CheckRow` mit „✓ Passt“), Schublade `PairSheetState.open(ids,
+    links, mon)` zeigt mehrere Zeilen. `TodoHint`/`PairsView`/Umschalter Teams | Paare sind weg.
 - **7b (07.12.2026, abends, Kern ohne Netz, App unverändert):**
   - `core/duo_client.{h,cpp}` (`duo::Client`, Protokoll in Abschnitt 10 „So gebaut“): Bedienung `create`, `join(code)`
     (Leerzeichen/Kleinschreibung egal, Unsinn ohne Anfrage → `not_found`), `leave` (ohne letztes Speichern),
@@ -1478,6 +1656,36 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     ausgetreten, Zeile bleibt in der Datenbank): Anmelden, Erstellen, Beitreten, Realtime, Presence beidseitig,
     Seite nach 2 s beim anderen, KP im Kampf alle 2 s live beim Partner, Verlassen – alles ok. Dabei ≈ 4 anonyme
     Test-Nutzer angelegt (auch durch curl-/Node-Proben beim 526).
+
+### Testanleitung 7d3 (für Nico, AVD + Terminal, ≈ 10 min)
+1. AVD: „PokéHub Emu Dev“ steht im Spiel → Pokéball → Duo → „Session erstellen“ → Code.
+2. Terminal in `C:\dev\pokehub\melonDS`: `node tools/pokehub/duo-partner.mjs --join CODE --other --sav ../testspiel/sicherung-56h-champ.sav`
+3. Oben Code-Zeile + Reiter Team | Box | Friedhof | Offen (bleiben beim Scrollen stehen). Team: beide Teams als
+   Kacheln, unten links klein der Partner.
+4. Terminal `shiny 4` (Testpartners Bisaflor wird Shiny). Offen → „Kein Paar im Team“ (dein Bisaflor + Bisaflor ✦)
+   = eine Sache. „Anders …“ → beim Bisaflor ✦ „Partner wählen“ → dein **Groudon** („behält seinen Partner“) →
+   „Festlegen“. Erwartet: Groudon behält Testpartners Groudon; Offen „Nur einer darf ins Team“; deine Groudon-Kachel
+   zeigt zwei Partner mit goldener Kette; beim Testpartner Groudon + Bisaflor ✦ „Nur einer erlaubt“.
+5. Terminal `box 3` (sein Groudon in die Box) → „Nur einer darf ins Team“ verschwindet.
+6. Terminal `dead 4` → nach 1–3 s: dein Groudon stirbt mit, beim Testpartner Groudon auch (Terminal „Soul Link …“).
+   Friedhof: zwei Gräber (Route 210, Shiny-Link). Grab antippen → „Tod zurücknehmen“ → Rückfrage nennt alle drei →
+   alle leben wieder.
+7. Box-Reiter ansehen (Raster, Kachel antippen → Schublade). Zum Schluss ⋯ → „Session verlassen“, Terminal `quit`.
+
+### Testanleitung 7d2 (für Nico, AVD + Terminal, ≈ 10 min)
+1. AVD: „PokéHub Emu Dev“ (neu installiert, ohne Session) → Platin → „Weiter“ → Pokéball → Duo → „Session
+   erstellen“ → neuer Code.
+2. Terminal in `C:\dev\pokehub\melonDS`:
+   `node tools/pokehub/duo-partner.mjs --join CODE --other --sav ../testspiel/sicherung-56h-champ.sav`
+   (Einen alten Testpartner vorher mit `quit` beenden.)
+3. Im Terminal `dead 6` → dein Milotic stirbt nach 1–3 s mit (Team-Seite „☠ Tot · Soul Link“).
+4. Duo → **Paare** → Friedhof → Milotic antippen → „Tod zurücknehmen“ → Rückfrage „Dein Milotic und Milotic von
+   Testpartner leben dann wieder“ → „Zurücknehmen“. Erwartet: beide leben, Terminal „Tod vom Partner zurückgenommen“.
+5. Groudon antippen → ganz unten „Als tot markieren“ (rot) → Rückfrage → bestätigen. Erwartet: dein Groudon tot, im
+   Terminal „Soul Link: … stirbt mit“, Paar im Friedhof. Danach dort „Tod zurücknehmen“ → beide leben wieder.
+6. Im Terminal `shiny 5`, dann `box 2`. Erwartet in den Duo-**Teams** und auf der normalen **Team-Seite**: Rossana
+   mit orangem Rand + Schildchen „Kein Partner“ (bei beiden), dein Mamutel „Partner nicht im Team“.
+7. Aufräumen: Terminal `leave`, dann `quit`.
 
 ### Testanleitung 7d1 (für Nico, AVD + Terminal, ≈ 10 min)
 1. AVD: „PokéHub Emu Dev“ öffnen → Platin → „Weiter“ → Pokéball → Duo. Du bist noch in Session **B9CO23**

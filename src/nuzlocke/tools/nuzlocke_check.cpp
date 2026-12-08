@@ -883,6 +883,30 @@ static int checkRun(const GameData& data, const char* dir)
         expect(ev.empty() && fate(t, staralili) == "dead", "… bleibt tot, auch wenn es im Spiel lebt");
         expect(t.revive(staralili.key(), now) && fate(t, staralili) == "alive", "… und lässt sich zurücknehmen");
 
+        // Soul Link (Tod = Tod, 08.12.2026): stirbt mit, weil der Partner gestorben ist
+        expect(t.markDead(staralili.key(), now, "abc-1-2") && fate(t, staralili) == "dead"
+                   && t.state()->mons.at(staralili.key()).linkPartner == "abc-1-2" && t.state()->log.back().from == 2
+                   && describeEntry(t.state()->log.back(), data).find("Soul Link") != std::string::npos,
+               "Soul-Link-Tod: Eintrag „death“ from 2, Partner gemerkt");
+        expect(t.revive(staralili.key(), now, 2) && fate(t, staralili) == "alive" && t.state()->log.back().from == 2
+                   && t.state()->mons.at(staralili.key()).linkPartner.empty()
+                   && t.state()->mons.at(staralili.key()).linkSpared.empty(),
+               "… Partner lebt wieder → automatisch zurück (from 2), nicht verschont");
+        t.markDead(staralili.key(), now, "abc-1-2");
+        expect(t.revive(staralili.key(), now) && t.state()->mons.at(staralili.key()).linkSpared == "abc-1-2",
+               "… von Hand zurückgenommen → derselbe Partner tötet es nicht nochmal (linkSpared)");
+        t.markDead(staralili.key(), now, "def-3-4");
+        {
+            expect(t.flush(), "… gespeichert");
+            RunTracker again;
+            again.setStorageDir(storage);
+            again.update(snap({starter, bidiza, staralili}, {}, 3805), now);
+            const RunState* r = again.state();
+            expect(r && r->mons.at(staralili.key()).linkPartner == "def-3-4" && r->mons.at(staralili.key()).linkSpared == "abc-1-2",
+                   "… Soul-Link-Partner und Verschont übersteht Speichern/Laden");
+        }
+        t.revive(staralili.key(), now);
+
         // Anderer Spielstand: eigener Run; zurück → alter Run mit allem
         ev = t.update(snap({mon(10, 387)}, {}, 100, "Kai"), now);
         expect(types(ev) == "start" && t.state()->name == "Kai", "Anderer Trainer: neuer Run (" + types(ev) + ")");
@@ -1335,16 +1359,15 @@ static int checkDuo(const GameData& data, const char* savFile)
                 sh.sides[1] = twin;
                 const json lk = views::duoLinks(data, sh, 2);
                 int twins = 0, rows = 0;
-                for (const json& s : lk["sections"])
-                    for (const json& r : s["rows"])
+                for (const json& r : lk["rows"])
+                {
+                    rows++;
+                    if (r["type"] == "pair")
                     {
-                        rows++;
-                        if (r["type"] == "pair")
-                        {
-                            const std::string a = r["me"]["key"], b = r["partner"]["key"];
-                            twins += a.substr(0, a.find('-')) == b.substr(0, b.find('-'));
-                        }
+                        const std::string a = r["me"]["key"], b = r["partner"]["key"];
+                        twins += a.substr(0, a.find('-')) == b.substr(0, b.find('-'));
                     }
+                }
                 const size_t bytes = lk.dump().size();
                 expect(lk["pairs"] == int(pairable) && twins == int(pairable) && lk["todo"] == 0,
                        "Testspiel gegen sich selbst: " + std::to_string(twins) + " Paare, alle mit dem Doppelgänger, "
@@ -1539,29 +1562,42 @@ static int checkDuo(const GameData& data, const char* savFile)
                "… ohne Ausgangsstand (Platz 2): eigene Seite von hier, Pins aus der Datenbank");
     }
 
-    // ── Paare in der Ansicht und Paare ändern (7d) ──
+    // ── Paare in der Ansicht und Paare ändern (7d, Reiter seit 08.12.2026) ──
     {
         duo::Shared x;
         x.sides[0] = a;
         x.sides[1] = b;
-        auto sec = [](const json& links, const std::string& key) {
-            if (links.is_object())
-                for (const json& s : links["sections"])
-                    if (s["key"] == key)
-                        return s;
-            return json();
+        auto row = [](const json& links, const std::string& id) {
+            return links.is_object() && links["rows"].contains(id) ? links["rows"][id] : json();
         };
-        auto ids = [](const json& s) {
+        auto list = [](const json& ids) {
             std::string out;
-            if (s.is_object())
-                for (const json& r : s["rows"])
-                    out += (out.empty() ? "" : " ") + r["id"].get<std::string>();
+            for (const json& i : ids)
+                out += (out.empty() ? "" : " ") + i.get<std::string>();
             return out;
         };
-        auto keys = [](const json& list) {
+        auto keys = [](const json& chips) {
             std::string out;
-            for (const json& c : list)
+            for (const json& c : chips)
                 out += (out.empty() ? "" : " ") + c["key"].get<std::string>();
+            return out;
+        };
+        auto boxes = [&](const json& links) {
+            std::string out;
+            for (const json& g : links["box"])
+                out += (out.empty() ? "" : " | ") + g["title"].get<std::string>() + ": " + list(g["ids"]);
+            return out;
+        };
+        auto issues = [&](const json& links) {
+            std::string out;
+            for (const json& i : links["open"])
+                out += (out.empty() ? "" : " | ") + i["kind"].get<std::string>() + " " + keys(i["me"]) + " / " + keys(i["partner"]);
+            return out;
+        };
+        auto marks = [](const json& links) {
+            std::string out;
+            for (auto it = links["marks"].begin(); it != links["marks"].end(); ++it)
+                out += (out.empty() ? "" : " ") + it.key() + ":" + (*it)["text"].get<std::string>();
             return out;
         };
         auto apply = [](duo::Shared& s, const std::optional<duo::LinkEdit>& e) {
@@ -1571,6 +1607,21 @@ static int checkDuo(const GameData& data, const char* savFile)
             s.locks = e->locks;
             return true;
         };
+        // Knöpfe einer Zeile kurz: „act[:a][>b][!]“ (! = primary, † = danger)
+        auto acts = [](const json& r) {
+            std::string out;
+            for (const json& x : r["acts"])
+            {
+                out += (out.empty() ? "" : " ") + x["act"].get<std::string>() + ":" + x["a"].get<std::string>();
+                if (!x["b"].get<std::string>().empty())
+                    out += ">" + x["b"].get<std::string>();
+                if (x["kind"] == "primary") out += "!";
+                if (x["kind"] == "danger") out += "†";
+            }
+            return out;
+        };
+        const std::string p11 = soul::pairId("a1-1-1", "b1-2-2"), p44 = soul::pairId("a4-1-1", "b4-2-2"),
+                          p55 = soul::pairId("a5-1-1", "b5-2-2");
 
         expect(views::duoLinks(data, x, 0).is_null(), "Paare ohne Session: null");
         {
@@ -1580,31 +1631,131 @@ static int checkDuo(const GameData& data, const char* savFile)
         }
 
         const json l1 = views::duoLinks(data, x, 1);
-        std::string order;
-        for (const json& s : l1["sections"])
-            order += (order.empty() ? "" : " ") + s["key"].get<std::string>();
-        expect(order == "death teamSolo team box solo" && l1["todo"] == 3 && l1["pairs"] == 3,
-               "Abschnitte: " + order + " · 3 zu klären, 3 Paare");
-        const json death = sec(l1, "death")["rows"][0];
-        expect(death["me"]["key"] == "a4-1-1" && death["partner"]["key"] == "b4-2-2" && death["markDead"] == ""
-                   && death["note"].get<std::string>().rfind("Deins ist tot", 0) == 0 && death["me"]["where"] == "Tot",
-               "Platz 1: eigenes tot, Partner lebt → Hinweis an den Partner, nichts zu markieren");
-        expect(ids(sec(l1, "team")) == soul::pairId("a1-1-1", "b1-2-2") && sec(l1, "team")["rows"][0]["src"] == "auto"
-                   && sec(l1, "team")["rows"][0]["loc"] == "Starter",
+        expect(l1["pairs"] == 3 && l1["todo"] == 1 && issues(l1) == "noPair a2-1-1 / b3-2-2"
+                   && l1["open"][0]["act"]["act"] == "link" && l1["open"][0]["act"]["a"] == "a2-1-1"
+                   && l1["open"][0]["act"]["b"] == "b3-2-2" && list(l1["open"][0]["rows"]) == "a2-1-1 b3-2-2"
+                   && l1["open"][0]["me"][0]["sub"] == "Lv 10 · " + l1["open"][0]["me"][0]["place"].get<std::string>(),
+               "Offen: eigenes Shiny und Partners b3 im Team ohne Partner = EINE Sache mit „Verknüpfen“ – " + issues(l1));
+        expect(list(l1["graves"]) == p44 && boxes(l1) == "Box 1: " + p55 + " | Nur bei Kai: b2-2-2" && list(l1["check"]).empty()
+                   && list(l1["byKey"]["a1-1-1"]) == p11 && keys(l1["partners"]["a1-1-1"]) == "b1-2-2"
+                   && l1["partners"]["a1-1-1"][0]["link"] == "pair" && keys(l1["partners"]["b4-2-2"]) == "a4-1-1",
+               "Reiter: Friedhof a4/b4, Box (eigene Box, dann „Nur bei Kai“), Partner an den Team-Kacheln – " + boxes(l1));
+        const json death = row(l1, p44);
+        expect(death["me"]["key"] == "a4-1-1" && death["partner"]["key"] == "b4-2-2" && death["state"] == "dead"
+                   && death["note"].get<std::string>().rfind("Stirbt bei Kai automatisch mit", 0) == 0
+                   && death["me"]["where"] == "Tot" && death["partner"]["dead"] == true
+                   && death["partner"]["where"] == "Tot · Soul Link" && death["partner"]["linkDead"] == true,
+               "Platz 1: eigenes tot, Partner lebt noch → Paar im Friedhof, Partner gilt als tot (Soul Link)");
+        expect(row(l1, p11)["src"] == "auto" && row(l1, p11)["loc"] == "Starter" && row(l1, p11)["state"] == "ok",
                "Team-Paar „auto“, Starter beider Seiten → Ort „Starter“");
-        const json teamSolo = sec(l1, "teamSolo");
-        expect(ids(teamSolo) == "a2-1-1 b3-2-2" && teamSolo["rows"][0]["note"] == "Shiny – Partner frei wählen"
-                   && teamSolo["rows"][0]["partner"].is_null() && teamSolo["rows"][1]["me"].is_null()
-                   && teamSolo["rows"][1]["note"] == "Du hast hier nichts",
-               "Im Team ohne Partner: eigenes Shiny (links), Partners b3 (rechts, „Du hast hier nichts“)");
-        expect(ids(sec(l1, "solo")) == "b2-2-2", "Ohne Partner: b2 (Box)");
+        expect(row(l1, "a2-1-1")["note"] == "Shiny – Partner frei wählen" && row(l1, "a2-1-1")["partner"].is_null()
+                   && row(l1, "b3-2-2")["me"].is_null() && row(l1, "b3-2-2")["note"] == "Du hast hier nichts",
+               "Ohne Partner: eigenes Shiny (links), Partners b3 (rechts, „Du hast hier nichts“)");
+        expect(acts(row(l1, p11)) == "pick:a1-1-1 unlink:a1-1-1>b1-2-2 kill:a1-1-1†"
+                   && acts(death) == "revive:a4-1-1>b4-2-2 pick:a4-1-1 unlink:a4-1-1>b4-2-2" && death["lockNote"] == "",
+               "Knöpfe Paar: Partner ändern, Trennen, Als tot markieren; Friedhof: Tod zurücknehmen – "
+                   + acts(row(l1, p11)) + " / " + acts(death));
+        expect(row(l1, p11)["acts"][2]["confirm"]["text"].get<std::string>().find("Pikachu von Kai stirbt im Soul Link mit")
+                       != std::string::npos
+                   && death["acts"][0]["confirm"]["text"].get<std::string>().find("Dein Pikachu und Pikachu von Kai leben dann wieder") != std::string::npos,
+               "… mit Rückfrage-Text (" + death["acts"][0]["confirm"]["text"].get<std::string>() + ")");
+        expect(acts(row(l1, "a2-1-1")) == "pick:a2-1-1! ignore:a2-1-1 kill:a2-1-1†" && row(l1, "a2-1-1")["reason"] == "shiny"
+                   && acts(row(l1, "b3-2-2")) == "pick:b3-2-2! ignore:b3-2-2",
+               "Knöpfe ohne Partner: Partner wählen (hervorgehoben), Nicht im Run – auch für das des Partners");
+        expect(marks(l1) == "a2-1-1:Kein Partner b3-2-2:Kein Partner",
+               "Hinweise an den Kacheln: Team-Pokémon ohne Partner (beide Seiten) – " + marks(l1));
 
         const json l2 = views::duoLinks(data, x, 2);
-        const json death2 = sec(l2, "death")["rows"][0];
-        expect(death2["me"]["key"] == "b4-2-2" && death2["markDead"] == "b4-2-2"
-                   && death2["note"].get<std::string>().rfind("Bei Nico ist es tot", 0) == 0
-                   && sec(l2, "teamSolo")["rows"][1]["note"] == "Nico hat hier nichts",
-               "Platz 2: Partner tot → eigenes muss mitsterben (markDead), Blickrichtung gedreht");
+        const json death2 = row(l2, p44);
+        expect(death2["me"]["key"] == "b4-2-2" && death2["me"]["dead"] == true && death2["me"]["where"] == "Tot · Soul Link"
+                   && death2["note"] == "" && row(l2, "b3-2-2")["note"] == "Nico hat hier nichts"
+                   && issues(l2) == "noPair b3-2-2 / a2-1-1",
+               "Platz 2: Partner tot → eigenes gilt als tot (Soul Link), Blickrichtung gedreht");
+        expect(acts(death2) == "revive:b4-2-2>a4-1-1 pick:b4-2-2 unlink:b4-2-2>a4-1-1",
+               "Knöpfe Friedhof: kein Bestätigen, nur zurücknehmen – " + acts(death2));
+
+        // Soul-Link-Tod im eigenen Run (soulLinkFates)
+        auto runOf = [](const duo::Side& side) {
+            RunState r;
+            r.name = side.name; r.tid = side.tid; r.sid = side.sid;
+            for (const duo::Mon& m : side.mons)
+            {
+                RunMon rm;
+                rm.id = m.key;
+                rm.fate = m.fate == "dead" ? MonFate::Dead : m.fate == "gone" ? MonFate::Gone : MonFate::Alive;
+                rm.linkPartner = m.linkDeath;
+                rm.deathMs = m.deathMs;
+                r.mons[m.key] = rm;
+            }
+            return r;
+        };
+        auto fates = [](const duo::LinkFates& f) {
+            std::string out;
+            for (const auto& k : f.kill) out += (out.empty() ? "" : " ") + std::string("kill:") + k.first + "<" + k.second;
+            for (const auto& r : f.revive) out += (out.empty() ? "" : " ") + std::string("revive:") + r;
+            return out;
+        };
+        {
+            const RunState runB = runOf(b);
+            expect(fates(duo::soulLinkFates(x, 2, runB)) == "kill:b4-2-2<a4-1-1",
+                   "Soul Link: Partner a4 tot → eigenes b4 stirbt mit – " + fates(duo::soulLinkFates(x, 2, runB)));
+            const RunState runA = runOf(a);
+            expect(duo::soulLinkFates(x, 1, runA).kill.empty() && duo::soulLinkFates(x, 1, runB).kill.empty(),
+                   "… Platz 1 (eigenes ist schon tot) nichts; fremder Run → nichts");
+            RunState spared = runB;
+            spared.mons["b4-2-2"].linkSpared = "a4-1-1";
+            expect(fates(duo::soulLinkFates(x, 2, spared)).empty(), "… von Hand verschont → nicht nochmal");
+
+            // b4 ist durch Soul Link tot (wegen a4). a4 lebt wieder → b4 lebt wieder; die Ansicht zeigt beide lebendig
+            duo::Shared y = x;
+            for (duo::Mon& m : y.sides[1]->mons)
+                if (m.key == "b4-2-2") { m.fate = "dead"; m.linkDeath = "a4-1-1"; }
+            const RunState linked = runOf(*y.sides[1]);
+            expect(fates(duo::soulLinkFates(y, 2, linked)).empty() && views::duoLinks(data, y, 2)["graves"].size() == 1,
+                   "… beide tot: nichts zu tun, Friedhof");
+            for (duo::Mon& m : y.sides[0]->mons)
+                if (m.key == "a4-1-1") m.fate = "alive";
+            expect(fates(duo::soulLinkFates(y, 2, linked)) == "revive:b4-2-2" && fates(duo::soulLinkFates(y, 1, runOf(*y.sides[0]))).empty()
+                       && views::duoLinks(data, y, 1)["graves"].empty(),
+                   "… Partner a4 lebt wieder → b4 lebt automatisch wieder, a4 stirbt nicht durch b4, Paar nicht mehr im Friedhof");
+            const auto back = duo::sideFromJson(duo::sideToJson(*y.sides[1]));
+            bool ld = false;
+            if (back) for (const duo::Mon& m : back->mons) if (m.key == "b4-2-2") ld = m.linkDeath == "a4-1-1";
+            expect(ld, "… Todesursache (linkDeath) übersteht die Seite als JSON");
+
+            // Tod im Duo (Knöpfe): als tot markieren nur eigenes; zurücknehmen für beide – Partner per Auftrag
+            duo::Shared z = x;
+            for (duo::Mon& m : z.sides[0]->mons)
+                if (m.key == "a4-1-1") m.deathMs = 1700000000000LL;
+            const auto kill = duo::fateAction(z, 2, "kill", "b1-2-2");
+            expect(kill && kill->killOwn == std::vector<std::string>{"b1-2-2"} && kill->revives.empty()
+                       && !duo::fateAction(z, 2, "kill", "a1-1-1") && !duo::fateAction(z, 2, "kill", "zzz"),
+                   "fateAction kill: nur eigenes, lebendes Pokémon");
+            const auto rev = duo::fateAction(z, 2, "revive", "b4-2-2", "a4-1-1");
+            expect(rev && rev->reviveOwn.empty() && rev->revives.size() == 1 && rev->revives.at("a4-1-1") == 1700000000000LL
+                       && !duo::fateAction(x, 2, "revive", "b4-2-2", "a4-1-1"),
+                   "fateAction revive: Partner-Tod per Auftrag (mit Todeszeit), ohne Todeszeit geht es nicht");
+
+            // Auftrag in den geteilten Stand, über JSON und Zusammenführen
+            z.revives = rev->revives;
+            const auto zj = duo::sharedFromJson(duo::sharedToJson(z));
+            expect(zj && zj->revives.size() == 1 && zj->revives.at("a4-1-1") == 1700000000000LL,
+                   "Aufträge (revives) überstehen JSON");
+            duo::Shared serverZ = x;
+            serverZ.revives["b1-2-2"] = 5;
+            const duo::Shared mz = duo::merge(&x, z, serverZ, 2);
+            expect(mz.revives.size() == 2 && mz.revives.at("a4-1-1") == 1700000000000LL && mz.revives.at("b1-2-2") == 5,
+                   "… Zusammenführen: Vereinigung");
+
+            // Die App des Besitzers (Platz 1) nimmt genau diesen Tod zurück
+            RunState runA2 = runOf(a);
+            runA2.mons["a4-1-1"].deathMs = 1700000000000LL;
+            expect(fates(duo::soulLinkFates(z, 1, runA2)).empty() && duo::soulLinkFates(z, 1, runA2).reviveAsked
+                       == std::vector<std::string>{"a4-1-1"},
+                   "Auftrag → eigener Tod wird zurückgenommen (reviveAsked)");
+            runA2.mons["a4-1-1"].deathMs = 1700000099999LL;   // später nochmal gestorben → anderer Tod
+            expect(duo::soulLinkFates(z, 1, runA2).reviveAsked.empty(), "… ein späterer Tod bleibt");
+        }
 
         // Partner wählen
         const json pick = views::duoPick(data, x, 2, "b2-2-2");
@@ -1613,32 +1764,36 @@ static int checkDuo(const GameData& data, const char* savFile)
                    && pick["groups"][0]["items"][0]["lock"] == true
                    && keys(pick["groups"][1]["items"]) == "a1-1-1 a4-1-1 a5-1-1"
                    && pick["groups"][1]["items"][0]["sub"].get<std::string>().find("⇄") != std::string::npos,
-               "Partner wählen für b2: gleicher Ort a2 (Shiny → wird fest), dann schon verknüpfte (mit ⇄)");
+               "Partner wählen für b2: gleicher Ort a2 (Shiny → Shiny-Link), dann schon verknüpfte (mit ⇄)");
         expect(views::duoPick(data, x, 1, "a3-1-1").empty() && views::duoPick(data, x, 1, "zzz").empty(),
                "Partner wählen: Verschwundene und Unbekannte → {}");
 
-        // Shiny verknüpfen → fest
+        // Shiny verknüpfen → Shiny-Link, fest
         duo::Shared s = x;
         expect(apply(s, duo::linkAction(s, "link", "b2-2-2", "a2-1-1")) && s.locks.count(soul::pairId("a2-1-1", "b2-2-2")),
-               "Shiny frei verknüpft → Paar fest (locks)");
+               "Shiny frei verknüpft → Shiny-Link (locks)");
+        const std::string s22 = "shiny:" + soul::pairId("a2-1-1", "b2-2-2");
         const json l3 = views::duoLinks(data, s, 1);
-        expect(sec(l3, "teamDiff")["rows"].size() == 1 && sec(l3, "teamDiff")["rows"][0]["src"] == "locked"
-                   && sec(l3, "teamDiff")["rows"][0]["srcText"] == "fest" && l3["todo"] == 3,
-               "Festes Paar: „fest“, Shiny im Team, Partner in der Box → „Nur einer im Team“");
-        expect(!duo::linkAction(s, "unlink", "a2-1-1", "b2-2-2") && !duo::linkAction(s, "none", "b2-2-2")
-                   && !duo::linkAction(s, "ignore", "a2-1-1") && !duo::linkAction(s, "restore", "a2-1-1")
-                   && !duo::linkAction(s, "link", "b3-2-2", "a2-1-1") && views::duoPick(data, s, 1, "a2-1-1").empty(),
-               "Festes Paar: trennen, ohne Partner, nicht im Run, automatisch, wegnehmen, Partner wählen – alles gesperrt");
+        expect(row(l3, s22)["type"] == "shiny" && row(l3, s22)["src"] == "shiny" && row(l3, s22)["srcText"] == "Shiny"
+                   && row(l3, s22)["state"] == "team" && l3["todo"] == 2
+                   && issues(l3) == "solo  / b3-2-2 | team a2-1-1 / b2-2-2",
+               "Shiny-Link: Shiny im Team, Partner in der Box → „Partner nicht im Team“; b3 allein – " + issues(l3));
+        expect(acts(row(l3, s22)) == "kill:a2-1-1†" && marks(l3) == "a2-1-1:Partner nicht im Team b3-2-2:Kein Partner"
+                   && row(l3, s22)["lockNote"].get<std::string>().find("auch nicht von Kai") != std::string::npos,
+               "Shiny-Link: nur noch „Als tot markieren“, Hinweis „lässt sich nicht mehr ändern“; Kachel – " + marks(l3));
+        expect(!duo::linkAction(s, "unlink", "a2-1-1", "b2-2-2") && !duo::linkAction(s, "ignore", "a2-1-1")
+                   && !duo::linkAction(s, "restore", "a2-1-1") && !duo::linkAction(s, "link", "b3-2-2", "a2-1-1")
+                   && !duo::linkAction(s, "ignore", "b2-2-2") && views::duoPick(data, s, 1, "a2-1-1").empty(),
+               "Shiny-Link: Shiny trennen/ändern/nicht im Run, Ziel nicht im Run – gesperrt");
         {
-            duo::Shared race = s;   // Partner hat gleichzeitig (vor dem Lock) etwas anderes eingetragen
+            duo::Shared race = s;   // Partner hat gleichzeitig (vor dem Link) etwas anderes eingetragen
             race.pins["a2-1-1"] = {soul::Pin::Ignored, {}};
-            race.pins["b2-2-2"] = {soul::Pin::Blocked, {}};
+            race.pins["b2-2-2"] = {soul::Pin::Ignored, {}};
             const duo::Links rl = duo::computeLinks(race);
-            expect(rl.locked.size() == 2 && soul::partnerOf(rl.result, rl.A, rl.B, "a2-1-1") == "b2-2-2",
-                   "Festes Paar schlägt widersprechende Pins");
+            expect(rl.shiny.size() == 1 && rl.shinyOf.size() == 2 && rl.result.ignoredA.empty() && rl.result.ignoredB.empty(),
+                   "Shiny-Link schlägt widersprechende Pins (nicht im Run)");
             race.sides[1]->mons[1].fate = "gone";
-            const duo::Links gl = duo::computeLinks(race);
-            expect(gl.locked.empty(), "Festes Paar gilt nicht mehr, wenn einer verschwunden ist");
+            expect(duo::computeLinks(race).shiny.empty(), "Shiny-Link gilt nicht mehr, wenn einer verschwunden ist");
         }
 
         // Normale Paare ändern
@@ -1647,19 +1802,20 @@ static int checkDuo(const GameData& data, const char* savFile)
                "Ungültig: bestätigen ohne Paar, beide auf einer Seite, unbekannter Schlüssel, unbekannte Aktion");
         expect(apply(s, duo::linkAction(s, "unlink", "a1-1-1", "b1-2-2")), "Trennen a1/b1");
         json l4 = views::duoLinks(data, s, 1);
-        expect(ids(sec(l4, "teamSolo")).find("a1-1-1") != std::string::npos
-                   && sec(l4, "teamSolo")["rows"][0]["note"] == "Manuell getrennt",
-               "Getrennt → beide ohne Partner, „Manuell getrennt“");
+        expect(row(l4, "a1-1-1")["note"] == "Manuell getrennt" && row(l4, "a1-1-1")["reason"] == "blocked"
+                   && acts(row(l4, "a1-1-1")) == "pick:a1-1-1! restore:a1-1-1 ignore:a1-1-1 kill:a1-1-1†"
+                   && issues(l4).rfind("noPair a1-1-1 / b1-2-2 | solo  / b3-2-2", 0) == 0,
+               "Getrennt → beide ohne Partner („Manuell getrennt“, Knopf „Automatisch“), in „Offen“ eine Sache – " + issues(l4));
         apply(s, duo::linkAction(s, "restore", "a1-1-1"));
-        apply(s, duo::linkAction(s, "restore", "b1-2-2"));
-        expect(ids(sec(views::duoLinks(data, s, 1), "team")) == soul::pairId("a1-1-1", "b1-2-2"), "Automatisch → wieder Paar");
-        expect(apply(s, duo::linkAction(s, "confirm", "a1-1-1", "b1-2-2"))
-                   && sec(views::duoLinks(data, s, 1), "team")["rows"][0]["src"] == "manual",
+        expect(row(views::duoLinks(data, s, 1), p11)["src"] == "auto" && !s.pins.count("b1-2-2"),
+               "Automatisch auf einer Seite → wieder Paar (Gegenstück am gleichen Ort mit freigegeben)");
+        expect(apply(s, duo::linkAction(s, "confirm", "a1-1-1", "b1-2-2")) && row(views::duoLinks(data, s, 1), p11)["src"] == "manual",
                "Bestätigt → „manuell“");
         expect(apply(s, duo::linkAction(s, "ignore", "b3-2-2")), "b3 nicht im Run");
         l4 = views::duoLinks(data, s, 1);
-        expect(keys(l4["ignored"]) == "b3-2-2" && l4["ignored"][0]["mine"] == false && l4["todo"] == 2,
-               "Nicht im Run: in „ignored“, nicht mehr zu klären");
+        expect(list(l4["ignored"]) == "x:b3-2-2" && row(l4, "x:b3-2-2")["partner"]["key"] == "b3-2-2"
+                   && acts(row(l4, "x:b3-2-2")) == "restore:b3-2-2!" && l4["todo"] == 1,
+               "Nicht im Run: eigene Zeile mit „Zurückholen“, nicht mehr zu klären");
         expect(apply(s, duo::linkAction(s, "link", "a5-1-1", "b3-2-2")) && s.pins.at("b5-2-2").kind == soul::Pin::Blocked
                    && !s.locks.count(soul::pairId("a5-1-1", "b3-2-2")),
                "Ändern: a5 mit b3 (vorher ignoriert) → alter Partner b5 ohne Partner, kein Lock");
@@ -1668,6 +1824,136 @@ static int checkDuo(const GameData& data, const char* savFile)
                "Kein Partner: Paar a5/b3 getrennt");
         expect(apply(s, duo::linkAction(s, "none", "b5-2-2")) && s.pins.at("b5-2-2").kind == soul::Pin::Blocked,
                "Kein Partner ohne Paar: bewusst ohne Partner");
+        expect(apply(s, duo::linkAction(s, "none", "b2-2-2")) && duo::computeLinks(s).shiny.size() == 1,
+               "Ziel eines Shiny-Links darf seinen normalen Partner ändern – der Shiny-Link bleibt");
+    }
+
+    // ── Shiny mit zweitem Partner, Tod als Kette, Team-Regel (Nico, 08.12.2026) ──
+    {
+        auto mk = [&](const std::string& key, int met, const std::string& area, bool shiny = false, int box = -1, int slot = 0) {
+            duo::Mon m = mon(key, met, area, "alive", shiny);
+            m.box = box;
+            m.slot = slot;
+            return m;
+        };
+        duo::Side c, e;   // c = ich (Groudon c1, Turtok✦ c2, Shiny c3), e = Partner (Bisaflor e1, e2 ohne Partner)
+        c.name = "Nico"; c.tid = 1; c.sid = 1;
+        e.name = "Kai"; e.tid = 2; e.sid = 2;
+        c.mons = {mk("c1-1-1", 30, "team", false, -1, 0), mk("c2-1-1", 31, "team", true, -1, 1), mk("c3-1-1", 32, "box", true, 0, 0)};
+        e.mons = {mk("e1-2-2", 30, "team", false, -1, 0), mk("e2-2-2", 40, "box", false, 0, 0)};
+        duo::Shared s;
+        s.sides[0] = c;
+        s.sides[1] = e;
+        auto issues = [](const json& links) {
+            std::string out;
+            for (const json& i : links["open"])
+            {
+                out += (out.empty() ? "" : " | ") + i["kind"].get<std::string>() + ":";
+                for (const char* side : {"me", "partner"})
+                    for (const json& ch : i[side])
+                        out += " " + ch["key"].get<std::string>() + (ch["warn"] == true ? "!" : "");
+            }
+            return out;
+        };
+        auto mark = [](const json& links, const std::string& k) {
+            return links["marks"].contains(k) ? links["marks"][k]["text"].get<std::string>() : std::string("-");
+        };
+        auto apply = [](duo::Shared& sh, const std::optional<duo::LinkEdit>& ed) {
+            if (!ed) return false;
+            sh.pins = ed->pins;
+            sh.locks = ed->locks;
+            return true;
+        };
+        auto setArea = [](duo::Shared& sh, int side, const std::string& k, const std::string& area) {
+            for (duo::Mon& m : sh.sides[size_t(side)]->mons)
+                if (m.key == k) { m.area = area; m.box = area == "box" ? 0 : -1; }
+        };
+
+        expect(apply(s, duo::linkAction(s, "link", "c2-1-1", "e1-2-2")), "Turtok✦ (c2) mit Bisaflor (e1) verknüpft");
+        const duo::Links l = duo::computeLinks(s);
+        expect(soul::partnerOf(l.result, l.A, l.B, "c1-1-1") == "e1-2-2" && l.shiny.size() == 1 && l.shinyOf.at("e1-2-2") == "c2-1-1"
+                   && duo::linkGroup(l, "c1-1-1") == std::vector<std::string>{"c1-1-1", "c2-1-1", "e1-2-2"},
+               "Bisaflor behält Groudon (normales Paar) und hat dazu Turtok✦ – eine Gruppe aus dreien");
+        json v = views::duoLinks(data, s, 1);
+        const std::string n11 = soul::pairId("c1-1-1", "e1-2-2"), s21 = "shiny:" + soul::pairId("c2-1-1", "e1-2-2");
+        std::string byE1;
+        for (const json& id : v["byKey"]["e1-2-2"]) byE1 += (byE1.empty() ? "" : " ") + id.get<std::string>();
+        std::string partnersE1;
+        for (const json& ch : v["partners"]["e1-2-2"]) partnersE1 += (partnersE1.empty() ? "" : " ") + ch["key"].get<std::string>() + "/" + ch["link"].get<std::string>();
+        expect(v["pairs"] == 2 && byE1 == n11 + " " + s21 && partnersE1 == "c1-1-1/pair c2-1-1/shiny",
+               "Ansicht: Bisaflor in zwei Zeilen, an der Kachel beide Partner – " + partnersE1);
+        expect(issues(v) == "both: c1-1-1! c2-1-1! e1-2-2" && mark(v, "c1-1-1") == "Nur einer erlaubt"
+                   && mark(v, "c2-1-1") == "Nur einer erlaubt" && mark(v, "e1-2-2") == "-" && v["open"][0]["chain"] == "shiny"
+                   && v["open"][0]["text"].get<std::string>().find("hat zwei Partner") != std::string::npos,
+               "Beide Partner im Team → „Nur einer darf ins Team“ – " + issues(v));
+
+        setArea(s, 0, "c2-1-1", "box");
+        v = views::duoLinks(data, s, 1);
+        bool inBox = false;
+        for (const json& g : v["box"]) for (const json& id : g["ids"]) inBox = inBox || id == s21;
+        expect(v["todo"] == 0 && inBox && mark(v, "c1-1-1") == "-", "Nur Groudon mit im Team → in Ordnung, Turtok✦-Link im Box-Reiter");
+        setArea(s, 0, "c1-1-1", "box");
+        setArea(s, 0, "c2-1-1", "team");
+        expect(views::duoLinks(data, s, 1)["todo"] == 0, "… oder nur Turtok✦ mit im Team → auch in Ordnung");
+        setArea(s, 0, "c2-1-1", "box");
+        v = views::duoLinks(data, s, 1);
+        expect(issues(v) == "team: c1-1-1! c2-1-1! e1-2-2" && mark(v, "e1-2-2") == "Partner nicht im Team"
+                   && v["open"][0]["text"] == "Einer der beiden Partner muss mit ins Team.",
+               "Keiner der beiden im Team → „Partner nicht im Team“ an Bisaflor – " + issues(v));
+        setArea(s, 1, "e1-2-2", "box");
+        setArea(s, 0, "c1-1-1", "team");
+        v = views::duoLinks(data, s, 1);
+        expect(issues(v) == "team: c1-1-1 c2-1-1! e1-2-2!" && mark(v, "c1-1-1") == "Partner nicht im Team",
+               "Groudon im Team, Bisaflor nicht → „Partner nicht im Team“ an Groudon – " + issues(v));
+        setArea(s, 1, "e1-2-2", "team");
+
+        // Neues Shiny c3 darf nicht an Bisaflor (hat schon einen Shiny-Link), aber an e2
+        const json pick = views::duoPick(data, s, 1, "c3-1-1");
+        std::string cand;
+        for (const json& g : pick["groups"]) for (const json& it : g["items"]) cand += (cand.empty() ? "" : " ") + it["key"].get<std::string>();
+        expect(cand == "e2-2-2" && !duo::linkAction(s, "link", "c3-1-1", "e1-2-2"),
+               "Je Pokémon höchstens ein Shiny-Link: c3 kann nur zu e2 – " + cand);
+        {
+            duo::Shared t = s;
+            expect(apply(t, duo::linkAction(t, "link", "e2-2-2", "c1-1-1")) && duo::computeLinks(t).shiny.size() == 1
+                       && soul::partnerOf(duo::computeLinks(t).result, duo::computeLinks(t).A, duo::computeLinks(t).B, "e1-2-2").empty(),
+                   "Ziel ändert seinen normalen Partner (Groudon → e2): Bisaflor behält nur Turtok✦");
+        }
+
+        // Tod als Kette: Turtok✦ stirbt → Bisaflor → Groudon
+        for (duo::Mon& m : s.sides[0]->mons)
+            if (m.key == "c2-1-1") { m.fate = "dead"; m.deathMs = 1000; }
+        v = views::duoLinks(data, s, 1);
+        std::string graves;
+        for (const json& id : v["graves"]) graves += (graves.empty() ? "" : " ") + id.get<std::string>();
+        expect(v["todo"] == 0 && graves.find(n11) != std::string::npos && graves.find(s21) != std::string::npos
+                   && v["rows"][n11]["me"]["dead"] == true,
+               "Turtok✦ tot → beide Verknüpfungen im Friedhof, Groudon gilt schon als tot");
+        RunState runE;
+        runE.name = "Kai"; runE.tid = 2; runE.sid = 2;
+        for (const duo::Mon& m : e.mons) { runE.mons[m.key].id = m.key; }
+        auto fatesOf = [](const duo::LinkFates& f) {
+            std::string out;
+            for (const auto& k : f.kill) out += (out.empty() ? "" : " ") + k.first + "<" + k.second;
+            return out;
+        };
+        expect(fatesOf(duo::soulLinkFates(s, 2, runE)) == "e1-2-2<c2-1-1", "… Kais App: Bisaflor stirbt mit (einmal)");
+        for (duo::Mon& m : s.sides[1]->mons)
+            if (m.key == "e1-2-2") { m.fate = "dead"; m.linkDeath = "c2-1-1"; m.deathMs = 2000; }
+        RunState runC;
+        runC.name = "Nico"; runC.tid = 1; runC.sid = 1;
+        for (const duo::Mon& m : s.sides[0]->mons) { runC.mons[m.key].id = m.key; runC.mons[m.key].fate = m.fate == "dead" ? MonFate::Dead : MonFate::Alive; }
+        expect(fatesOf(duo::soulLinkFates(s, 1, runC)) == "c1-1-1<e1-2-2", "… meine App: Groudon stirbt mit (Kette)");
+        for (duo::Mon& m : s.sides[0]->mons)
+            if (m.key == "c1-1-1") { m.fate = "dead"; m.linkDeath = "e1-2-2"; m.deathMs = 3000; }
+        const auto rev = duo::fateAction(s, 1, "revive", "c1-1-1", "e1-2-2");
+        std::string own;
+        if (rev) for (const std::string& k : rev->reviveOwn) own += (own.empty() ? "" : " ") + k;
+        expect(rev && own == "c1-1-1 c2-1-1" && rev->revives.size() == 1 && rev->revives.at("e1-2-2") == 2000,
+               "Tod zurücknehmen an Groudon/Bisaflor nimmt die ganze Gruppe zurück (auch Turtok✦) – " + own);
+        expect(views::duoLinks(data, s, 1)["rows"][n11]["acts"][0]["confirm"]["text"].get<std::string>().find(
+                   "Dein Pikachu, dein Pikachu ✦ und Pikachu von Kai leben dann wieder") != std::string::npos,
+               "… Rückfrage nennt alle drei");
     }
 
     std::cout << (fails ? "FEHLER: " + std::to_string(fails) : std::string("Alles ok")) << "\n";

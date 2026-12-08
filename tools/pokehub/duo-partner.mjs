@@ -16,7 +16,9 @@
  *                       wenn App und Testpartner denselben Spielstand benutzen, sonst klappt keine Paarbildung
  *   --seconds <n>       nach n Sekunden beenden · --leave: vorher die Session verlassen
  * Während es läuft (Eingabe + Enter, Platz 1–6 im Team): hit <platz> <schaden> · hp <platz> <kp> · faint <platz> · heal
- *   dead <platz> (tot) · box <platz> (in die Box) · release <platz> (freilassen) · shiny <platz> · leave · quit
+ *   dead <platz> (tot) · revive <platz> (Tod zurück) · box <platz> (in die Box) · release <platz> (freilassen)
+ *   shiny <platz> · leave · quit. Soul-Link-Tod wie in der App: stirbt beim Partner ein verknüpftes Pokémon, stirbt
+ *   das eigene automatisch mit (und lebt wieder mit).
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -154,11 +156,11 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   const slot = Math.max(0, (Number(x) || 1) - 1);   // Eingabe Platz 1–6, intern 0–5
   if (cmd === 'hit') send({ t: 'hit', slot, dmg: Number(y) || 5 });
   else if (cmd === 'hp') send({ t: 'hp', slot, hp: Number(y) || 0 });
-  else if (['faint', 'dead', 'box', 'release', 'shiny'].includes(cmd)) send({ t: cmd, slot });
+  else if (['faint', 'dead', 'revive', 'box', 'release', 'shiny'].includes(cmd)) send({ t: cmd, slot });
   else if (cmd === 'heal') send({ t: 'heal' });
   else if (cmd === 'leave') send({ t: 'leave' });
   else if (cmd === 'quit') quit(false);
   else if (cmd) console.log('Befehle (Platz 1–6): hit <platz> <schaden> · hp <platz> <kp> · faint <platz> · heal · '
-    + 'dead <platz> · box <platz> · release <platz> · shiny <platz> · leave · quit');
+    + 'dead <platz> · revive <platz> · box <platz> · release <platz> · shiny <platz> · leave · quit');
 });
 process.on('SIGINT', () => quit(false));

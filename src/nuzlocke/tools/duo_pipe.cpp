@@ -17,6 +17,9 @@
 //                                                             denselben Spielstand wie die App = gleiche Schlüssel (7d)
 //           {"t":"dead","slot":i} · {"t":"box","slot":i}      Team-Pokémon tot · in Box 1 legen
 //           {"t":"release","slot":i} · {"t":"shiny","slot":i} Team-Pokémon freilassen (verschwunden) · Shiny machen
+//           {"t":"revive","slot":i}                            Tod zurücknehmen (wie „Zurücknehmen“ in der App)
+//   Soul-Link-Tod wie in der App (duo::soulLinkFates): stirbt beim Partner ein verknüpftes Pokémon, stirbt das eigene
+//   mit; lebt es wieder, lebt das eigene wieder mit; nimmt der Partner einen Tod im Duo zurück, lebt es wieder.
 //   stdout: {"a":"http",…} · {"a":"wsOpen","conn","url"} · {"a":"wsSend","conn","text"} · {"a":"wsClose","conn"}
 //           {"a":"status",…} bei jeder sichtbaren Änderung · {"a":"log","text"}
 
@@ -28,6 +31,7 @@
 #include "nuzlocke/core/duo_client.h"
 #include "nuzlocke/core/game_data.h"
 #include "nuzlocke/core/log.h"
+#include "nuzlocke/core/run_state.h"
 #include "nuzlocke/core/save_block.h"
 
 using json = nlohmann::json;
@@ -112,6 +116,63 @@ int duoPipe(const GameData& data, const char* store, const char* savFile)
             out(statusJson(client));
         }
     };
+    // Soul-Link-Tod wie die App: eigenen „Run“ (hier: die Seite) nachziehen, wenn sich der geteilte Stand ändert
+    uint64_t fatesSeen = 0;
+    long long lastNow = 0;   // letzte Uhrzeit aus „tick“ (für Todeszeiten)
+    auto soulLink = [&]() {
+        if (!haveSide || !client.inSession() || client.revision() == fatesSeen)
+            return;
+        fatesSeen = client.revision();
+        RunState run;
+        run.name = side.name;
+        run.tid = side.tid;
+        run.sid = side.sid;
+        for (const duo::Mon& m : side.mons)
+        {
+            RunMon rm;
+            rm.id = m.key;
+            rm.fate = m.fate == "dead" ? MonFate::Dead : m.fate == "gone" ? MonFate::Gone : MonFate::Alive;
+            rm.linkPartner = m.linkDeath;
+            rm.deathMs = m.deathMs;
+            run.mons[m.key] = rm;
+        }
+        const duo::LinkFates f = duo::soulLinkFates(client.shared(), client.mySlot(), run);
+        bool changed = false;
+        for (duo::Mon& m : side.mons)
+        {
+            for (const auto& [key, partner] : f.kill)
+                if (m.key == key)
+                {
+                    m.fate = "dead";
+                    m.deathLevel = m.level;
+                    m.linkDeath = partner;
+                    m.deathMs = lastNow;
+                    changed = true;
+                    out({{"a", "log"}, {"text", "Soul Link: " + key + " stirbt mit (Partner " + partner + " tot)"}});
+                }
+            for (const std::string& key : f.revive)
+                if (m.key == key)
+                {
+                    m.fate = "alive";
+                    m.linkDeath.clear();
+                    m.deathMs = 0;
+                    changed = true;
+                    out({{"a", "log"}, {"text", "Soul Link: " + key + " lebt wieder (Partner lebt)"}});
+                }
+            for (const std::string& key : f.reviveAsked)
+                if (m.key == key)
+                {
+                    m.fate = "alive";
+                    m.linkDeath.clear();
+                    m.deathMs = 0;
+                    m.hp = m.maxHp;
+                    changed = true;
+                    out({{"a", "log"}, {"text", "Duo: " + key + " – Tod vom Partner zurückgenommen"}});
+                }
+        }
+        if (changed)
+            client.setMySide(side, battle);
+    };
     auto teamMon = [&](int slot) -> duo::Mon* {
         int i = 0;
         for (duo::Mon& m : side.mons)
@@ -130,7 +191,8 @@ int duoPipe(const GameData& data, const char* store, const char* savFile)
         const std::string t = in.value("t", "");
         if (t == "tick")
         {
-            client.tick(in.value("now", 0LL));
+            lastNow = in.value("now", 0LL);
+            client.tick(lastNow);
             if (!started && haveSide)
                 client.setMySide(side, false);
             started = true;
@@ -170,7 +232,7 @@ int duoPipe(const GameData& data, const char* store, const char* savFile)
             if (started)
                 client.setMySide(side, battle);
         }
-        else if (haveSide && (t == "dead" || t == "box" || t == "release" || t == "shiny"))
+        else if (haveSide && (t == "dead" || t == "box" || t == "release" || t == "shiny" || t == "revive"))
         {
             if (duo::Mon* m = teamMon(in.value("slot", 0)))
             {
@@ -178,7 +240,15 @@ int duoPipe(const GameData& data, const char* store, const char* savFile)
                 {
                     m->fate = "dead";
                     m->deathLevel = m->level;
+                    m->deathMs = lastNow;
                     m->hp = 0;
+                }
+                else if (t == "revive")
+                {
+                    m->fate = "alive";
+                    m->linkDeath.clear();
+                    m->deathMs = 0;
+                    m->hp = m->maxHp;
                 }
                 else if (t == "box")
                 {
@@ -213,6 +283,7 @@ int duoPipe(const GameData& data, const char* store, const char* savFile)
             }
             client.setMySide(side, battle);
         }
+        soulLink();
         flush();
     }
     return 0;
