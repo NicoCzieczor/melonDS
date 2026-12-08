@@ -12,6 +12,11 @@
 //           {"t":"heal"}                                      alle KP voll, Kampf vorbei
 //           {"t":"faint","slot":i}                             KP 0 (Kampf läuft)
 //           {"t":"hit","slot":i,"dmg":n}                       KP um n senken (Kampf läuft)
+//           {"t":"as","name":"…","tid":n,"sid":n}              als anderer Trainer auftreten (Schlüssel der eigenen Fänge
+//                                                             werden umgeschrieben) – der Testpartner benutzt sonst
+//                                                             denselben Spielstand wie die App = gleiche Schlüssel (7d)
+//           {"t":"dead","slot":i} · {"t":"box","slot":i}      Team-Pokémon tot · in Box 1 legen
+//           {"t":"release","slot":i} · {"t":"shiny","slot":i} Team-Pokémon freilassen (verschwunden) · Shiny machen
 //   stdout: {"a":"http",…} · {"a":"wsOpen","conn","url"} · {"a":"wsSend","conn","text"} · {"a":"wsClose","conn"}
 //           {"a":"status",…} bei jeder sichtbaren Änderung · {"a":"log","text"}
 
@@ -148,6 +153,48 @@ int duoPipe(const GameData& data, const char* store, const char* savFile)
         {
             flush();
             break;
+        }
+        else if (haveSide && t == "as")
+        {
+            const std::string oldTail = "-" + std::to_string(side.tid) + "-" + std::to_string(side.sid);
+            side.tid = in.value("tid", 11111);
+            side.sid = in.value("sid", 22222);
+            side.name = in.value("name", "Testpartner");
+            const std::string newTail = "-" + std::to_string(side.tid) + "-" + std::to_string(side.sid);
+            for (duo::Mon& m : side.mons)
+            {
+                const size_t p = m.key.find(oldTail);   // PID-TID-SID[#n], die PID hat kein „-“
+                if (m.own && p != std::string::npos)
+                    m.key.replace(p, oldTail.size(), newTail);
+            }
+            if (started)
+                client.setMySide(side, battle);
+        }
+        else if (haveSide && (t == "dead" || t == "box" || t == "release" || t == "shiny"))
+        {
+            if (duo::Mon* m = teamMon(in.value("slot", 0)))
+            {
+                if (t == "dead")
+                {
+                    m->fate = "dead";
+                    m->deathLevel = m->level;
+                    m->hp = 0;
+                }
+                else if (t == "box")
+                {
+                    m->area = "box";
+                    m->box = 0;
+                    m->slot = 29;
+                }
+                else if (t == "release")
+                {
+                    m->fate = "gone";
+                    m->area = "none";
+                }
+                else
+                    m->shiny = true;
+                client.setMySide(side, battle);
+            }
         }
         else if (haveSide && (t == "hp" || t == "faint" || t == "heal" || t == "hit"))
         {

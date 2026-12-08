@@ -12,8 +12,11 @@
  *   --sav <datei.sav>   eigene Seite aus diesem Spielstand (Team, Boxen, Pension)
  *   --store <datei>     Anmeldung + Session merken (sonst nur im Speicher)
  *   --battle            Kampf spielen: Team-Platz 1 verliert alle 2 s KP, nach K.O. wird geheilt
+ *   --other             als anderer Trainer „Testpartner“ auftreten (eigene Fänge bekommen andere Schlüssel) – nötig,
+ *                       wenn App und Testpartner denselben Spielstand benutzen, sonst klappt keine Paarbildung
  *   --seconds <n>       nach n Sekunden beenden · --leave: vorher die Session verlassen
- * Während es läuft (Eingabe + Enter): hit <platz> <schaden> · hp <platz> <kp> · faint <platz> · heal · leave · quit
+ * Während es läuft (Eingabe + Enter, Platz 1–6 im Team): hit <platz> <schaden> · hp <platz> <kp> · faint <platz> · heal
+ *   dead <platz> (tot) · box <platz> (in die Box) · release <platz> (freilassen) · shiny <platz> · leave · quit
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -32,6 +35,7 @@ const sav = opt('--sav');
 const joinCode = opt('--join');
 const create = opt('--create', false);
 const battle = opt('--battle', false);
+const other = opt('--other', false);
 const seconds = Number(opt('--seconds') || 0);
 const leaveAtEnd = opt('--leave', false);
 if (!create && !joinCode && store === '-') {
@@ -126,6 +130,7 @@ child.on('exit', (code) => {
 });
 
 // ── Takt + Befehle ──
+if (other) send({ t: 'as', name: 'Testpartner', tid: 11111, sid: 22222 });
 send({ t: 'tick', now: Date.now() });
 if (create) send({ t: 'create' });
 else if (joinCode) send({ t: 'join', code: joinCode });
@@ -146,12 +151,14 @@ if (seconds > 0) setTimeout(() => quit(leaveAtEnd), seconds * 1000);
 
 readline.createInterface({ input: process.stdin }).on('line', (line) => {
   const [cmd, x, y] = line.trim().split(/\s+/);
-  if (cmd === 'hit') send({ t: 'hit', slot: Number(x) || 0, dmg: Number(y) || 5 });
-  else if (cmd === 'hp') send({ t: 'hp', slot: Number(x) || 0, hp: Number(y) || 0 });
-  else if (cmd === 'faint') send({ t: 'faint', slot: Number(x) || 0 });
+  const slot = Math.max(0, (Number(x) || 1) - 1);   // Eingabe Platz 1–6, intern 0–5
+  if (cmd === 'hit') send({ t: 'hit', slot, dmg: Number(y) || 5 });
+  else if (cmd === 'hp') send({ t: 'hp', slot, hp: Number(y) || 0 });
+  else if (['faint', 'dead', 'box', 'release', 'shiny'].includes(cmd)) send({ t: cmd, slot });
   else if (cmd === 'heal') send({ t: 'heal' });
   else if (cmd === 'leave') send({ t: 'leave' });
   else if (cmd === 'quit') quit(false);
-  else if (cmd) console.log('Befehle: hit <platz> <schaden> · hp <platz> <kp> · faint <platz> · heal · leave · quit');
+  else if (cmd) console.log('Befehle (Platz 1–6): hit <platz> <schaden> · hp <platz> <kp> · faint <platz> · heal · '
+    + 'dead <platz> · box <platz> · release <platz> · shiny <platz> · leave · quit');
 });
 process.on('SIGINT', () => quit(false));

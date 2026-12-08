@@ -1314,6 +1314,43 @@ static int checkDuo(const GameData& data, const char* savFile)
                     expect(false, "Duo-Seite: Spielstand hat zu wenig Team-Pokémon für den Test");
             }
 
+            // Paare: Spielstand gegen sich selbst als anderer Trainer (wie duo-partner --other) → jedes eigene Pokémon
+            // mit Fangort findet seinen Doppelgänger (gleiche PID)
+            {
+                duo::Side twin = side;
+                const std::string oldTail = "-" + std::to_string(side.tid) + "-" + std::to_string(side.sid);
+                twin.name = "Testpartner";
+                twin.tid = 11111;
+                twin.sid = 22222;
+                size_t pairable = 0;
+                for (duo::Mon& m : twin.mons)
+                {
+                    const size_t p = m.key.find(oldTail);
+                    if (m.own && p != std::string::npos)
+                        m.key.replace(p, oldTail.size(), "-11111-22222");
+                    pairable += m.own && (m.eggMet || m.met) && !m.shiny;
+                }
+                duo::Shared sh;
+                sh.sides[0] = side;
+                sh.sides[1] = twin;
+                const json lk = views::duoLinks(data, sh, 2);
+                int twins = 0, rows = 0;
+                for (const json& s : lk["sections"])
+                    for (const json& r : s["rows"])
+                    {
+                        rows++;
+                        if (r["type"] == "pair")
+                        {
+                            const std::string a = r["me"]["key"], b = r["partner"]["key"];
+                            twins += a.substr(0, a.find('-')) == b.substr(0, b.find('-'));
+                        }
+                    }
+                const size_t bytes = lk.dump().size();
+                expect(lk["pairs"] == int(pairable) && twins == int(pairable) && lk["todo"] == 0,
+                       "Testspiel gegen sich selbst: " + std::to_string(twins) + " Paare, alle mit dem Doppelgänger, "
+                       + std::to_string(rows - twins) + " ohne Partner, nichts zu klären (" + std::to_string(bytes) + " Byte)");
+            }
+
             // Mit Run: Tod, freigelassener Toter, Verschwundener, kurz am PC-Cursor
             RunTracker t;
             t.update(snap, 1000);
@@ -1500,6 +1537,137 @@ static int checkDuo(const GameData& data, const char* savFile)
         expect(noBase.sides[1]->mons[0].level == b.mons[0].level && noBase.sides[0]->mons[0].level == 99
                    && noBase.pins.at("a1-1-1").kind == soul::Pin::Ignored && !noBase.pins.count("a2-1-1"),
                "… ohne Ausgangsstand (Platz 2): eigene Seite von hier, Pins aus der Datenbank");
+    }
+
+    // ── Paare in der Ansicht und Paare ändern (7d) ──
+    {
+        duo::Shared x;
+        x.sides[0] = a;
+        x.sides[1] = b;
+        auto sec = [](const json& links, const std::string& key) {
+            if (links.is_object())
+                for (const json& s : links["sections"])
+                    if (s["key"] == key)
+                        return s;
+            return json();
+        };
+        auto ids = [](const json& s) {
+            std::string out;
+            if (s.is_object())
+                for (const json& r : s["rows"])
+                    out += (out.empty() ? "" : " ") + r["id"].get<std::string>();
+            return out;
+        };
+        auto keys = [](const json& list) {
+            std::string out;
+            for (const json& c : list)
+                out += (out.empty() ? "" : " ") + c["key"].get<std::string>();
+            return out;
+        };
+        auto apply = [](duo::Shared& s, const std::optional<duo::LinkEdit>& e) {
+            if (!e)
+                return false;
+            s.pins = e->pins;
+            s.locks = e->locks;
+            return true;
+        };
+
+        expect(views::duoLinks(data, x, 0).is_null(), "Paare ohne Session: null");
+        {
+            duo::Shared alone = x;
+            alone.sides[1].reset();
+            expect(views::duoLinks(data, alone, 1).is_null(), "Paare ohne Partner-Seite: null");
+        }
+
+        const json l1 = views::duoLinks(data, x, 1);
+        std::string order;
+        for (const json& s : l1["sections"])
+            order += (order.empty() ? "" : " ") + s["key"].get<std::string>();
+        expect(order == "death teamSolo team box solo" && l1["todo"] == 3 && l1["pairs"] == 3,
+               "Abschnitte: " + order + " · 3 zu klären, 3 Paare");
+        const json death = sec(l1, "death")["rows"][0];
+        expect(death["me"]["key"] == "a4-1-1" && death["partner"]["key"] == "b4-2-2" && death["markDead"] == ""
+                   && death["note"].get<std::string>().rfind("Deins ist tot", 0) == 0 && death["me"]["where"] == "Tot",
+               "Platz 1: eigenes tot, Partner lebt → Hinweis an den Partner, nichts zu markieren");
+        expect(ids(sec(l1, "team")) == soul::pairId("a1-1-1", "b1-2-2") && sec(l1, "team")["rows"][0]["src"] == "auto"
+                   && sec(l1, "team")["rows"][0]["loc"] == "Starter",
+               "Team-Paar „auto“, Starter beider Seiten → Ort „Starter“");
+        const json teamSolo = sec(l1, "teamSolo");
+        expect(ids(teamSolo) == "a2-1-1 b3-2-2" && teamSolo["rows"][0]["note"] == "Shiny – Partner frei wählen"
+                   && teamSolo["rows"][0]["partner"].is_null() && teamSolo["rows"][1]["me"].is_null()
+                   && teamSolo["rows"][1]["note"] == "Du hast hier nichts",
+               "Im Team ohne Partner: eigenes Shiny (links), Partners b3 (rechts, „Du hast hier nichts“)");
+        expect(ids(sec(l1, "solo")) == "b2-2-2", "Ohne Partner: b2 (Box)");
+
+        const json l2 = views::duoLinks(data, x, 2);
+        const json death2 = sec(l2, "death")["rows"][0];
+        expect(death2["me"]["key"] == "b4-2-2" && death2["markDead"] == "b4-2-2"
+                   && death2["note"].get<std::string>().rfind("Bei Nico ist es tot", 0) == 0
+                   && sec(l2, "teamSolo")["rows"][1]["note"] == "Nico hat hier nichts",
+               "Platz 2: Partner tot → eigenes muss mitsterben (markDead), Blickrichtung gedreht");
+
+        // Partner wählen
+        const json pick = views::duoPick(data, x, 2, "b2-2-2");
+        expect(pick.is_object() && pick["self"]["mine"] == true && pick["current"].is_null() && pick["groups"].size() == 2
+                   && pick["groups"][0]["title"] == "Gleicher Fangort" && keys(pick["groups"][0]["items"]) == "a2-1-1"
+                   && pick["groups"][0]["items"][0]["lock"] == true
+                   && keys(pick["groups"][1]["items"]) == "a1-1-1 a4-1-1 a5-1-1"
+                   && pick["groups"][1]["items"][0]["sub"].get<std::string>().find("⇄") != std::string::npos,
+               "Partner wählen für b2: gleicher Ort a2 (Shiny → wird fest), dann schon verknüpfte (mit ⇄)");
+        expect(views::duoPick(data, x, 1, "a3-1-1").empty() && views::duoPick(data, x, 1, "zzz").empty(),
+               "Partner wählen: Verschwundene und Unbekannte → {}");
+
+        // Shiny verknüpfen → fest
+        duo::Shared s = x;
+        expect(apply(s, duo::linkAction(s, "link", "b2-2-2", "a2-1-1")) && s.locks.count(soul::pairId("a2-1-1", "b2-2-2")),
+               "Shiny frei verknüpft → Paar fest (locks)");
+        const json l3 = views::duoLinks(data, s, 1);
+        expect(sec(l3, "teamDiff")["rows"].size() == 1 && sec(l3, "teamDiff")["rows"][0]["src"] == "locked"
+                   && sec(l3, "teamDiff")["rows"][0]["srcText"] == "fest" && l3["todo"] == 3,
+               "Festes Paar: „fest“, Shiny im Team, Partner in der Box → „Nur einer im Team“");
+        expect(!duo::linkAction(s, "unlink", "a2-1-1", "b2-2-2") && !duo::linkAction(s, "none", "b2-2-2")
+                   && !duo::linkAction(s, "ignore", "a2-1-1") && !duo::linkAction(s, "restore", "a2-1-1")
+                   && !duo::linkAction(s, "link", "b3-2-2", "a2-1-1") && views::duoPick(data, s, 1, "a2-1-1").empty(),
+               "Festes Paar: trennen, ohne Partner, nicht im Run, automatisch, wegnehmen, Partner wählen – alles gesperrt");
+        {
+            duo::Shared race = s;   // Partner hat gleichzeitig (vor dem Lock) etwas anderes eingetragen
+            race.pins["a2-1-1"] = {soul::Pin::Ignored, {}};
+            race.pins["b2-2-2"] = {soul::Pin::Blocked, {}};
+            const duo::Links rl = duo::computeLinks(race);
+            expect(rl.locked.size() == 2 && soul::partnerOf(rl.result, rl.A, rl.B, "a2-1-1") == "b2-2-2",
+                   "Festes Paar schlägt widersprechende Pins");
+            race.sides[1]->mons[1].fate = "gone";
+            const duo::Links gl = duo::computeLinks(race);
+            expect(gl.locked.empty(), "Festes Paar gilt nicht mehr, wenn einer verschwunden ist");
+        }
+
+        // Normale Paare ändern
+        expect(!duo::linkAction(s, "confirm", "a1-1-1", "b5-2-2") && !duo::linkAction(s, "link", "a1-1-1", "a5-1-1")
+                   && !duo::linkAction(s, "link", "zzz", "b1-2-2") && !duo::linkAction(s, "tanzen", "a1-1-1"),
+               "Ungültig: bestätigen ohne Paar, beide auf einer Seite, unbekannter Schlüssel, unbekannte Aktion");
+        expect(apply(s, duo::linkAction(s, "unlink", "a1-1-1", "b1-2-2")), "Trennen a1/b1");
+        json l4 = views::duoLinks(data, s, 1);
+        expect(ids(sec(l4, "teamSolo")).find("a1-1-1") != std::string::npos
+                   && sec(l4, "teamSolo")["rows"][0]["note"] == "Manuell getrennt",
+               "Getrennt → beide ohne Partner, „Manuell getrennt“");
+        apply(s, duo::linkAction(s, "restore", "a1-1-1"));
+        apply(s, duo::linkAction(s, "restore", "b1-2-2"));
+        expect(ids(sec(views::duoLinks(data, s, 1), "team")) == soul::pairId("a1-1-1", "b1-2-2"), "Automatisch → wieder Paar");
+        expect(apply(s, duo::linkAction(s, "confirm", "a1-1-1", "b1-2-2"))
+                   && sec(views::duoLinks(data, s, 1), "team")["rows"][0]["src"] == "manual",
+               "Bestätigt → „manuell“");
+        expect(apply(s, duo::linkAction(s, "ignore", "b3-2-2")), "b3 nicht im Run");
+        l4 = views::duoLinks(data, s, 1);
+        expect(keys(l4["ignored"]) == "b3-2-2" && l4["ignored"][0]["mine"] == false && l4["todo"] == 2,
+               "Nicht im Run: in „ignored“, nicht mehr zu klären");
+        expect(apply(s, duo::linkAction(s, "link", "a5-1-1", "b3-2-2")) && s.pins.at("b5-2-2").kind == soul::Pin::Blocked
+                   && !s.locks.count(soul::pairId("a5-1-1", "b3-2-2")),
+               "Ändern: a5 mit b3 (vorher ignoriert) → alter Partner b5 ohne Partner, kein Lock");
+        expect(apply(s, duo::linkAction(s, "none", "a5-1-1")) && s.pins.at("a5-1-1").kind == soul::Pin::Blocked
+                   && s.pins.at("b3-2-2").kind == soul::Pin::Blocked,
+               "Kein Partner: Paar a5/b3 getrennt");
+        expect(apply(s, duo::linkAction(s, "none", "b5-2-2")) && s.pins.at("b5-2-2").kind == soul::Pin::Blocked,
+               "Kein Partner ohne Paar: bewusst ohne Partner");
     }
 
     std::cout << (fails ? "FEHLER: " + std::to_string(fails) : std::string("Alles ok")) << "\n";

@@ -59,8 +59,11 @@ node tools/pokehub/duo-partner.mjs --join ABC123 --sav ../testspiel/sicherung-56
 ```
 
 Weitere Optionen: `--store <datei.json>` (Anmeldung + Session merken, mit nur `--store` fortsetzen), `--seconds <n>`
-und `--leave` (nach n Sekunden verlassen). Während es läuft: `hit <platz> <schaden>`, `hp <platz> <kp>`,
-`faint <platz>`, `heal`, `leave`, `quit`. Jeder Start ohne `--store` legt einen neuen anonymen Supabase-Nutzer an.
+und `--leave` (nach n Sekunden verlassen), `--other` (als Trainer „Testpartner“ auftreten – nötig für Soul-Link-Paare,
+wenn App und Testpartner denselben Spielstand benutzen, sonst haben beide Seiten dieselben Schlüssel). Während es
+läuft (Platz 1–6 im Team): `hit <platz> <schaden>`, `hp <platz> <kp>`, `faint <platz>`, `heal`, `dead <platz>` (tot),
+`box <platz>` (in die Box), `release <platz>` (freilassen), `shiny <platz>`, `leave`, `quit`.
+Jeder Start ohne `--store` legt einen neuen anonymen Supabase-Nutzer an.
 Die Session-Zeile bleibt nach dem Verlassen in der Datenbank (wird nach 180 Tagen ohne Änderung aufgeräumt).
 
 Ohne Netz geprüft wird derselbe Client mit `nuzlocke_check <daten.json> duoclient-test` (nachgebauter Server).

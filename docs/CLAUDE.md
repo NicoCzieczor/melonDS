@@ -853,8 +853,29 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
+- **Stand 08.12.2026 – 7d1 FERTIG, Nicos Test bestanden** („Jo ging alles … konnte noch nichts ändern“ – gewollt,
+  Ändern ist 7d2). Committet + gepusht (Desktop + Android, kein Release, Version bleibt 0.6.3).
+  **Als Nächstes: 7d2** (Android-Bedienung der Paare, Plan unten im Eintrag „Plan 7d“ und „Noch offen (7d2)“ in
+  „Was gebaut ist (Phase 7)“) – Plan ist schon abgesegnet, direkt bauen.
+- **(Vorher) 7d1 gebaut, im AVD von mir geprüft** (Testanleitung 7d1
+  unten, Details „Was gebaut ist (Phase 7)“ → 7d1). Kern-Tests grün (`duo-test` jetzt mit
+  Paar-Ansicht/Aktionen/Locks + Testspiel gegen sich selbst: 48 Paare, alle mit dem Doppelgänger), Hub-Gegenprobe
+  `check-soullink` 0 Abweichungen, NDK-clang ok, Kern gesynct. AVD-Dev-App steht in Session **B9CO23** (O = Buchstabe)
+  als Spieler 1, Testpartner ist ausgetreten. Nach Nicos OK: Desktop + Android committen/pushen (kein Release), dann 7d2.
+- **(Vorher) Plan 7d gezeigt, Nico OK („Ok“).** CI von Android `a9319336` grün. Plan (zwei Teile wie 6f):
+  **7d1** Kern + Anzeige: `views::duoPage` + `links` (Abschnitte wie Hub-SaveViewer `linkRows`: Zu klären
+  death/team/solo · Team · Box · Friedhof · Ohne Partner · Nicht im Run; Zeile = Ort, Herkunft auto/prüfen/manuell/fest,
+  **eigenes Pokémon immer links**), neu `duo::linkAction(shared, {act, a, b})` → Pins/Locks (confirm, link, unlink,
+  none, ignore, restore) + Kandidaten für „Partner wählen“ (gleicher Ort · ohne Partner · schon verknüpft), Shiny-Link
+  → `locks` (danach kein Ändern mehr, auch nicht vom Partner; `computeLinks` setzt Locks über Pins), Tests in
+  `duo-test`; `duo-partner.mjs --other` (fremder Trainer – AVD und Testpartner nutzen sonst denselben Trainer = gleiche
+  Schlüssel) + Befehle `dead/box/release <platz>`. Android: Umschalter **Teams | Paare**, über den Teams Hinweis
+  „N Sachen zu klären →“. **7d2** Bedienen: Zeile → Schublade (✓ Passt, Partner ändern/wählen, Trennen, Nicht im
+  Run, Automatisch), Partner tot → „Als tot markieren“ (nur eigenes, sonst „wartet auf …“), Shiny mit Rückfrage.
+  Beide Spieler dürfen alle Paare ändern (wie Hub).
 - **Stand 07.12.2026, ≈ 23:00 – 7c FERTIG, Nicos Test bestanden („Super geht auch“), committet + gepusht**
-  (Commits siehe „Git“ unten). **Als Nächstes: 7d** (Android: Paare Team/Box/Friedhof/ohne Partner, Warnungen –
+  (Desktop `398a78eb`, Android `a9319336`, kein Release – Version bleibt 0.6.3; CI von `a9319336` bei
+  Gelegenheit prüfen). **Als Nächstes: 7d** (Android: Paare Team/Box/Friedhof/ohne Partner, Warnungen –
   Partner tot → „Als tot markieren“, Partner nicht im Team, ohne Partner im Team –, Partner wählen/trennen/„nicht
   im Run“, Shiny frei + fest über `locks`; Kern-Ansicht dafür in `views::duoPage` erweitern) – vorher kurz Plan zeigen.
 - **(Vorher) 7c gebaut und im AVD von mir geprüft** (Testanleitung 7c unten, Details „Was gebaut ist (Phase 7)“
@@ -1087,10 +1108,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), Branch `master`, auf GitHub bis `c4b9ae6e` (7b Kern-Kopie, Version weiter 0.6.3). Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano), Branch `master`, auf GitHub bis `a9319336` (7c Duo-Seite, Version weiter 0.6.3). Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `f1246722` („PokéHub 7b: Duo-Client …“, inkl. `docs/CLAUDE.md`). **Commit + Push ohne Rückfrage**
+  Auf GitHub bis `398a78eb` („PokéHub 7c: Duo-Seite als Kern-Ansicht …“, inkl. `docs/CLAUDE.md`). **Commit + Push ohne Rückfrage**
   (Abschnitt 2, außer Zerstörerischem).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
@@ -1406,8 +1427,36 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   - AVD-Kniffe: Flugmodus per `scripts/avd.sh adb shell cmd connectivity airplane-mode enable|disable`; Code
     tippen per `input text` (vorher `KEYCODE_MOVE_END` + 6× `KEYCODE_DEL`), Enter = Beitreten. Pixel 8: Duo-Zeile
     auf der Startseite 540,1950 · „Session erstellen“ 540,948 · Code-Feld 540,1342.
-- **Noch offen für später (7d):** Shiny-Lock in der Oberfläche durchsetzen (`locks` werden gespeichert/zusammengeführt,
-  aber noch nirgends geprüft); `soul::link` kennt keine Locks.
+- **7d1 (08.12.2026, Kern + Android-Anzeige, nicht committet):**
+  - Kern `duo_state`: `Links::locked` (feste Paare, die gerade gelten: beide da, verschiedene Seiten; widersprechende
+    Locks → erstes gilt) – `computeLinks` setzt sie **über** alle Pins (auch gleichzeitige Änderungen des Partners).
+    `linkAction(shared, act, a, b)` → `LinkEdit{pins, locks}` für confirm/link/unlink/none/ignore/restore (wie Hub
+    `linkAction`), `link` mit Shiny → Lock; alles an festen Paaren → nullopt. Aufrufer gibt das Ergebnis an
+    `Client::setPins` (7d2).
+  - Kern `hub_views`: `duoLinks(d, shared, mySlot)` (Abschnitte death/teamDiff/teamSolo/team/box/grave/solo + ignored,
+    eigenes Pokémon unter `me`, Texte deutsch aus dem Kern: Ort, Herkunft, Hinweise, Gründe aus Sicht des Geräts –
+    „Kai hat hier nichts“ / „Du hast hier nichts“; Starter beider Seiten → Ort „Starter“; `markDead` = eigener
+    Schlüssel, wenn der Partner tot ist) und `duoPick(d, shared, mySlot, key)` (Kandidaten wie Hub `openPicker`,
+    `lock` = wird fest). Felder im Header.
+  - Android: `duoLinksRevision()`/`duoLinksJson()` in `PokeHubAndroid` (baut bei neuer Client-Revision neu, Revision
+    steigt nur bei **anderem Text** – KP-Broadcasts des Partners lösen sonst 2×/s Neuzeichnen aus), JNI
+    `DuoNative.linksRevision/linksJson`, `controller.duoLinks`, Polling in `LivePolling` (auf `Dispatchers.Default`).
+    Neu `DuoLinks.kt` (`TodoHint`, `PairsView`, `PairChip`, Kette per Canvas – offen = schmaler), `DuoPage.kt`:
+    Umschalter **Teams | Paare** (nur wenn beide Seiten da sind), über den Teams „N Sachen zu klären → Paare“,
+    Verlassen in beiden Ansichten. Zeilen noch **nicht antippbar** (7d2).
+  - **Codes enthalten O und 0** (Server-Alphabet 0–9/A–Z in `duo_new_code`), Droid Sans Mono zeichnet beide fast
+    gleich → ich habe mich beim Abtippen selbst vertan. `CodeText` zeichnet die Null mit Schrägstrich (geprüft mit
+    Probe-Code „B0O0I1“). Das Eingabefeld zeigt weiter ohne Strich (BasicTextField).
+  - Testpartner: `duo-partner.mjs --other` (als „Testpartner“ 11111/22222, Schlüssel der eigenen Fänge umgeschrieben –
+    sonst haben AVD und Partner mit demselben Spielstand dieselben Schlüssel und Pins kollidieren) und Befehle
+    `dead/box/release/shiny <platz>`; **Plätze jetzt 1–6** (vorher 0-basiert, auch `hit/hp/faint`). Pipe-Befehle `as`,
+    `dead`, `box`, `release`, `shiny` in `tools/duo_pipe.cpp`. Befehle aus dem Hintergrund schicken:
+    `tail -f befehle.txt | node … &` und Zeilen an die Datei anhängen.
+  - Geprüft im AVD: Hinweis „6 Sachen zu klären“, Partner tot (beide Richtungen, rot), nur einer im Team (orange),
+    Shiny „Partner frei wählen“, Freigelassenes → eigenes „Testpartner hat hier nichts“ (kein Tod), getauschte
+    „Getauscht“, Box 41, Ansicht bleibt beim Hin- und Herschalten, Session übersteht App-Neustart.
+- **Noch offen (7d2):** Zeile antippen → Schublade mit Aktionen (JNI `duoLinkAction`, `duoPickJson`), „Als tot
+  markieren“ aus `markDead`, Shiny-Rückfrage „danach fest“.
 - **7b (07.12.2026, abends, Kern ohne Netz, App unverändert):**
   - `core/duo_client.{h,cpp}` (`duo::Client`, Protokoll in Abschnitt 10 „So gebaut“): Bedienung `create`, `join(code)`
     (Leerzeichen/Kleinschreibung egal, Unsinn ohne Anfrage → `not_found`), `leave` (ohne letztes Speichern),
@@ -1429,6 +1478,20 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     ausgetreten, Zeile bleibt in der Datenbank): Anmelden, Erstellen, Beitreten, Realtime, Presence beidseitig,
     Seite nach 2 s beim anderen, KP im Kampf alle 2 s live beim Partner, Verlassen – alles ok. Dabei ≈ 4 anonyme
     Test-Nutzer angelegt (auch durch curl-/Node-Proben beim 526).
+
+### Testanleitung 7d1 (für Nico, AVD + Terminal, ≈ 10 min)
+1. AVD: „PokéHub Emu Dev“ öffnen → Platin → „Weiter“ → Pokéball → Duo. Du bist noch in Session **B9CO23**
+   (das O ist ein Buchstabe), „Partner offline“.
+2. VS-Code-Terminal im Ordner `C:\dev\pokehub\melonDS`:
+   `node tools/pokehub/duo-partner.mjs --join B9CO23 --other --sav ../testspiel/sicherung-56h-champ.sav`
+3. Erwartet im AVD nach 1–2 s: „Partner online“, darunter Umschalter **Teams | Paare** und „1 Sache zu klären“
+   (Walraisa ist in deinem AVD-Run tot). Antippen → Paare: „Zu klären · Partner tot“ (Walraisa, rot), Team (6),
+   Box (41), Ohne Partner (2 × Shadow, getauscht). Links steht immer dein Pokémon, rechts „Testpartner“.
+4. Im Terminal nacheinander `dead 1`, `box 2`, `shiny 3`, `release 4` (je Enter). Nach ≈ 3 s: Vulnona „Bei
+   Testpartner ist es tot – … deins auch sterben“, Mamutel „Nur einer im Team“, Bisaflor als Shiny ✦ „Partner frei
+   wählen“, Rossana (beim Partner freigelassen) → deins „Testpartner hat hier nichts“ (kein Tod).
+5. Zurück auf Teams → „6 Sachen zu klären“ → antippen springt zu Paare.
+6. Im Terminal `leave`, dann `quit`.
 
 ### Testanleitung 7c (für Nico, AVD + Terminal, ≈ 10 min)
 1. AVD läuft, „PokéHub Emu Dev“ ist neu installiert und steht im Spiel. Pokéball → Startseite: neuer Abschnitt
