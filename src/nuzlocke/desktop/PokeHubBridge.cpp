@@ -6,6 +6,7 @@
 #include "nuzlocke/desktop/PokeHubBridge.h"
 #include "nuzlocke/desktop/PokeHub.h"
 #include "nuzlocke/desktop/PokeHubData.h"
+#include "nuzlocke/desktop/PokeHubDuo.h"
 #include "nuzlocke/desktop/PokeHubJson.h"
 #include "nuzlocke/core/game_data.h"
 #include "nuzlocke/core/games.h"
@@ -21,7 +22,9 @@
 #include "NDS.h"
 #include "NDSCart.h"
 
+#include <QClipboard>
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QQmlEngine>
 #include <QTimer>
 
@@ -63,6 +66,62 @@ void PokeHubBridge::pollLive()
         buildRunPage();
         emit runChanged();
     }
+    pollDuo();
+}
+
+void PokeHubBridge::pollDuo()
+{
+    PokeHubDuo* duo = PokeHubDuo::instance();
+    const nuzlocke::GameData* d = data();
+    if (!duo || !d)
+        return;
+    nuzlocke::duo::Host& host = duo->host();
+    const uint64_t r = host.revision();
+    if (r != duoSeen || rev != duoDataRev)
+    {
+        duoSeen = r;
+        duoDataRev = rev;
+        duoMap = toVariantMap(host.page(*d, uint64_t(rev)));
+        emit duoChanged();
+    }
+    const uint64_t lr = host.linksRevision(*d, uint64_t(rev));
+    if (lr != duoLinksSeen || rev != duoLinksDataRev)
+    {
+        duoLinksSeen = lr;
+        duoLinksDataRev = rev;
+        duoLinksVar = pokehub::toVariant(host.links(*d, uint64_t(rev)));
+        emit duoLinksChanged();
+    }
+}
+
+void PokeHubBridge::duoCreate() { if (PokeHubDuo* duo = PokeHubDuo::instance()) duo->create(); }
+void PokeHubBridge::duoJoin(const QString& code) { if (PokeHubDuo* duo = PokeHubDuo::instance()) duo->join(code); }
+void PokeHubBridge::duoLeave() { if (PokeHubDuo* duo = PokeHubDuo::instance()) duo->leave(); }
+void PokeHubBridge::duoClearError() { if (PokeHubDuo* duo = PokeHubDuo::instance()) duo->clearError(); }
+
+bool PokeHubBridge::duoLinkAction(const QString& act, const QString& a, const QString& b)
+{
+    PokeHubDuo* duo = PokeHubDuo::instance();
+    return duo && duo->linkAction(act, a, b);
+}
+
+bool PokeHubBridge::duoFateAction(const QString& act, const QString& a, const QString& b)
+{
+    PokeHubDuo* duo = PokeHubDuo::instance();
+    return duo && duo->fateAction(act, a, b);
+}
+
+QVariantMap PokeHubBridge::duoPick(const QString& key) const
+{
+    PokeHubDuo* duo = PokeHubDuo::instance();
+    const nuzlocke::GameData* d = data();
+    return duo && d ? toVariantMap(duo->host().pick(*d, key.toStdString())) : QVariantMap();
+}
+
+void PokeHubBridge::copyText(const QString& text) const
+{
+    if (QClipboard* clip = QGuiApplication::clipboard())
+        clip->setText(text);
 }
 
 bool PokeHubBridge::refreshLive(nuzlocke::Session* session)

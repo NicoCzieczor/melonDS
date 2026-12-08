@@ -72,6 +72,8 @@
   nicht wörtlich und nicht jedes Mal denselben Satz, Nico 07.12.2026) nur, wenn ein **ganzer Aufgabenblock** fertig ist
   (z. B. Story-Marker gebaut, getestet, committet) **oder** der Chat schon lang ist – **nicht** nach jedem kleinen Teil in
   einem frischen Chat (Nico, 06.12.2026: „der Chat hier ist ja noch frisch“). Grund: lange Chats werden teuer.
+  **Block fertig, aber der Chat ist frisch** (z. B. nur den Commit eines Blocks aus dem vorigen Chat gemacht) →
+  **nicht** vorschlagen, einfach weitermachen (Nico, 08.12.2026: „bro das ist der neue chat -_-“).
 - **Direkt bauen:** keine Testbilder/Mockups vorab, außer er fragt danach. Screenshots für ihn als VS-Code-Tab öffnen (`code -r <png>`).
 - UI-Gestaltung darfst du selbst entscheiden; bei Kleinkram nicht nachfragen, bei größeren Richtungsentscheidungen kurz Optionen zeigen.
   Er mag **keine überladenen Oberflächen**: das Wichtigste steht allein, Optionen hinter Menü/Schublade/Schalter. Keine knallgelben Bedienelemente.
@@ -137,6 +139,7 @@
 | `run_state` ✓ | dauerhafter Run: Fänge, Tote (bleiben tot), Verschwundene, Protokoll; JSON + events.jsonl |
 | `soul_link` ✓ | Paarbildung (Port von Hub `SaveViewer/soul-link.js`) – Phase 7a |
 | `duo_state` ✓, `duo_client` ✓ | geteilter Duo-Stand (Seite, prüfen, zusammenführen) · Supabase-Protokoll als Zustandsautomat ohne Netz (7b) |
+| `duo_host` ✓ | Duo für eine App (7e): eigene Seite aus der Session, Soul-Link-Tod, Ansichten mit Zwischenspeicher, Aktionen – Android + Windows, nur das Netz ist Plattform |
 | Daten (`data/pt-original.json`) ✓ | Namen, Orte, Typen, Zeichentabelle, Level-Caps – **generiert** (`tools/pokehub/gen-data-pt.mjs`), nie von Hand |
 | `type_calc`, `catch_calc`, `damage_calc`, `pokedex` ✓ | Rechner-/Seiten-Logik einmal in C++ → Windows direkt, Android per JNI. Nur die Oberfläche doppelt |
 | `game_data`, `games`, `nds_rom`, `rom_data` ✓ | Spieldaten (eingebaut oder aus der ROM), Spielerkennung am ROM-Code |
@@ -743,9 +746,12 @@ Für „Erstbegegnung automatisch“ (Phase 8). Die App **zeigt an, erzwingt nic
 - **`nuzlocke_check.exe` braucht die MSYS2-DLLs** (`libstdc++-6.dll` …, `C:\msys64\ucrt64\bin`). Aus Git Bash
   findet es sie, aus Nicos PowerShell nicht → bricht stumm mit `0xC0000135` ab (07.12. beim Test 7b passiert).
   `duo-partner.mjs` ergänzt den Ordner selbst; andere Aufrufe aus PowerShell: PATH ergänzen oder Git Bash nehmen.
-- **`g_duoMutex` (Android) ist nicht rekursiv:** Funktionen, die sie selbst sperren (`soulLinkTick`, `duoPageJson` …),
-  nie aus einem Block heraus aufrufen, der sie schon hält – sonst hängt der Duo-Thread, und die Oberfläche (pollt
-  `DuoNative.revision()`) friert ein → ANR „isn't responding“ (08.12.2026 passiert).
+- **Mutex in `duo::Host` (früher `g_duoMutex` auf Android) ist nicht rekursiv:** Methoden, die sie selbst sperren
+  (`soulLinkTick`, `page` …), nie aus einem Block heraus aufrufen, der sie schon hält – sonst hängt der Duo-Thread, und
+  die Oberfläche (pollt die Revision) friert ein → ANR „isn't responding“ (08.12.2026 auf Android passiert).
+- **Duo-Tests unter Windows nie mit dem normalen Starter:** Testspiel = gleicher Trainer wie Nicos echter Run → ein
+  Soul-Link-Tod vom Testpartner landet sonst in `%APPDATA%\PokeHubEmu\runs`, die Test-Session in dessen `duo.json`.
+  Nico testet mit `scripts\start-pokehub-test.cmd` (APPDATA = `melonDS\local\appdata`), ich mit `SHOT_APPDATA=…`.
 - **Kern muss auch mit clang (NDK) bauen:** clang lehnt z. B. `int` → `double` in `{…}`-Listen ab, GCC nicht. Vor dem
   Sync schnell prüfen (≈ 1 min, ohne Gradle): `for f in src/nuzlocke/core/*.cpp; do $NDK/bin/clang++.exe
   --target=x86_64-none-linux-android24 --sysroot=$NDK/sysroot -std=c++17 -fsyntax-only -Isrc -DANDROID $f; done`
@@ -872,13 +878,34 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
+- **Stand 08.12.2026, ≈ 16:30 – 7e1 FERTIG, Nicos Test bestanden („Der Test ging gut“), committet + gepusht**
+  (Hashes unter „Git“). **Als Nächstes: 7e2** (direkt bauen, Plan steht). Bisheriger Eintrag:
+- **(Vorher) 7e1 gebaut, von mir geprüft, wartet auf Nicos Test** (Testanleitung 7e1 unten,
+  Details „Was gebaut ist (Phase 7)“ → 7e1). Nico hat den Plan abgesegnet („Ok“). Kurz: Kern `duo_host` (Duo-
+  Verdrahtung aus Android in den Kern), Android darauf umgestellt (im AVD gegen den Testpartner geprüft: Live-KP,
+  Mamutel stirbt/lebt per Soul Link mit), Windows `PokeHubDuo` + Bridge + QML (Duo-Seite ohne Session, Code-Zeile,
+  Reiter, Team-Reiter; Schildchen auf der Team-Seite). Windows gegen den Testpartner geprüft: erstellen, Neustart
+  setzt die Session fort, Partner-Team mit Live-KP/„Kampf läuft“, Beenden → Partner sieht sofort offline. Eigenes Team
+  im Duo braucht ein laufendes Spiel → Nicos Test. Kern-Tests grün, NDK-clang ok, Kern gesynct, x86_64-APK im AVD.
+  **Nichts committet.** Nach Nicos OK: Desktop + Android committen/pushen (kein Release), dann **7e2** (Box,
+  Friedhof, Offen, Paar-Schublade, Partner wählen – Vorlage `DuoLinks.kt`).
+  AVD-Dev-App steht in Nicos Session UYDN4V (vom 7d3-Test), Testpartner ist dort nicht mehr drin.
 - **Stand 08.12.2026 – Block 7d FERTIG.** Nicos Test 7d3 bestanden („Der Test von letztem Mal hat auch geklappt“).
-  Committet + gepusht: Desktop + Android (Hashes unter „Git“ weiter unten; kein Release, Version bleibt 0.6.3; CI des
-  Android-Pushs bei Gelegenheit prüfen). **Als Nächstes: 7e** (Windows-Duo: Qt WebSockets nachinstallieren,
+  Committet + gepusht: Desktop `eca9360c`, Android `a58b59cf` (kein Release, Version bleibt 0.6.3; CI von
+  `a58b59cf` bei Gelegenheit prüfen). `docs/CLAUDE.md` im Desktop-Commit ist der Stand kurz davor (ohne Hashes). **Als Nächstes: 7e** (Windows-Duo: Qt WebSockets nachinstallieren,
   Transport in Qt, `DuoPage.qml` mit den 4 Reitern Team | Box | Friedhof | Offen – Logik kommt komplett aus
   `views::duoLinks`/`duoPage`) **oder 7f** (Abnahme mit dem Freund, Release 0.7.0) – Nico fragen.
   Hinweis zu 7e: Fokus Handy (4.1) – Nico fragen, ob Windows-Duo überhaupt nötig ist (er spielt selbst am PC, also
   vermutlich ja: sonst kann er nicht mit dem Freund verbunden sein).
+  **Plan 7e gezeigt (gleicher Chat), wartet auf Nicos OK:** (1) Kern `core/duo_host` = die ≈ 300 Zeilen
+  Duo-Verdrahtung aus `PokeHubAndroid.cpp` (eigene Seite nur aus laufender Spielzeit, `soulLinkTick`, Seiten-/
+  Paar-JSON mit Zwischenspeicher, Paar-/Tod-Aktionen, Auswahl, Anfragen) als Klasse, Android stellt darauf um (keine
+  sichtbare Änderung, AVD-Gegenprobe). (2) Windows: `qt6-websockets` installieren, `PokeHubDuo` (Host + Transport
+  `QNetworkAccessManager`/`QWebSocket`, Takt 250 ms im UI-Thread, läuft ab App-Start, `%APPDATA%\PokeHubEmu\duo.json`),
+  Bridge `Hub.duo`/`Hub.duoLinks` + Aktionen. (3) QML in zwei Teilen: **7e1** Startseite-Eintrag, Duo-Seite
+  ohne/mit Session, Reiter-Gerüst, Team-Reiter (Partner klein, Schildchen) + Schildchen auf der Team-Seite;
+  **7e2** Box, Friedhof, Offen, Paar-Schublade, Partner wählen. Test gegen `duo-partner.mjs --other` (Windows und AVD
+  haben denselben Trainer → nicht gegeneinander mit derselben .sav).
 - **(Erledigt) 08.12.2026, neuer Chat – Nicos Anmerkungen nach Test 7d2 (Runde 3, Tests liefen):**
   (1) **Shiny-Link nimmt dem Ziel nicht mehr den Partner:** Turtok✦ an Bisaflor linken → Bisaflor behält Groudon und
   hat dann **zwei Partner** (heute wird Groudon „ohne Partner“). (2) „2 Sachen zu klären“ für eigenes + Partner-
@@ -1190,10 +1217,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), Branch `master`, auf GitHub bis `020b8927` (7d1 Paare, Version weiter 0.6.3). Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano), Branch `master`, auf GitHub bis `a58b59cf` (7d2+7d3 Duo-Reiter, Version weiter 0.6.3). Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `8bd244fd` („PokéHub 7d1: Soul-Link-Paare als Kern-Ansicht …“, inkl. `docs/CLAUDE.md`). **Commit + Push ohne Rückfrage**
+  Auf GitHub bis `eca9360c` („PokéHub 7d2+7d3: Soul-Link bedienen, Tod = Tod, Shiny-Zusatzlink …“, inkl. `docs/CLAUDE.md`). **Commit + Push ohne Rückfrage**
   (Abschnitt 2, außer Zerstörerischem).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
@@ -1370,7 +1397,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 
 ### Werkzeuge & Abläufe
 - Bauen: `scripts/msys.sh "cmake --build build -j\$(nproc)"` (dauert → ggf. im Hintergrund, nach `error` filtern). Nur Kern:
-  `--target nuzlocke_check`. Starten: `scripts/start-pokehub.cmd`. Log: `build/pokehub.log` (pro Start neu).
+  `--target nuzlocke_check`. Starten: `scripts/start-pokehub.cmd`, für Tests `scripts/start-pokehub-test.cmd` (eigener
+  APPDATA in `local/appdata` – Runs + Duo getrennt von Nicos echten). Log: `build/pokehub.log` (pro Start neu).
 - **Vor Build/Bildschirmfoto prüfen, ob Nico PokeHubEmu offen hat** (`tasklist`), sonst „Permission denied“ beim Linken.
   **Nie `taskkill /IM PokeHubEmu.exe`** (hat einmal Nicos ungespeicherten Fortschritt gekillt).
 - **Live-Daten im Bildschirmfoto:** `SHOT_ROM=../testspiel/…nds scripts/shot.sh <png> team '{}'` – schon auf dem Titelbild
@@ -1537,7 +1565,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   - Geprüft im AVD: Hinweis „6 Sachen zu klären“, Partner tot (beide Richtungen, rot), nur einer im Team (orange),
     Shiny „Partner frei wählen“, Freigelassenes → eigenes „Testpartner hat hier nichts“ (kein Tod), getauschte
     „Getauscht“, Box 41, Ansicht bleibt beim Hin- und Herschalten, Session übersteht App-Neustart.
-- **7d2 (08.12.2026, nachts; Kern + Android, zusammen mit 7d3 committet):**
+- **7d2 (08.12.2026, nachts; Kern + Android, zusammen mit 7d3 committet `eca9360c`/`a58b59cf`):**
   - Kern `views::duoLinks`: jede Zeile hat jetzt `acts` (Knöpfe der Schublade: `{act, a, b, text, kind:
     primary|normal|danger}`), `reason` (nur solo, `soul::reasonName`) und `lockNote` (feste Paare). Paar: zuerst
     „Meins als tot markieren“ (danger, nur wenn `markDead`), „✓ Passt“ (nur „prüfen“), „Partner ändern“, „Trennen“;
@@ -1656,6 +1684,46 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     ausgetreten, Zeile bleibt in der Datenbank): Anmelden, Erstellen, Beitreten, Realtime, Presence beidseitig,
     Seite nach 2 s beim anderen, KP im Kampf alle 2 s live beim Partner, Verlassen – alles ok. Dabei ≈ 4 anonyme
     Test-Nutzer angelegt (auch durch curl-/Node-Proben beim 526).
+
+- **7e1 (08.12.2026, nachmittags; Kern + Android-Umbau + Windows, nicht committet):**
+  - Kern `core/duo_host.{h,cpp}` (`duo::Host`): Client + `tick(now, Session*, Original-Daten, Spielcode)` (eigene Seite
+    nur bei `Live` + `ticking` + Platin, dann `soulLinkTick` außerhalb der Sperre), Netz-Eingaben, Bedienung,
+    `linkAction`, `fateAction(…, Session*)`, Ansichten `page`/`linksRevision`/`links`/`pick` (nlohmann::json, Zwischen-
+    speicher mit „gültig“-Merker – Revisionen dürfen bei 0 anfangen). Eigener Mutex. `tick` + Netz aus einem Thread.
+  - Android: `PokeHubAndroid.cpp` Duo-Teil nur noch Weiterreichen (`g_duo` = `shared_ptr<Host>` unter `g_mutex`,
+    `duoHost()`), JNI/Kotlin unverändert. x86_64-Build 36 s.
+  - Windows: `desktop/PokeHubDuo.{h,cpp}` (Host + `QNetworkAccessManager`/`QWebSocket`, alle Netz-Signale
+    `QueuedConnection`, Takt 250 ms, `start()` aus `addMenu` beim ersten Fenster → teilt dessen Spiel, Programmende
+    schließt Sockets). `PokeHub.cpp`: Emu-Thread merkt sich den Spielcode je Instanz (`gameCodeFor`, atomar – kein
+    anderer Thread fasst die Cart an), `appDataDir()`. `desktop.cmake`: `Qt6::WebSockets` (MSYS2-Paket
+    `mingw-w64-ucrt-x86_64-qt6-websockets` 6.12.1 installiert). Bridge: `Hub.duo`, `Hub.duoLinks` (in `pollLive`
+    nur bei neuer Revision umgewandelt), `duoCreate/Join/Leave/ClearError`, `duoLinkAction`, `duoFateAction`,
+    `duoPick`, `copyText`.
+  - QML: Kachel-Bausteine aus `TeamPage.qml` als eigene Dateien (`MonTile` mit `death`, `capLevel`, `mark`,
+    `partners`; `MonIcon`, `GenderMark`, `StatusBadge`, `HpBar`, `LiveChip`, neu `LinkMark`). `DuoPage.qml`: ohne
+    Session (Erstellen, Code-Feld Consolas mit Großschrift nur in der Anzeige, letzter Code vorbelegt, Fehler),
+    Session (Code-Zeile: Code anklicken kopiert, Punkte, ⋯ = Kopieren/Verlassen mit Rückfrage; 4 Reiter mit Zahl an
+    „Offen“, je Reiter eigener Flickable), Team-Reiter wie Android (Kachel → vorerst Pokédex). Box/Friedhof/Offen
+    zeigen „kommt in 7e2“. Startseite „Soul Link → Duo“, `icons/duo.svg`, `Theme.warning` (#ff9944). Team-Seite:
+    Schildchen (`marks`), keine Partner-Symbole (wie Android).
+  - `scripts/shot.sh`: `SHOT_APPDATA=<ordner>` (eigener APPDATA für Probeläufe). Neu `scripts/start-pokehub-test.cmd`.
+- **Ablauf Probelauf Windows-Duo (ohne Spiel):** `SHOT_APPDATA=$SP/appdata SHOT_CLICKS="206,303@2500" SHOT_DELAY=8000
+  scripts/shot.sh … duo '{}'` → Log „Duo: in Session XXXXXX“; Testpartner beitreten lassen; zweiter Lauf mit gleichem
+  `SHOT_APPDATA` setzt die Session fort und zeigt das Partner-Team.
+
+### Testanleitung 7e1 (für Nico, Windows + Terminal, ≈ 10 min)
+1. Im Explorer `C:\dev\pokehub\melonDS\scripts\start-pokehub-test.cmd` doppelklicken (Test-Starter: eigene Run-/
+   Duo-Dateien, deine echten bleiben unberührt) → Testspiel laden → „Weiter“ bis ins Spiel.
+2. Strg+P → Startseite: neuer Abschnitt „Soul Link → Duo“ → „Session erstellen“ → Code oben links.
+3. Terminal in `C:\dev\pokehub\melonDS`:
+   `node tools/pokehub/duo-partner.mjs --join CODE --other --battle --sav ../testspiel/sicherung-56h-champ.sav`
+4. Erwartet nach 1–3 s: oben „● Du ● Testpartner“, Team-Reiter: sein Team mit „Kampf läuft“ und sinkenden KP,
+   darunter dein Team „Nico (du)“ mit „Live“, an den Kacheln unten links klein der Partner.
+5. Terminal `box 2` → deine Mamutel-Kachel bekommt orangen Rand + „Partner nicht im Team“ (auch auf der normalen
+   Team-Seite), „Offen“ zeigt eine Zahl.
+6. Terminal `dead 3` → dein Groudon stirbt nach 1–3 s mit (Kachel „☠ TOT“, Verlauf „Soul Link“).
+7. PokéHub zu (✕), ein paar Schritte spielen → im Terminal kommt weiter „Partner live: …“ mit deinen KP.
+8. ⋯ → „Session verlassen“ → Rückfrage → „Verlassen“ → das Code-Feld ist mit dem Code vorbelegt. Terminal `quit`.
 
 ### Testanleitung 7d3 (für Nico, AVD + Terminal, ≈ 10 min)
 1. AVD: „PokéHub Emu Dev“ steht im Spiel → Pokéball → Duo → „Session erstellen“ → Code.

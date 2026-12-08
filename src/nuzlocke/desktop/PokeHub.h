@@ -5,6 +5,10 @@
 
 #pragma once
 
+#include <string>
+
+#include <QString>
+
 class EmuInstance;
 class MainWindow;
 class QMenuBar;
@@ -23,5 +27,12 @@ void addMenu(MainWindow* window, QMenuBar* menubar);
 
 // Das Modul einer Emulator-Instanz (lebt bis Programmende; nullptr bei ungültiger Instanz)
 nuzlocke::Session* sessionFor(EmuInstance* inst);
+
+// Spielcode der zuletzt laufenden ROM einer Instanz (z. B. "CPUD"), "" = noch keine. Merkt sich der Emu-Thread in
+// onFrame – so muss kein anderer Thread die Cart anfassen (die tauscht der Emu-Thread beim ROM-Wechsel aus).
+std::string gameCodeFor(EmuInstance* inst);
+
+// Ordner für Dateien, die ein Neubauen überstehen sollen: %APPDATA%\PokeHubEmu (Runs, Duo)
+QString appDataDir();
 
 } // namespace pokehub

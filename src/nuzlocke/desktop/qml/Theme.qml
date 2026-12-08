@@ -26,6 +26,8 @@ QtObject {
     // Akzente: Cyan für Bedienelemente, Gelb nur für kleine Hervorhebungen (nie für Knöpfe)
     readonly property color accent: "#57d2ff"
     readonly property color highlight: "#ffda08"
+    // Hinweise (Level-Cap überschritten, Soul Link: Partner fehlt) – orange, nie knallgelb
+    readonly property color warning: "#ff9944"
 
     // Multiplikator-Farben wie im Hub (Typrechner/style.css .m4 … .m0)
     function multColor(m) {

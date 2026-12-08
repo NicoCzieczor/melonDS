@@ -27,6 +27,14 @@
         <file>qml/TeamPage.qml</file>
         <file>qml/HistoryPage.qml</file>
         <file>qml/RunPage.qml</file>
+        <file>qml/DuoPage.qml</file>
+        <file>qml/MonTile.qml</file>
+        <file>qml/MonIcon.qml</file>
+        <file>qml/GenderMark.qml</file>
+        <file>qml/StatusBadge.qml</file>
+        <file>qml/HpBar.qml</file>
+        <file>qml/LinkMark.qml</file>
+        <file>qml/LiveChip.qml</file>
         <file>icons/back.svg</file>
         <file>icons/close.svg</file>
         <file>icons/chevron.svg</file>
@@ -37,6 +45,7 @@
         <file>icons/types.svg</file>
         <file>icons/catch.svg</file>
         <file>icons/damage.svg</file>
+        <file>icons/duo.svg</file>
         <file alias="data/pt-original.json">../data/pt-original.json</file>
     </qresource>
 </RCC>

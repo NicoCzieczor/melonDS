@@ -2,13 +2,16 @@
 
 #include "nuzlocke/desktop/PokeHub.h"
 #include "nuzlocke/desktop/PokeHubData.h"
+#include "nuzlocke/desktop/PokeHubDuo.h"
 #include "nuzlocke/desktop/PokeHubLiveDialog.h"
 #include "nuzlocke/desktop/PokeHubLogDialog.h"
 #include "nuzlocke/desktop/PokeHubPanel.h"
 #include "nuzlocke/core/log.h"
 #include "nuzlocke/core/session.h"
 
+#include <atomic>
 #include <chrono>
+#include <cstring>
 #include <vector>
 
 #include <QAction>
@@ -28,6 +31,7 @@
 #include "EmuThread.h"
 #include "Window.h"
 #include "NDS.h"
+#include "NDSCart.h"
 
 namespace pokehub {
 
@@ -37,6 +41,8 @@ namespace {
 // Leben bis Programmende; ihr Hintergrund-Thread wird im Destruktor beendet (dann läuft kein Spiel mehr).
 constexpr int kMaxInstances = 16;
 nuzlocke::Session g_sessions[kMaxInstances];
+// Spielcode je Instanz (4 Zeichen als Zahl, 0 = keine ROM) – schreibt nur der Emu-Thread (onFrame)
+std::atomic<uint32_t> g_gameCodes[kMaxInstances];
 
 // RAM-Dumps landen in <Repo>/fixtures (steht in .gitignore). Die .exe liegt in <Repo>/build.
 QString fixturesDir()
@@ -151,6 +157,32 @@ nuzlocke::Session* sessionFor(EmuInstance* inst)
     return &g_sessions[id];
 }
 
+std::string gameCodeFor(EmuInstance* inst)
+{
+    const int id = inst ? inst->getInstanceID() : -1;
+    if (id < 0 || id >= kMaxInstances)
+        return {};
+    const uint32_t code = g_gameCodes[id].load(std::memory_order_relaxed);
+    if (!code)
+        return {};
+    char text[4];
+    std::memcpy(text, &code, 4);
+    return std::string(text, 4);
+}
+
+QString appDataDir()
+{
+    // Nicht nur auf APPDATA verlassen: aus MSYS2 gestartet fehlt die Variable (dann wären die Dateien auf zwei Ordner verteilt)
+    QString appData = qEnvironmentVariable("APPDATA");
+#ifdef _WIN32
+    if (appData.isEmpty())
+        appData = QDir::homePath() + "/AppData/Roaming";
+#endif
+    if (appData.isEmpty())
+        appData = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    return appData + "/PokeHubEmu";
+}
+
 void onFrame(EmuInstance* inst)
 {
     nuzlocke::Session* session = sessionFor(inst);
@@ -158,6 +190,12 @@ void onFrame(EmuInstance* inst)
         return;
     melonDS::NDS* nds = inst->getNDS();
     session->onFrame(nds->MainRAM, nds->MainRAMMask);
+
+    // Spielcode merken (4 Byte aus dem Kopf der Cart – billig, jeder Frame)
+    uint32_t code = 0;
+    if (const auto* cart = nds->NDSCartSlot.GetCart())
+        std::memcpy(&code, cart->GetHeader().GameCode, 4);
+    g_gameCodes[inst->getInstanceID()].store(code, std::memory_order_relaxed);
 }
 
 void addMenu(MainWindow* window, QMenuBar* menubar)
@@ -173,15 +211,7 @@ void addMenu(MainWindow* window, QMenuBar* menubar)
         // Fehlersuche: hängt der Live-Stand, landen automatische RAM-Dumps bei den anderen Fixtures
         const std::string diag = fixturesDir().toLocal8Bit().toStdString();
         // Runs (Fänge, Tote, Protokoll) außerhalb von build/, damit sie ein Neubauen überstehen: %APPDATA%\PokeHubEmu\runs
-        // Nicht nur auf APPDATA verlassen: aus MSYS2 gestartet fehlt die Variable (dann wären die Runs auf zwei Ordner verteilt)
-        QString appData = qEnvironmentVariable("APPDATA");
-#ifdef _WIN32
-        if (appData.isEmpty())
-            appData = QDir::homePath() + "/AppData/Roaming";
-#endif
-        if (appData.isEmpty())
-            appData = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-        const QString runs = appData + "/PokeHubEmu/runs";
+        const QString runs = appDataDir() + "/runs";
         nuzlocke::Log::write("Run-Dateien: " + QDir::toNativeSeparators(runs).toStdString());
         // Spieldaten für den Run (Box-Level, Log-Zeilen) – liegen für die ganze Laufzeit fest im Speicher
         const nuzlocke::GameData* data = pokehub::originalData();
@@ -192,6 +222,9 @@ void addMenu(MainWindow* window, QMenuBar* menubar)
             if (data)
                 s.setGameData(std::shared_ptr<const nuzlocke::GameData>(data, [](const nuzlocke::GameData*) {}));
         }
+        // Duo (Soul Link mit dem Partner) läuft ab jetzt im Hintergrund – auch wenn PokéHub nie geöffnet wird.
+        // Geteilt wird das Spiel des ersten Fensters.
+        PokeHubDuo::start(window->getEmuInstance());
     }
 
     QMenu* menu = menubar->addMenu("PokéHub");

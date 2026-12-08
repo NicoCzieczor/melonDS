@@ -57,6 +57,12 @@ class PokeHubBridge : public QObject
     //   graves: [{ species, name, level, place, time }], goneList: [{ species, name, level }] }
     Q_PROPERTY(QVariantMap runPage READ runPage NOTIFY runChanged)
 
+    // Duo (7e, Soul Link mit dem Partner): Seite = views::duoPage { status, mySlot, me, partner } (Felder in
+    // core/hub_views.h), Paare = views::duoLinks (null ohne Session/Partner) – ändert sich nur bei echten Änderungen
+    // der Paare, nicht bei jeder KP-Änderung des Partners. Beides kommt aus PokeHubDuo (läuft ab Programmstart).
+    Q_PROPERTY(QVariantMap duo READ duo NOTIFY duoChanged)
+    Q_PROPERTY(QVariant duoLinks READ duoLinks NOTIFY duoLinksChanged)
+
 public:
     explicit PokeHubBridge(QObject* parent = nullptr);
 
@@ -95,11 +101,28 @@ public:
     // Zeile ins PokéHub-Log (build/pokehub.log) – console.log aus QML sieht man unter Windows nicht
     Q_INVOKABLE void log(const QString& text) const;
 
+    // Duo: Session erstellen / beitreten (6 Zeichen) / verlassen, Fehler wegklicken
+    QVariantMap duo() const { return duoMap; }
+    QVariant duoLinks() const { return duoLinksVar; }
+    Q_INVOKABLE void duoCreate();
+    Q_INVOKABLE void duoJoin(const QString& code);
+    Q_INVOKABLE void duoLeave();
+    Q_INVOKABLE void duoClearError();
+    // Paar ändern / Tod im Duo – act, a, b kommen fertig aus duoLinks (rows[].acts). false = nicht erlaubt/nichts zu tun
+    Q_INVOKABLE bool duoLinkAction(const QString& act, const QString& a, const QString& b = QString());
+    Q_INVOKABLE bool duoFateAction(const QString& act, const QString& a, const QString& b = QString());
+    // „Partner wählen“ für key (views::duoPick), {} = geht nicht
+    Q_INVOKABLE QVariantMap duoPick(const QString& key) const;
+    // Text in die Zwischenablage (Session-Code)
+    Q_INVOKABLE void copyText(const QString& text) const;
+
 signals:
     void loadedGameChanged();
     void dataChanged();
     void liveChanged();
     void runChanged();
+    void duoChanged();
+    void duoLinksChanged();
 
 public:
 
@@ -142,6 +165,7 @@ private:
     void buildRunLog();
     void buildRunMap();
     void buildRunPage();
+    void pollDuo();
 
     // Run-Zustand (aus der Session, nur bei neuer Revision geholt)
     std::shared_ptr<const nuzlocke::RunState> runState;
@@ -159,6 +183,12 @@ private:
     QString liveState;
     int liveRev = 0;
     int liveDataRev = -1;
+
+    // Duo (nur bei neuer Revision oder anderen Daten neu umgewandelt)
+    QVariantMap duoMap;
+    QVariant duoLinksVar;
+    uint64_t duoSeen = UINT64_MAX, duoLinksSeen = UINT64_MAX;
+    int duoDataRev = -1, duoLinksDataRev = -1;
 
     EmuInstance* emu = nullptr;
     QVariantMap loaded;

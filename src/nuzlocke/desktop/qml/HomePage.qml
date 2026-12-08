@@ -118,6 +118,23 @@ Page {
                 }
             }
 
+            SectionLabel { text: "Soul Link" }
+            MenuWindow {
+                Layout.fillWidth: true
+                MenuRow {
+                    // Ohne Session kurze Erklärung, sonst mit wem und ob er da ist
+                    readonly property var duo: Hub.duo || ({})
+                    readonly property var status: duo.status || ({})
+                    iconSource: "qrc:/pokehub/icons/duo.svg"
+                    title: "Duo"
+                    description: !duo.mySlot ? "Mit deinem Partner verbinden – eure Teams live."
+                               : !duo.partner ? "Code " + (status.code || "") + " · warte auf deinen Partner"
+                               : "Mit " + (duo.partner.name || "Partner") + " · "
+                                 + (status.state !== "online" ? "keine Verbindung" : status.partnerOnline ? "online" : "offline")
+                    onClicked: page.openPage("duo", title, "7e")
+                }
+            }
+
             SectionLabel { text: "Nachschlagen" }
             MenuWindow {
                 Layout.fillWidth: true

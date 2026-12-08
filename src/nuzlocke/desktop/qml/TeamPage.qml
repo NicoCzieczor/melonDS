@@ -27,6 +27,7 @@ Page {
     property var previewRun: null
     readonly property var run: previewRun || Hub.run || ({})
     function deathOf(mon) { return mon && page.run.dead ? page.run.dead[mon.key] : undefined }
+    readonly property var duoLinks: Hub.duoLinks
 
     Component.onCompleted: Hub.refreshLoadedGame()
 
@@ -186,6 +187,10 @@ Page {
                     delegate: MonTile {
                         required property var modelData
                         mon: modelData
+                        death: page.deathOf(modelData)
+                        capLevel: page.run.cap !== undefined ? page.run.cap.level : -1
+                        // Duo: Soul-Link-Hinweis („Kein Partner“ …) – nur in einer Session mit Partner
+                        mark: page.duoLinks && page.duoLinks.marks ? page.duoLinks.marks[modelData.key] : undefined
                         onClicked: detail.show(modelData)
                     }
                 }
@@ -249,113 +254,6 @@ Page {
         }
     }
 
-    // ── Kachel wie im Team-Menü des Spiels ──
-    component MonTile: AbstractButton {
-        id: tile
-        property var mon: ({})
-        readonly property bool fainted: mon.fainted === true
-        readonly property var death: page.deathOf(mon)          // tot laut Run (bleibt auch nach dem Heilen)
-        readonly property bool dead: death !== undefined
-        readonly property real ratio: mon.maxHp > 0 ? Math.max(0, Math.min(1, mon.hp / mon.maxHp)) : 0
-
-        Layout.fillWidth: true
-        Layout.preferredWidth: 1   // beide Spalten gleich breit
-        implicitHeight: 112
-        hoverEnabled: true
-
-        background: Rectangle {
-            radius: 14
-            border.width: tile.mon.fromBattle && !tile.dead ? 2 : 1
-            border.color: tile.dead ? Theme.tint(Theme.window, Theme.deadRed, 0.7)
-                        : tile.fainted ? Theme.tint(Theme.window, Theme.faintRed, 0.55)
-                        : tile.mon.fromBattle ? Theme.accent : tile.hovered ? Theme.tint(Theme.line, Theme.accent, 0.3) : Theme.line
-            gradient: Gradient {
-                GradientStop { position: 0; color: tile.dead ? Theme.tint(Theme.cardTop, "#000000", 0.45)
-                                                    : tile.fainted ? Theme.tint(Theme.cardTop, Theme.faintRed, 0.20) : tile.down ? Theme.windowHover : Theme.cardTop }
-                GradientStop { position: 1; color: tile.dead ? Theme.tint(Theme.cardBottom, "#000000", 0.45)
-                                                    : tile.fainted ? Theme.tint(Theme.cardBottom, Theme.faintRed, 0.12) : Theme.cardBottom }
-            }
-        }
-
-        contentItem: Item {
-            // Symbol auf einem Kreis (wie der Ball hinter dem Symbol im Spiel)
-            Rectangle {
-                x: 10; y: 12
-                width: 50; height: 50; radius: 25
-                color: tile.dead ? Theme.tint(Theme.window, "#000000", 0.3)
-                     : Theme.tint(Theme.window, tile.fainted ? Theme.faintRed : Theme.accent, 0.12)
-            }
-            MonIcon {
-                x: -5; y: 7
-                mon: tile.mon
-                scaleFactor: 2
-                grey: tile.fainted || tile.dead
-            }
-
-            // Name, Geschlecht, Level, Status
-            ColumnLayout {
-                x: 68; y: 14
-                width: tile.width - x - 10
-                spacing: 2
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 4
-                    Label {
-                        Layout.fillWidth: true
-                        text: tile.mon.nick || ""
-                        font.pixelSize: 14
-                        font.weight: Font.Bold
-                        color: tile.fainted || tile.dead ? Theme.muted : Theme.text
-                        wrapMode: Text.WrapAnywhere
-                    }
-                    GenderMark { gender: tile.mon.egg ? 2 : tile.mon.gender }
-                }
-                RowLayout {
-                    spacing: 6
-                    visible: !tile.mon.egg
-                    Label {
-                        // Über dem Level-Cap: Level orange mit Pfeil (Nico: Cap-Info direkt am Pokémon)
-                        readonly property bool overCap: !tile.dead && page.run.cap !== undefined && tile.mon.level > page.run.cap.level
-                        text: "Lv " + tile.mon.level + (overCap ? " ▲" : "")
-                        font.pixelSize: 12
-                        font.weight: overCap ? Font.Bold : Font.DemiBold
-                        color: overCap ? "#ff9944" : Theme.muted
-                    }
-                    Label {
-                        visible: tile.mon.shiny === true
-                        text: "✦"
-                        font.pixelSize: 12
-                        color: Theme.highlight
-                    }
-                    StatusBadge { label: tile.dead ? "☠ TOT" : tile.fainted ? "K.O." : (tile.mon.status || "") }
-                }
-            }
-
-            // KP-Balken über die ganze Breite – bei Toten stattdessen, mit welchem Level sie gestorben sind
-            // (nach dem Pokémon-Center wären die KP sonst wieder voll)
-            HpBar {
-                visible: !tile.mon.egg && !tile.dead
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.margins: 10
-                mon: tile.mon
-            }
-            Label {
-                visible: tile.dead
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.margins: 12
-                text: tile.dead ? "Gestorben mit Lv " + tile.death.level : ""
-                font.pixelSize: 12
-                font.italic: true
-                color: Theme.tint(Theme.muted, Theme.deadRed, 0.35)
-                wrapMode: Text.WordWrap
-            }
-        }
-    }
-
     // ── Platz in einer Box ──
     component BoxCell: AbstractButton {
         id: cell
@@ -377,89 +275,6 @@ Page {
                 mon: cell.mon || ({})
                 scaleFactor: 1
             }
-        }
-    }
-
-    // ── Bausteine ──
-    // Kleines Pokémon-Symbol (40 × 30, nur ganze Vielfache). Form ohne eigenes Symbol → Grundform.
-    component MonIcon: Image {
-        id: icon
-        property var mon: ({})
-        property int scaleFactor: 2
-        property bool grey: false
-        width: 40 * scaleFactor
-        height: 30 * scaleFactor
-        smooth: false
-        fillMode: Image.PreserveAspectFit
-        source: Theme.iconUrl(mon.sprite || mon.species)
-        onStatusChanged: if (status === Image.Error && String(source) !== String(Theme.iconUrl(mon.species))) source = Theme.iconUrl(mon.species)
-        layer.enabled: grey
-        layer.effect: MultiEffect { saturation: -1.0; brightness: -0.15 }
-    }
-
-    component GenderMark: Label {
-        property int gender: 2
-        visible: gender !== 2
-        text: gender === 1 ? "♀" : "♂"
-        font.pixelSize: 14
-        font.weight: Font.Bold
-        color: gender === 1 ? "#ff7eb0" : "#6cb6ff"
-    }
-
-    component StatusBadge: Rectangle {
-        property string label
-        visible: label !== ""
-        implicitWidth: badgeText.implicitWidth + 10
-        implicitHeight: 17
-        radius: 5
-        color: Theme.tint(Theme.window, Theme.statusColor(label), 0.75)
-        Label {
-            id: badgeText
-            anchors.centerIn: parent
-            text: parent.label
-            font.pixelSize: 10
-            font.weight: Font.Black
-            color: "#ffffff"
-        }
-    }
-
-    component HpBar: ColumnLayout {
-        id: hpBar
-        property var mon: ({})
-        readonly property real ratio: mon.maxHp > 0 ? Math.max(0, Math.min(1, mon.hp / mon.maxHp)) : 0
-        spacing: 3
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 6
-            Label {
-                text: "KP"
-                font.pixelSize: 10
-                font.weight: Font.Black
-                color: Theme.muted
-            }
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: 8
-                radius: 4
-                color: Theme.tint(Theme.bg, "#000000", 0.25)
-                border.color: Theme.line
-                border.width: 1
-                Rectangle {
-                    x: 1; y: 1
-                    height: parent.height - 2
-                    width: Math.max(hpBar.ratio > 0 ? 4 : 0, (parent.width - 2) * hpBar.ratio)
-                    radius: 3
-                    color: Theme.hpColor(hpBar.ratio * 100)
-                }
-            }
-        }
-        Label {
-            Layout.alignment: Qt.AlignRight
-            text: (hpBar.mon.hp ?? 0) + " / " + (hpBar.mon.maxHp ?? 0)
-            font.pixelSize: 12
-            font.weight: Font.Bold
-            font.family: "Consolas"
-            color: hpBar.mon.fainted ? Theme.tint(Theme.window, Theme.faintRed, 0.9) : Theme.text
         }
     }
 
