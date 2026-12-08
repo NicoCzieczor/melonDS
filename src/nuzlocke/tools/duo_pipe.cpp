@@ -30,6 +30,7 @@
 
 #include "nuzlocke/core/duo_client.h"
 #include "nuzlocke/core/game_data.h"
+#include "nuzlocke/core/hub_views.h"
 #include "nuzlocke/core/log.h"
 #include "nuzlocke/core/run_state.h"
 #include "nuzlocke/core/save_block.h"
@@ -287,4 +288,93 @@ int duoPipe(const GameData& data, const char* store, const char* savFile)
         flush();
     }
     return 0;
+}
+
+// ── Vorschau für Bildschirmfotos (7e2): beide Seiten aus einer .sav ──────────────────────────────────────────────
+// nuzlocke_check <daten> duo-preview <.sav> <aus.json> [befehle …]
+// Platz 1 = Spielstand („du“), Platz 2 = derselbe Spielstand als „Testpartner“ (11111/22222, wie duo-partner --other).
+// Befehle ändern den Partner (Team-Platz 1–6): box3 dead2 release4 shiny5 revive2; mit „my“ davor die eigene Seite
+// (mydead1). Ergebnis { status, mySlot, shared } – PokeHubEmu rechnet im Foto-Modus daraus Seite und Paare und
+// führt Paar-Knöpfe darauf aus (POKEHUB_SHOT_DUO=<aus.json>, statt der echten Verbindung).
+int duoPreview(const GameData& data, const char* savFile, const char* outFile, int argc, char** argv)
+{
+    std::ifstream in(savFile, std::ios::binary);
+    const std::vector<uint8_t> file((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const auto blocks = findSaveFileBlocks(file.data(), file.size());
+    if (!blocks)
+    {
+        std::cerr << "Spielstand nicht lesbar: " << savFile << "\n";
+        return 2;
+    }
+    const SaveContents live = readSaveBlocks(data, file.data() + blocks->general, file.data() + blocks->storage);
+    duo::Side me = duo::buildSide(live, nullptr);
+    duo::Side partner = me;
+    {
+        const std::string oldTail = "-" + std::to_string(partner.tid) + "-" + std::to_string(partner.sid);
+        partner.tid = 11111;
+        partner.sid = 22222;
+        partner.name = "Testpartner";
+        const std::string newTail = "-11111-22222";
+        for (duo::Mon& m : partner.mons)
+        {
+            const size_t p = m.key.find(oldTail);
+            if (m.own && p != std::string::npos)
+                m.key.replace(p, oldTail.size(), newTail);
+        }
+    }
+
+    for (int i = 0; i < argc; i++)
+    {
+        std::string cmd = argv[i];
+        duo::Side* side = &partner;
+        if (cmd.rfind("my", 0) == 0)
+        {
+            side = &me;
+            cmd = cmd.substr(2);
+        }
+        const size_t digit = cmd.find_first_of("0123456789");
+        if (digit == std::string::npos)
+            continue;
+        const std::string what = cmd.substr(0, digit);
+        const int slot = std::atoi(cmd.c_str() + digit) - 1;
+        duo::Mon* m = nullptr;
+        int n = 0;
+        for (duo::Mon& x : side->mons)
+            if (x.area == "team" && n++ == slot)
+                m = &x;
+        if (!m)
+            continue;
+        if (what == "dead")
+        {
+            m->fate = "dead";
+            m->deathLevel = m->level;
+            m->deathMs = 1800000000000LL + i;
+            m->hp = 0;
+        }
+        else if (what == "box")
+        {
+            m->area = "box";
+            m->box = 0;
+            m->slot = 29;
+        }
+        else if (what == "release")
+        {
+            m->fate = "gone";
+            m->area = "none";
+        }
+        else if (what == "shiny")
+            m->shiny = true;
+    }
+
+    duo::Shared shared;
+    shared.sides[0] = me;
+    shared.sides[1] = partner;
+    const json status = {{"state", "online"}, {"busy", ""}, {"error", ""}, {"code", "VORSCH"}, {"lastCode", "VORSCH"},
+                         {"slot", 1}, {"partnerOnline", true}, {"pending", false}};
+    // Die App rechnet daraus Seite und Paare selbst (und kann Paar-Knöpfe in der Vorschau ausführen)
+    const json result = {{"status", status}, {"mySlot", 1}, {"shared", duo::sharedToJson(shared)}};
+    std::ofstream o(outFile, std::ios::binary);
+    o << result.dump();
+    std::cout << "Vorschau geschrieben: " << outFile << " (" << views::duoLinks(data, shared, 1)["todo"] << " offen)\n";
+    return o ? 0 : 1;
 }

@@ -8,6 +8,7 @@
 #include "nuzlocke/desktop/PokeHubData.h"
 #include "nuzlocke/desktop/PokeHubDuo.h"
 #include "nuzlocke/desktop/PokeHubJson.h"
+#include "nuzlocke/core/duo_state.h"
 #include "nuzlocke/core/game_data.h"
 #include "nuzlocke/core/games.h"
 #include "nuzlocke/core/hub_views.h"
@@ -24,6 +25,7 @@
 
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QFile>
 #include <QGuiApplication>
 #include <QQmlEngine>
 #include <QTimer>
@@ -35,6 +37,13 @@ using pokehub::toVariantMap;
 namespace {
 QString qs(const std::string& s) { return QString::fromStdString(s); }
 } // namespace
+
+struct PokeHubBridge::DuoPreview
+{
+    nlohmann::json status;
+    int mySlot = 1;
+    nuzlocke::duo::Shared shared;
+};
 
 PokeHubBridge::PokeHubBridge(QObject* parent) : QObject(parent)
 {
@@ -71,6 +80,38 @@ void PokeHubBridge::pollLive()
 
 void PokeHubBridge::pollDuo()
 {
+    // Foto-Modus: Duo-Vorschau aus einer Datei statt der echten Verbindung (nuzlocke_check … duo-preview, scripts/shot.sh)
+    static const QString previewFile = qEnvironmentVariable("POKEHUB_SHOT_DUO");
+    if (!previewFile.isEmpty())
+    {
+        if (!duoPreview)
+        {
+            duoPreview = std::make_shared<DuoPreview>();
+            QFile f(previewFile);
+            const nlohmann::json j = f.open(QIODevice::ReadOnly)
+                ? nlohmann::json::parse(f.readAll().toStdString(), nullptr, false) : nlohmann::json();
+            if (j.is_object())
+            {
+                duoPreview->status = j.value("status", nlohmann::json::object());
+                duoPreview->mySlot = j.value("mySlot", 1);
+                if (auto sh = nuzlocke::duo::sharedFromJson(j.value("shared", nlohmann::json())))
+                    duoPreview->shared = *sh;
+            }
+        }
+        const nuzlocke::GameData* d = data();
+        if (d && (duoPreviewSeen != duoPreviewRev || rev != duoDataRev))
+        {
+            duoPreviewSeen = duoPreviewRev;
+            duoDataRev = rev;
+            const DuoPreview& p = *duoPreview;
+            duoMap = toVariantMap(views::duoPage(*d, p.status, p.shared, p.mySlot, nullptr));
+            duoLinksVar = pokehub::toVariant(views::duoLinks(*d, p.shared, p.mySlot));
+            emit duoChanged();
+            emit duoLinksChanged();
+        }
+        return;
+    }
+
     PokeHubDuo* duo = PokeHubDuo::instance();
     const nuzlocke::GameData* d = data();
     if (!duo || !d)
@@ -101,18 +142,41 @@ void PokeHubBridge::duoClearError() { if (PokeHubDuo* duo = PokeHubDuo::instance
 
 bool PokeHubBridge::duoLinkAction(const QString& act, const QString& a, const QString& b)
 {
+    if (duoPreview)   // Foto-Modus: auf dem Vorschau-Stand ausführen
+    {
+        const auto edit = nuzlocke::duo::linkAction(duoPreview->shared, act.toStdString(), a.toStdString(), b.toStdString());
+        nuzlocke::Log::write("Vorschau: Paar " + act.toStdString() + " " + a.toStdString() + " " + b.toStdString()
+                             + (edit ? "" : " – abgelehnt"));
+        if (!edit)
+            return false;
+        duoPreview->shared.pins = edit->pins;
+        duoPreview->shared.locks = edit->locks;
+        duoPreviewRev++;
+        pollDuo();
+        return true;
+    }
     PokeHubDuo* duo = PokeHubDuo::instance();
     return duo && duo->linkAction(act, a, b);
 }
 
 bool PokeHubBridge::duoFateAction(const QString& act, const QString& a, const QString& b)
 {
+    if (duoPreview)
+    {
+        nuzlocke::Log::write("Vorschau: Tod " + act.toStdString() + " " + a.toStdString() + " " + b.toStdString());
+        return true;
+    }
     PokeHubDuo* duo = PokeHubDuo::instance();
     return duo && duo->fateAction(act, a, b);
 }
 
 QVariantMap PokeHubBridge::duoPick(const QString& key) const
 {
+    if (duoPreview)
+    {
+        const nuzlocke::GameData* d = data();
+        return d ? toVariantMap(views::duoPick(*d, duoPreview->shared, duoPreview->mySlot, key.toStdString())) : QVariantMap();
+    }
     PokeHubDuo* duo = PokeHubDuo::instance();
     const nuzlocke::GameData* d = data();
     return duo && d ? toVariantMap(duo->host().pick(*d, key.toStdString())) : QVariantMap();

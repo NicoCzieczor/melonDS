@@ -811,7 +811,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 | **4 Events** ✓ | `tracker`, `run_state`, `events.jsonl`, Fang/Tod/Entwicklung/Ei/Verschwunden; Tot-Markierung, Level-Cap, Seite „Verlauf“ | Fang auf Route X erscheint automatisch mit richtigem Ort; K.O. bleibt nach Pokémon-Center tot |
 | **5 Live-Seiten (Windows)** ✓ (Run-Seite + Story-Marker 06.12.; Nachspiel gestrichen) | Run-Seite: nächster Kampf + Cap, Orden, Bilanz, 28 Story-Kämpfe als „Weg“, Friedhof (Nico 03./04.12.2026: **keine Routenliste** – ans Ende, Phase 8); Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
 | **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** ✓ (getestet) PokéHub als Vollbild über dem Spiel + Pokéball-Knopf/Controller-Taste, Startseite · **6f** Nachschlage-Seiten (6f1 ✓ Typen, 6f2 ✓ Pokédex + Pokémon, 6f3 ✓ Fangrate + Schaden) · **6g** ✓ Live-Seiten (6g1 Team + Boxen, 6g2 Run + Verlauf, 6g3 Daten aus dem Spiel/ROM mit Schalter) · **6h** ✓ In-App-Update (0.6.1/0.6.2, 07.12.): Versionsvergleich repariert, Release = Version hochzählen, App aktualisiert sich selbst (7) · **6i** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
-| **7 Duo live** (Plan 07.12.2026, `C:\Users\Cziec\.claude\plans\glittery-sauteeing-candle.md`) | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod. **7a** ✓ (07.12.) Kern `soul_link` (Port Hub) + `duo_state` (Seite, prüfen, zusammenführen) · **7b** ✓ (gebaut 07.12., echt gegen Supabase geprüft) Kern `duo_client` (Protokoll als Zustandsautomat ohne Netz: Auth, RPCs, Realtime mit Broadcast für KP) + Node-Testpartner · **7c** ✓ (07.12., getestet) Android Transport (OkHttp) + Duo-Seite Teil 1 (verbinden, beide Teams live) · **7d** ✓ (08.12., getestet) Android Paare, Warnungen, Partner wählen, Shiny (7d1 Anzeige, 7d2 Bedienen + Tod = Tod, 7d3 Shiny-Zusatzlink + Reiter Team/Box/Friedhof/Offen) · **7e** Windows (Qt WebSockets, `DuoPage.qml`) · **7f** Abnahme beide, Release 0.7.0 | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten; KP im Kampf ≤ 1 s beim Partner |
+| **7 Duo live** (Plan 07.12.2026, `C:\Users\Cziec\.claude\plans\glittery-sauteeing-candle.md`) | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod. **7a** ✓ (07.12.) Kern `soul_link` (Port Hub) + `duo_state` (Seite, prüfen, zusammenführen) · **7b** ✓ (gebaut 07.12., echt gegen Supabase geprüft) Kern `duo_client` (Protokoll als Zustandsautomat ohne Netz: Auth, RPCs, Realtime mit Broadcast für KP) + Node-Testpartner · **7c** ✓ (07.12., getestet) Android Transport (OkHttp) + Duo-Seite Teil 1 (verbinden, beide Teams live) · **7d** ✓ (08.12., getestet) Android Paare, Warnungen, Partner wählen, Shiny (7d1 Anzeige, 7d2 Bedienen + Tod = Tod, 7d3 Shiny-Zusatzlink + Reiter Team/Box/Friedhof/Offen) · **7e** ✓ (08.12., getestet) Windows: Kern `duo_host`, `PokeHubDuo` (Qt WebSockets), `DuoPage.qml` mit allen Reitern + Schublade (7e1, 7e2) · **7f** Abnahme beide, Release 0.7.0 | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten; KP im Kampf ≤ 1 s beim Partner |
 | **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf) **+ gesperrte Familien nach Nicos Regeln (10.1), subtil im Overlay** (≈ 3–4 Schritte; Nico fand die Idee gut, 07.12.), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
 
 **Forschungsnotizen** (hier eintragen, was im RAM gefunden wurde – mit Spielversion/Sprache und Methode):
@@ -878,8 +878,16 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 08.12.2026, ≈ 16:30 – 7e1 FERTIG, Nicos Test bestanden („Der Test ging gut“), committet + gepusht**
-  (Hashes unter „Git“). **Als Nächstes: 7e2** (direkt bauen, Plan steht). Bisheriger Eintrag:
+- **Stand 08.12.2026, ≈ 17:30 – Block 7e FERTIG.** Nicos Test 7e2 bestanden („Jo hat gepasst“), Desktop committet +
+  gepusht (Hash unter „Git“), Android unverändert. **Als Nächstes: 7f** – Abnahme mit dem Freund (beide Apps in einer
+  Session, echte Spielstände), danach Release 0.7.0 (Android: Version + `.github/pokehub-release.md`). Vorher Nico
+  fragen, wann der Freund Zeit hat; evtl. Anleitung für den Freund als Text zum Reinkopieren (wie 6i).
+- **(Vorher) 7e2 gebaut, per Vorschau von mir geprüft, wartet auf Nicos Test** (Testanleitung
+  7e2 unten, Details „Was gebaut ist (Phase 7)“ → 7e2). Nur Desktop (QML, Bridge, Prüfwerkzeug), Kern unverändert →
+  Android nicht betroffen. Nichts committet. Nach Nicos OK: Desktop committen + pushen → **7e fertig**, dann 7f
+  (Abnahme mit dem Freund, Release 0.7.0) – Nico fragen, wann der Freund Zeit hat.
+- **(Vorher) Stand 08.12.2026, ≈ 16:30 – 7e1 FERTIG, Nicos Test bestanden („Der Test ging gut“), committet + gepusht**
+  (Desktop `fb4472ba`, Android `cd6c8e51`, kein Release). **Als Nächstes: 7e2** (direkt bauen, Plan steht). Bisheriger Eintrag:
 - **(Vorher) 7e1 gebaut, von mir geprüft, wartet auf Nicos Test** (Testanleitung 7e1 unten,
   Details „Was gebaut ist (Phase 7)“ → 7e1). Nico hat den Plan abgesegnet („Ok“). Kurz: Kern `duo_host` (Duo-
   Verdrahtung aus Android in den Kern), Android darauf umgestellt (im AVD gegen den Testpartner geprüft: Live-KP,
@@ -1217,10 +1225,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), Branch `master`, auf GitHub bis `a58b59cf` (7d2+7d3 Duo-Reiter, Version weiter 0.6.3). Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano), Branch `master`, auf GitHub bis `cd6c8e51` (7e1 Duo aus dem Kern, Version weiter 0.6.3). Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `eca9360c` („PokéHub 7d2+7d3: Soul-Link bedienen, Tod = Tod, Shiny-Zusatzlink …“, inkl. `docs/CLAUDE.md`). **Commit + Push ohne Rückfrage**
+  Auf GitHub bis `fb4472ba` („PokéHub 7e1: Duo unter Windows …“, inkl. `docs/CLAUDE.md`). **Commit + Push ohne Rückfrage**
   (Abschnitt 2, außer Zerstörerischem).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
@@ -1685,7 +1693,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     Seite nach 2 s beim anderen, KP im Kampf alle 2 s live beim Partner, Verlassen – alles ok. Dabei ≈ 4 anonyme
     Test-Nutzer angelegt (auch durch curl-/Node-Proben beim 526).
 
-- **7e1 (08.12.2026, nachmittags; Kern + Android-Umbau + Windows, nicht committet):**
+- **7e1 (08.12.2026, nachmittags; Kern + Android-Umbau + Windows, getestet, `fb4472ba`/`cd6c8e51`):**
   - Kern `core/duo_host.{h,cpp}` (`duo::Host`): Client + `tick(now, Session*, Original-Daten, Spielcode)` (eigene Seite
     nur bei `Live` + `ticking` + Platin, dann `soulLinkTick` außerhalb der Sperre), Netz-Eingaben, Bedienung,
     `linkAction`, `fateAction(…, Session*)`, Ansichten `page`/`linksRevision`/`links`/`pick` (nlohmann::json, Zwischen-
@@ -1710,6 +1718,38 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 - **Ablauf Probelauf Windows-Duo (ohne Spiel):** `SHOT_APPDATA=$SP/appdata SHOT_CLICKS="206,303@2500" SHOT_DELAY=8000
   scripts/shot.sh … duo '{}'` → Log „Duo: in Session XXXXXX“; Testpartner beitreten lassen; zweiter Lauf mit gleichem
   `SHOT_APPDATA` setzt die Session fort und zeigt das Partner-Team.
+
+- **7e2 (08.12.2026, abends; nur Desktop, getestet, committet):**
+  - `DuoPage.qml` nach Android `DuoLinks.kt`: Reiter Box (Raster 4 Spalten aus `PairTile`, nach Boxen, „N nicht im
+    Run“ mit „Zurückholen“), Friedhof (`GraveTile` 3 Spalten, „Ohne Partner gestorben“), Offen (`IssueCard` mit
+    Knopf + „Anders …“, „Zu prüfen“ mit `CheckRow` + „✓ Passt“). Paar-Schublade `pairSheet` (Popup wie Team-Details,
+    `slide`): Zeilen per id (neuester Stand, sonst Schnappschuss), Knöpfe aus `acts` (Rückfrage an Stelle des
+    Knopfs, „Als tot markieren“ je Pokémon nur einmal), „Im Pokédex ansehen“ bei Team-Kacheln, `PickPartner`
+    (`Hub.duoPick`, Shiny-Rückfrage, „Zurück“/„Ohne Partner lassen“). Team-Kachel → Schublade mit allen Zeilen.
+    Raster: letzte Zeile mit unsichtbaren Platzhaltern auffüllen (feste Breite per `preferredWidth` ließ den
+    Hintergrund verschwinden). Bausteine `DashedFrame`, `SecHead` (`rightText` – `right` ist eine Item-Eigenschaft),
+    `PairChip`, `EmptySlot`, `PairBody`, `SrcBadge`, `TileMon`, `PillButton`, `SmallButton`, `TextAction`,
+    `SheetButton`.
+  - **Duo-Vorschau für Fotos:** `nuzlocke_check <daten> duo-preview <.sav> <aus.json> [dead3 shiny5 box2 mydead1 …]`
+    (Platz 1 = .sav, Platz 2 = dieselbe .sav als Testpartner 11111/22222; Befehle ändern den Partner, `my…` die eigene
+    Seite; Plätze 1–6 der **aktuellen** Team-Reihenfolge) → `{status, mySlot, shared}`.
+    `SHOT_DUO=<aus.json> scripts/shot.sh … duo '{}'` → Bridge rechnet Seite + Paare daraus, `duoLinkAction` und
+    `duoPick` laufen auf dem Vorschau-Stand (Tod-Knöpfe nur Log) → Bedienung per `SHOT_CLICKS` prüfbar.
+    Koordinaten (412 × 860): Reiter Team 66 · Box 160 · Friedhof 252 · Offen 340 (y 147).
+
+### Testanleitung 7e2 (für Nico, Windows + Terminal, ≈ 10 min)
+1. `scripts\start-pokehub-test.cmd` → Testspiel → „Weiter“ → Strg+P → Duo → „Session erstellen“.
+2. Terminal in `melonDS`: `node tools/pokehub/duo-partner.mjs --join CODE --other --sav ../testspiel/sicherung-56h-champ.sav`
+3. Im Terminal nacheinander `dead 3`, `shiny 5`, `box 2`.
+4. **Offen:** „Kein Paar im Team“ (Rossana + Rossana ✦) mit „Verknüpfen“ / „Anders …“, „Partner nicht im Team“
+   (Mamutel), darunter „Zu prüfen“. Bei einem Paar „✓ Passt“ → verschwindet aus der Liste. Dann bei Rossana
+   „Verknüpfen“ → Kasten weg, Rossana hat im Team-Reiter die goldene Kette.
+5. **Friedhof:** Groudon-Paar → anklicken → „Tod zurücknehmen“ → Rückfrage → „Zurücknehmen“ → beide leben wieder
+   (Terminal: „Tod vom Partner zurückgenommen“).
+6. **Box:** Raster ansehen, eine Kachel anklicken → „Partner ändern“ → Liste → „Zurück“. „Trennen“ → beide ohne
+   Partner, dann „Automatisch“ → wieder verknüpft.
+7. **Team:** deine Mamutel-Kachel anklicken → Schublade mit dem Paar + „Im Pokédex ansehen“.
+8. Aufräumen: ⋯ → „Session verlassen“, im Terminal `quit`.
 
 ### Testanleitung 7e1 (für Nico, Windows + Terminal, ≈ 10 min)
 1. Im Explorer `C:\dev\pokehub\melonDS\scripts\start-pokehub-test.cmd` doppelklicken (Test-Starter: eigene Run-/

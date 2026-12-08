@@ -184,6 +184,10 @@ private:
     int liveRev = 0;
     int liveDataRev = -1;
 
+    // Foto-Modus (POKEHUB_SHOT_DUO): geteilter Stand aus einer Datei statt der echten Verbindung
+    struct DuoPreview;
+    std::shared_ptr<DuoPreview> duoPreview;
+    int duoPreviewRev = 0, duoPreviewSeen = -1;
     // Duo (nur bei neuer Revision oder anderen Daten neu umgewandelt)
     QVariantMap duoMap;
     QVariant duoLinksVar;
