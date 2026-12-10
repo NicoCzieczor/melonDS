@@ -19,17 +19,17 @@ Page {
     // Eintrag: { type, name, sub, species, time (Spielzeit „h:mm“), chapter, badge }
     readonly property var entries: previewLog || Hub.runLog || []
     readonly property var shown: entries.filter(e => page.filter === "all" || e.type !== "level").slice().reverse()
-    readonly property var major: ["catch", "starter", "gift", "egg", "hatch", "evolve", "death", "revive", "badge"]
+    readonly property var major: ["catch", "starter", "gift", "egg", "hatch", "evolve", "death", "revive", "badge", "missed"]
 
     function typeColor(t) {
         return t === "catch" || t === "starter" ? "#50e880" : t === "gift" || t === "egg" || t === "hatch" ? Theme.accent
-             : t === "evolve" ? "#a78bfa" : t === "death" ? "#e0566a" : t === "revive" ? "#40c8cc"
+             : t === "evolve" ? "#a78bfa" : t === "death" ? "#e0566a" : t === "missed" ? Theme.warning : t === "revive" ? "#40c8cc"
              : t === "badge" ? "#e8c547" : "#8899cc"
     }
     function typeLabel(t) {
         return ({ start: "Start", catch: "Gefangen", starter: "Starter", gift: "Erhalten", egg: "Ei", hatch: "Geschlüpft",
                   evolve: "Entwickelt", death: "Tot", revive: "Zurückgenommen", badge: "Orden", level: "Level",
-                  gone: "Verschwunden", rewind: "Savestate" })[t] || t
+                  gone: "Verschwunden", rewind: "Savestate", missed: "Verpasst" })[t] || t
     }
 
     Flickable {

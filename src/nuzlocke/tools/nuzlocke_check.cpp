@@ -1099,6 +1099,21 @@ static int checkEncounterRules(const GameData& data, const char* dir)
     expect(ev.blocked.count(136) && !ev.blocked.count(133), "Flamara gefangen → Flamara gesperrt, Evoli noch frei");
     expect(state("Route 210") == "gefangen" && route("Route 210").encounter < 0, "Route 210: vor der App gefangen (Fangort)");
     expect(state("Route 211") == "offen", "Route 211: offen");
+    // Verlauf: verpasste Erstbegegnungen als eigener Eintrag, in Zeitreihenfolge
+    {
+        RunState withLog = run;
+        RunLogEntry catchBidiza;
+        catchBidiza.type = "catch"; catchBidiza.id = bidiza; catchBidiza.species = 399; catchBidiza.level = 5;
+        catchBidiza.playTime = run.mons.at(bidiza).firstSeenPlayTime;
+        withLog.log.push_back(catchBidiza);
+        const views::json log = views::runLog(data, &withLog);
+        std::vector<std::string> types;
+        for (const auto& x : log) types.push_back(x["type"].get<std::string>());
+        const bool order = log.size() == 3 && types[0] == "missed" && types[1] == "catch" && types[2] == "missed";
+        expect(order && log[0]["sub"].get<std::string>().find("Route 201 · geflohen") != std::string::npos
+                   && log[1]["sub"].get<std::string>().find("Erstbegegnung") != std::string::npos,
+               "Verlauf: Verpasst (Route 201), Fang Bidiza mit „Erstbegegnung“, Verpasst (Route 208) – " + log.dump().substr(0, 120));
+    }
     // Vor der App erledigt (Grundstand mit Fangort Route 221), danach ein Wildkampf dort verloren → zählt nicht, nichts gesperrt
     {
         RunState r2 = run;
