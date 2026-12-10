@@ -977,6 +977,180 @@ static int checkRun(const GameData& data, const char* dir)
     return fails ? 1 : 0;
 }
 
+// Erstbegegnungen und gesperrte Familien (encounters.h, Regeln CLAUDE.md 10.1) an einem ausgedachten Run.
+// Mit Fixtures zusätzlich: Urteil über den laufenden Kampf aus Nicos Kampf-Dump.
+static int checkEncounterRules(const GameData& data, const char* dir)
+{
+    int fails = 0;
+    auto expect = [&](bool ok, const std::string& what) {
+        std::cout << (ok ? "  ok      " : "  FEHLER  ") << what << "\n";
+        fails += !ok;
+    };
+    // Familien aus den Daten
+    const Families fams(data);
+    auto famOf = [&](int s) { return fams.of(s); };
+    expect(famOf(280) && famOf(280) == famOf(475) && famOf(280)->branched && famOf(280)->ends.size() == 2,
+           "Trasla–Galagladi eine verzweigte Familie mit 2 Endstufen");
+    expect(famOf(133) && famOf(133)->eevee && famOf(133)->ends.size() == 7, "Evoli: 7 Entwicklungen");
+    expect(famOf(236) && famOf(236)->ends.size() == 3, "Rabauz: 3 Endstufen");
+    expect(famOf(396) && !famOf(396)->branched && famOf(396)->members.size() == 3, "Staralili: 3 Stufen, unverzweigt");
+    expect(famOf(25) == famOf(172) && famOf(25) == famOf(26), "Pichu, Pikachu, Raichu eine Familie");
+
+    const int TID = 13706, SID = 52857;
+    auto id = [&](uint32_t pid) {
+        char b[48];
+        std::snprintf(b, sizeof b, "%x-%d-%d", pid, TID, SID);
+        return std::string(b);
+    };
+    RunState run;
+    run.name = "Nico"; run.tid = TID; run.sid = SID;
+    long long t = 100;
+    auto enc = [&](int loc, int species, const std::string& result, const std::string& kind = "wild", bool shiny = false, uint32_t pid = 0) {
+        RunEncounter e;
+        e.playTime = t++;
+        e.loc = loc;
+        e.kind = kind;
+        e.result = result;
+        e.foes.push_back({id(pid ? pid : uint32_t(0x10000 + run.encounters.size())), species, 0, 5, shiny});
+        run.encounters.push_back(e);
+        return e.foes[0].id;
+    };
+    auto got = [&](const std::string& key, int species, MonOrigin origin = MonOrigin::Catch, int met = 0) {
+        RunMon m;
+        m.id = key; m.species = m.firstSpecies = species; m.level = 5; m.origin = origin; m.met = met;
+        m.firstSeenPlayTime = t++;
+        run.mons[key] = m;
+    };
+    auto die = [&](const std::string& key) {
+        RunMon& m = run.mons[key];
+        m.fate = MonFate::Dead; m.deathPlayTime = t++; m.deathSpecies = m.species; m.deathLevel = m.level;
+    };
+    auto routeIdx = [&](const std::string& name) {
+        for (size_t i = 0; i < data.routes.size(); i++) if (data.routes[i].name == name) return int(i);
+        return -1;
+    };
+
+    got(id(1), 390, MonOrigin::Starter, 16);                     // Starter Panflam
+    enc(16, 396, "fled");                                         // Route 201: Staralili geflohen → verpasst
+    enc(16, 399, "captured");                                     // Route 201: danach egal
+    enc(17, 399, "win", "double");                                // Route 202: Doppelkampf zählt nicht
+    const std::string bidiza = enc(17, 399, "captured");          // Route 202: Bidiza gefangen
+    got(bidiza, 399);
+    enc(18, 400, "win");                                          // Route 203: Bidifas = Dupe von Bidiza → Reroll
+    enc(18, 403, "win", "wild", true);                            // Route 203: Shiny Sheinux zählt nicht
+    const std::string zubat = enc(18, 41, "captured");            // Route 203: Zubat zählt, gefangen
+    got(zubat, 41);
+    die(zubat);                                                   // Zubat stirbt → Familie weg
+    enc(50, 480, "captured", "static");                           // Kraterberg: Static zählt nicht
+    // Verzweigt: Trasla gefangen (Route 204), lebt → Gardevoir Dupe; stirbt → Trasla/Kirlia weg, eine Endstufe frei
+    const std::string trasla = enc(19, 280, "captured");
+    got(trasla, 280);
+    EncounterEval mid = evaluateEncounters(data, run);
+    expect(mid.blocked.count(282) && mid.blocked.at(282).rfind("Dupe", 0) == 0, "Trasla lebt → Gardevoir ist Dupe");
+    die(trasla);
+    mid = evaluateEncounters(data, run);
+    expect(mid.blocked.count(280) && mid.blocked.count(281) && !mid.blocked.count(282) && !mid.blocked.count(475),
+           "Trasla tot → Trasla/Kirlia gesperrt, Gardevoir und Galagladi frei");
+    const std::string gardevoir = enc(20, 282, "captured");       // Route 205: Gardevoir genommen
+    got(gardevoir, 282);
+    // Rabauz tot → zwei von drei Endstufen frei
+    const std::string rabauz = enc(21, 236, "captured");          // Route 206
+    got(rabauz, 236);
+    die(rabauz);
+    const std::string kapoera = enc(22, 237, "captured");         // Route 207: Kapoera
+    got(kapoera, 237);
+    // Evoli verpasst (Route 208) → Glücksrad
+    enc(23, 133, "fled");
+    // Flamara gefangen (Route 209)
+    const std::string flamara = enc(24, 136, "captured");
+    got(flamara, 136);
+    // Vor der App gefangen (Grundstand) mit Fangort Route 210 → Ort gilt als erledigt
+    got(id(99), 63, MonOrigin::Baseline, 25);                     // Abra, Fangort Route 210
+
+    const EncounterEval ev = evaluateEncounters(data, run);
+    auto state = [&](const std::string& name) {
+        const int r = routeIdx(name);
+        return r < 0 ? std::string("?") : ev.routes[size_t(r)].state == RouteResult::Caught ? "gefangen"
+             : ev.routes[size_t(r)].state == RouteResult::Missed ? "verpasst" : "offen";
+    };
+    auto route = [&](const std::string& name) -> const RouteResult& { return ev.routes[size_t(routeIdx(name))]; };
+    expect(state("Route 201") == "verpasst" && route("Route 201").later == 1, "Route 201: verpasst, danach eine egal");
+    expect(ev.blocked.count(396) && ev.blocked.count(397) && ev.blocked.count(398)
+               && ev.blocked.at(398) == "Verpasst auf Route 201",
+           "Staralili-Familie gesperrt (Verpasst auf Route 201)");
+    expect(state("Route 202") == "gefangen" && route("Route 202").skipped.size() == 1
+               && route("Route 202").skipped[0].why == "Doppelkampf" && route("Route 202").monId == bidiza,
+           "Route 202: Doppelkampf übersprungen, Bidiza gefangen");
+    expect(state("Route 203") == "gefangen" && route("Route 203").skipped.size() == 2
+               && route("Route 203").skipped[0].why.find("Dupe") != std::string::npos && route("Route 203").skipped[1].why == "Shiny",
+           "Route 203: Dupe und Shiny übersprungen, Zubat zählt (" + state("Route 203") + ", "
+               + std::to_string(route("Route 203").skipped.size()) + " übersprungen: "
+               + (route("Route 203").skipped.empty() ? std::string() : route("Route 203").skipped[0].why) + ")");
+    expect(ev.blocked.count(41) && ev.blocked.at(41).rfind("Tod", 0) == 0 && ev.blocked.count(169),
+           "Zubat tot → Familie gesperrt (auch Iksbat): " + (ev.blocked.count(41) ? ev.blocked.at(41) : std::string()));
+    expect(state("Kraterberg") == "offen" && route("Kraterberg").skipped.size() == 1, "Kraterberg: Static zählt nicht");
+    expect(ev.blocked.count(475) && ev.blocked.count(282), "Gardevoir genommen → Galagladi gesperrt");
+    expect(ev.blocked.count(236) && !ev.blocked.count(106) && !ev.blocked.count(107) && ev.blocked.count(237) == 1,
+           "Rabauz tot, Kapoera genommen → Kicklee und Nockchan noch frei");
+    int wheelHits = 0;
+    for (int e : {134, 135, 136, 196, 197, 470, 471})
+        wheelHits += ev.wheel.count(e);
+    expect(state("Route 208") == "verpasst" && wheelHits == 1 && !ev.wheel.count(136), "Evoli verpasst → Glücksrad sperrt genau eine Entwicklung");
+    expect(ev.blocked.count(136) && !ev.blocked.count(133), "Flamara gefangen → Flamara gesperrt, Evoli noch frei");
+    expect(state("Route 210") == "gefangen" && route("Route 210").encounter < 0, "Route 210: vor der App gefangen (Fangort)");
+    expect(state("Route 211") == "offen", "Route 211: offen");
+    // Vor der App erledigt (Grundstand mit Fangort Route 221), danach ein Wildkampf dort verloren → zählt nicht, nichts gesperrt
+    {
+        RunState r2 = run;
+        RunMon m;
+        m.id = id(77); m.species = m.firstSpecies = 72; m.level = 30; m.origin = MonOrigin::Baseline; m.met = 36;
+        r2.mons[m.id] = m;
+        RunEncounter e;
+        e.playTime = t + 10; e.loc = 36; e.kind = "wild"; e.result = "fled";
+        e.foes.push_back({id(0x7777), 445, 0, 30, false});
+        r2.encounters.push_back(e);
+        const EncounterEval ev2 = evaluateEncounters(data, r2);
+        const RouteResult& rr = ev2.routes[size_t(routeIdx("Route 221"))];
+        expect(rr.state == RouteResult::Caught && rr.monId == m.id && rr.encounter < 0 && rr.later == 1 && !ev2.blocked.count(445),
+               "Vor der App erledigt: späterer Wildkampf zählt nicht, Knakrack nicht gesperrt");
+    }
+    // Gleiches Ergebnis bei gleicher Eingabe (Glücksrad fest)
+    const EncounterEval again = evaluateEncounters(data, run);
+    expect(again.wheel == ev.wheel && again.blocked == ev.blocked, "Auswertung ist fest (Glücksrad gleich)");
+    {
+        RunState back;
+        const bool ok = runFromJson(runToJson(run), back);
+        expect(ok && back.encounters.size() == run.encounters.size() && evaluateEncounters(data, back).blocked == ev.blocked,
+               "Begegnungen überstehen Speichern/Laden, gleiche Auswertung");
+    }
+
+    {
+        const views::json page = views::routes(data, &run, nullptr, nullptr);
+        const auto& rows = page["rows"];
+        const views::json* r202 = nullptr;
+        for (const auto& row : rows) if (row["name"] == "Route 202") r202 = &row;
+        expect(page["hasRun"] == true && page["counts"]["missed"] == 2 && rows.size() == data.routes.size()
+                   && r202 && (*r202)["state"] == "caught" && (*r202)["result"] == "gefangen" && (*r202)["mon"]["species"] == 399
+                   && (*r202)["skipped"].size() == 1 && page["blocked"].size() == ev.blocked.size() && page["battle"].is_null(),
+               "Ansicht routes: Zählung, Route 202 mit Bidiza, gesperrte Arten (" + page["counts"].dump() + ")");
+    }
+
+    if (dir)
+    {
+        const std::vector<uint8_t> ram = readFile((std::string(dir) + "/IMKAMPF.bin").c_str());
+        const auto cands = findBattles(ram.data(), ram.size(), findParties(ram.data(), ram.size()));
+        const LiveBattle* b = nullptr;
+        for (const auto& c : cands) if (c.active) b = &c.battle;
+        RunState empty;
+        const BattleVerdict v1 = b ? judgeBattle(data, evaluateEncounters(data, empty), *b) : BattleVerdict();
+        expect(v1.kind == BattleVerdict::Counts && v1.text == "Erstbegegnung Route 201 – zählt", "Kampf-Dump, leerer Run: " + v1.text);
+        const BattleVerdict v2 = b ? judgeBattle(data, ev, *b) : BattleVerdict();
+        expect(v2.kind == BattleVerdict::RouteDone, "Kampf-Dump, Route 201 erledigt: " + v2.text);
+    }
+    std::cout << (fails ? std::to_string(fails) + " FEHLER\n" : "Alles ok\n");
+    return fails ? 1 : 0;
+}
+
 // Kämpfe (battle.h): Nicos Kampf-Dumps vom 03.12.2026 der Reihe nach – zwei Wildkämpfe auf Route 201 (der zweite
 // endet mit Flucht, Ergebnis 5 im Rest der Struktur), dazu der Trainer-Dump (nur ein Rest, kein laufender Kampf).
 static int checkBattles(const GameData& data, const char* dir)
@@ -2232,6 +2406,8 @@ int main(int argc, char** argv)
         return checkTracker(*data, argc >= 4 ? argv[3] : nullptr);
     if (what == "run-test")
         return checkRun(*data, argc >= 4 ? argv[3] : nullptr);
+    if (what == "encounter-test")
+        return checkEncounterRules(*data, argc >= 4 ? argv[3] : nullptr);
     if (what == "kampf-test" && argc >= 4)
         return checkBattles(*data, argv[3]);
     if (what == "map-test")

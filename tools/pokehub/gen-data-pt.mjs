@@ -498,6 +498,34 @@ for (const name of lines(path.join(PRET, 'generated', 'map_headers.txt'))) {
 }
 if (maps[391]?.key !== 'route_219' || maps[342]?.key !== 'route_201') warn('Karten: Route 201/219 nicht an Nr. 342/391');
 
+// Orte für die Erstbegegnung (Phase 8, CLAUDE.md 10.1): Hub locations.js encounterList('platin') (Routen und Gebiete mit
+// Begegnungen) plus Orte mit wilden Pokémon, die dort als Stadt fehlen (Surfen/Angeln, z. B. Zweiblattdorf), einsortiert
+// nach der Hub-Spielreihenfolge LOCATION_ORDER. Je Ort die Fangort-Nummern (`locs`), über die Hub-Namen von
+// SaveViewer/main.js DUO_ROUTE_ALIAS.pt (wie duoRoute()). Orte ohne Fangort-Nummer (Starter, Sendeturm/Geschenk,
+// Wandernde Pokémon, Turm der Ruhenden – im Spiel „Route 209“) fallen weg; die Starter-Zeile macht die App selbst.
+const locCtx = { window: {} };
+vm.createContext(locCtx);
+vm.runInContext(fs.readFileSync(path.join(HUB, 'locations.js'), 'utf8'), locCtx);
+const HubLoc = locCtx.window.PokeHubLocations;
+const aliasSrc = fs.readFileSync(path.join(HUB, 'SaveViewer', 'main.js'), 'utf8').match(/DUO_ROUTE_ALIAS\s*=\s*\{\s*pt:\s*(\{[^}]*\})/);
+if (!aliasSrc) throw new Error('DUO_ROUTE_ALIAS.pt in SaveViewer/main.js nicht gefunden');
+const routeAlias = JSON.parse(aliasSrc[1].replace(/'/g, '"').replace(/,\s*\}/, '}'));
+const wildLocs = new Set(maps.filter(m => m.wild && m.loc).map(m => m.loc));
+const routeOf = {};   // Hub-Name → Fangort-Nummern
+metLocations['0'].forEach((e, i) => {
+  if (!e.de) return;
+  const name = routeAlias[e.de] || e.de;
+  (routeOf[name] = routeOf[name] || []).push(i);
+});
+const hubList = HubLoc.encounterList('platin');
+const extraNames = Object.keys(routeOf).filter(n => !hubList.includes(n) && routeOf[n].some(l => wildLocs.has(l)));
+const order = HubLoc.LOCATION_ORDER.platin;
+for (const n of extraNames) if (!order.includes(n)) warn(`Ort ${n} (wilde Pokémon) fehlt in Hub LOCATION_ORDER – hinten angehängt`);
+const inOrder = order.filter(n => hubList.includes(n) || extraNames.includes(n));
+const routeNames = [...inOrder, ...hubList.filter(n => !inOrder.includes(n)), ...extraNames.filter(n => !inOrder.includes(n))];
+const routes = routeNames.filter(n => routeOf[n]).map(name => ({ name, locs: routeOf[name] }));
+for (const l of wildLocs) if (!routes.some(r => r.locs.includes(l))) warn(`Fangort ${l} (${metLocations['0'][l].de}) hat wilde Pokémon, aber keinen Ort in der Liste`);
+
 // Level-Caps in Platin-Arenenreihenfolge (Werte, Typ, Top Vier aus Hub Duo/level-caps.js 'platin') mit deutschen Namen
 // (Hub RunDashboard/app.js, platin.de – gleiche Reihenfolge, über die englischen Namen geprüft).
 // Nächster Cap im Spiel = Eintrag Nr. „Anzahl Orden“ (die Arenen in Platin sind fest in dieser Reihenfolge).
@@ -619,9 +647,9 @@ const data = {
   gameName: 'Platin',
   generatedBy: 'tools/pokehub/gen-data-pt.mjs',
   types, typeChart, eggGroups, growthRates, expTables, natures, machines, tutors, items, abilities, moves, locations,
-  chars, metLocations, maps, levelCaps, fights, species,
+  chars, metLocations, maps, routes, levelCaps, fights, species,
 };
-const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'tutors', 'items', 'abilities', 'moves', 'locations', 'maps', 'levelCaps', 'fights', 'species']);
+const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'tutors', 'items', 'abilities', 'moves', 'locations', 'maps', 'routes', 'levelCaps', 'fights', 'species']);
 const list = (v, indent) => `[\n${v.map(x => indent + JSON.stringify(x)).join(',\n')}\n${indent.slice(2)}]`;
 const body = Object.entries(data).map(([k, v]) => {
   if (listKeys.has(k)) return `  ${JSON.stringify(k)}: ${list(v, '    ')}`;
