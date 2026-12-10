@@ -701,6 +701,11 @@ Für „Erstbegegnung automatisch“ (Phase 8). Die App **zeigt an, erzwingt nic
   Vorschlag für später: nur bei der Erstbegegnung einer neuen Route etwas zeigen (zählt / zählt nicht, weil gesperrt).
 - **Doppelkämpfe** (zwei Wilde, z. B. mit Begleiter im Gras): zählen nicht – „machen wir, sobald wir alleine
   herkommen können“. Die Erstbegegnung dieser Route ist dann die erste Einzel-Begegnung später.
+- **Shiny als erste Begegnung (Nico, 10.12.2026):** zählt als Erstbegegnung der Route – „Pech und Glück
+  zugleich“, der Partner steht dann direkt fest (Shiny-Link). Gilt auch aus gesperrter Familie; danach normaler
+  Fang (Dupe). **Großmoor** = ein Ort, nur die erste Begegnung zählt. **Verpasste Endstufe** einer verzweigten
+  Familie → allgemeine Regel, ganze Reihe weg (Ausnahme nur für den Stamm). **Rotom/Kryppuk** (kein Static-Bit im
+  Spiel) zählen wie normale Wildkämpfe – passt so.
 - **Shinys darf man immer fangen.** Im Soul Link darf ein Shiny **frei mit jedem Pokémon gelinkt** werden – aber
   **sobald der Link steht, nicht mehr ändern** → braucht in Phase 7 eine eigene Funktion (Partner frei wählen, dann
   festgeschrieben; Pins in 10 dafür sperren).
@@ -925,7 +930,11 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     im Log (`run-as … tail files/pokehub.log`) → Flucht = swipe 540,1690 250 ms (input tap ist zu kurz), dann A.
     `adb exec-out screencap` lieferte direkt nach dem AVD-Schnellstart nur Rot (App hing beim 1. Start) –
     `am force-stop` + neu starten half.
-  - **CI gesperrt (wichtig für Nico):** Weder `4ffb8cf9` (0.7.0) noch ein leerer Anstoß-Commit `0704e98e`
+  - **CI wieder an (Nico, 10.12. nachmittags):** GitHub hatte die Workflows des Forks automatisch deaktiviert
+    („Workflows on this fork have been disabled … to reduce wasted compute“), Nico hat sie wieder aktiviert. Danach
+    per `workflow_dispatch` (API, GCM-Token) den Release-Lauf auf `master` = `0704e98e` (0.7.0) gestartet.
+    **Merke:** Bei „keine Läufe, keine Check-Suite“ → Actions-Tab des Forks ansehen, nicht weiter pushen.
+  - **(Alt) CI gesperrt:** Weder `4ffb8cf9` (0.7.0) noch ein leerer Anstoß-Commit `0704e98e`
     (`commit-tree` direkt auf 0.7.0) bekamen einen Lauf. Mit Nicos gespeicherter Git-Anmeldung (GCM-Token, nur lokal
     benutzt, nirgends gespeichert) per API geprüft: `actions/permissions` = enabled, aber `workflow_dispatch` →
     **422 „Actions has been disabled for this repository.“** → Sperre von GitHub-Seite. **Nico: Actions-Tab im
@@ -942,8 +951,9 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     bei, `block 129` → Windows-Seite „Karpador: bei Testpartner: Test-Sperre“ (118 statt 117 gesperrt).
   - **8e Verlauf** (Desktop `c17769e6`, Android `475930d4` auf `phase8`): verpasste Erstbegegnungen als Karte
     „Verpasst“ (orange) an ihrer Zeit, gefangene mit „Erstbegegnung“ am Fang (`views::runLog`).
-  - **Nico ist zurück (10.12., nachmittags).** Als Nächstes: Nico testet Phase 8 (Testanleitung 8), klärt die
-    CI-Sperre und die offenen Regel-Annahmen (Abschnitt „Was gebaut ist (Phase 8)“ → „Annahmen“).
+  - **Nico ist zurück (10.12., nachmittags), testet gerade Phase 8** (Testanleitung 8, PokeHubEmu läuft bei ihm –
+    nicht anfassen, Linken scheitert solange mit „Permission denied“). Regeln geklärt (10.1). Nach seinem Test:
+    Release 0.7.0 prüfen (Lauf von `0704e98e`), dann `phase8` → `master` (Fast-Forward) + Version 0.8.0.
 - **Stand 08.12.2026, ≈ 17:30 – Block 7e FERTIG.** Nicos Test 7e2 bestanden („Jo hat gepasst“), Desktop `f7616d8c`
   committet + gepusht, Android unverändert (bis `cd6c8e51`). **Als Nächstes: 7f** – Abnahme mit dem Freund (beide Apps in einer
   Session, echte Spielstände), danach Release 0.7.0 (Android: Version + `.github/pokehub-release.md`). Vorher Nico
@@ -1584,11 +1594,13 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   Daten `routes[]` aus Hub `locations.js` `encounterList('platin')` + `LOCATION_ORDER`, Aliasse aus
   `SaveViewer/main.js` `DUO_ROUTE_ALIAS.pt` (per Regex), plus Städte mit wilden Pokémon (Zweiblattdorf, Ewigenau,
   Weideburg, Fleetburg, Sonnewik, Liga, Eiseninsel, Kühnheitsufer, See der Kühnheit, Trophäengarten).
-- **Annahmen, die Nico prüfen sollte** (10.1 sagt dazu nichts Eindeutiges): Shiny-Begegnung zählt nicht als
-  Erstbegegnung (frei); Safari (Großmoor) zählt normal; verpasste **Endstufe** einer verzweigten Familie sperrt die
-  ganze Familie; Starter belegt keinen Ort; Rotom (Alte Villa) und Kryppuk (Route 209) sehen aus wie normale
-  Wildkämpfe (kein Static-Bit) → würden die Erstbegegnung dort belegen. Doppelkampf = Bit „Doppel“ (auch mit
-  Begleiter). Gesperrte Familien gelten noch **nicht** über Duo für beide (kommt als nächster Schritt).
+- **Annahmen – von Nico am 10.12. geklärt** (10.1): Shiny als erste Begegnung zählt (8f geändert: vorher frei),
+  Großmoor ein Ort, verpasste Endstufe = ganze Reihe, Rotom/Kryppuk normal. Offen nur noch: Starter belegt keinen
+  Ort (Route 201 hat eigene Erstbegegnung). Doppelkampf = Bit „Doppel“ (auch mit Begleiter).
+- **8f** (Desktop `fb4a7106` Regel, `b865308b` Sparsuche; Android `bd79ca91`, `f4cb89b2` auf `phase8`): Shiny-Regel
+  (`counted`-Menge: als Erstbegegnung gefangene Shinys sind normale Fänge, spätere frei; `judgeBattle`: offener
+  Ort + Shiny → „zählt (Shiny ✦)“, erledigter Ort + Shiny → „darfst du trotzdem fangen“). `BattleWatch` sucht
+  außerhalb von Kämpfen nur, wenn sich die Team-Strukturen ändern (Fingerabdruck), im Kampf immer.
 - **Android:** `PokeHubAndroid` `battleRevision()`, `routesJson()` (Zwischenspeicher je Run-, Live-, Kampf-
   Revision), JNI + `PokeHubNative.battleRevision/routesJson`, `controller.routes` (LivePolling), `RoutesPage.kt`
   (`HubPage.ROUTES`, Symbol `pokehub_ic_routes`), `EncounterBadge` (eigener Takt 400 ms, auch bei geschlossenem
