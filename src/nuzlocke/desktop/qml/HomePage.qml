@@ -116,6 +116,12 @@ Page {
                     description: "Fänge, Tode und Entwicklungen dieses Runs."
                     onClicked: page.openPage("history", title, "4c")
                 }
+                MenuRow {
+                    iconSource: "qrc:/pokehub/icons/routes.svg"
+                    title: "Begegnungen"
+                    description: "Erstbegegnung je Route und gesperrte Arten."
+                    onClicked: page.openPage("routes", title, "8")
+                }
             }
 
             SectionLabel { text: "Soul Link" }

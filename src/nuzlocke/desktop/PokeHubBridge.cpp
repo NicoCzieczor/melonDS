@@ -66,6 +66,15 @@ void PokeHubBridge::pollLive()
         runDataRev = rev;
         runSession = session;
         runState = session ? session->run() : nullptr;
+        // Foto-Modus: Run aus einer Datei (POKEHUB_SHOT_RUN, scripts/shot.sh SHOT_RUN) – auf dem Titelbild gibt es keinen
+        static const QString previewRun = qEnvironmentVariable("POKEHUB_SHOT_RUN");
+        if (!runState && !previewRun.isEmpty())
+        {
+            QFile f(previewRun);
+            auto r = std::make_shared<nuzlocke::RunState>();
+            if (f.open(QIODevice::ReadOnly) && nuzlocke::runFromJson(f.readAll().toStdString(), *r))
+                runState = r;
+        }
         buildRunLog();
     }
     // Level-Cap hängt am Team (live) und an den Toten (Run)
@@ -74,6 +83,16 @@ void PokeHubBridge::pollLive()
         buildRunMap();
         buildRunPage();
         emit runChanged();
+    }
+    // Begegnungen: Ort (live), Run, laufender Kampf
+    const uint64_t br = session ? session->battleRevision() : 0;
+    if (liveDirty || runDirty || br != battleSeen)
+    {
+        battleSeen = br;
+        const nuzlocke::GameData* d = data();
+        const std::shared_ptr<const nuzlocke::LiveBattle> battle = session ? session->battle() : nullptr;
+        routesMap = d ? toVariantMap(views::routes(*d, runState.get(), liveContents.get(), battle.get())) : QVariantMap();
+        emit routesChanged();
     }
     pollDuo();
 }

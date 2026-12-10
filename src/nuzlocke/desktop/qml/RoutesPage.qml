@@ -1,0 +1,346 @@
+// PokéHub Emu – Begegnungen (Phase 8): Erstbegegnung je Ort und gesperrte Arten (Regeln von Nico und Freund,
+// CLAUDE.md 10.1). Alles kommt fertig aus dem Kern (Hub.routes = views::routes), hier nur Darstellung – wie Android
+// RoutesPage.kt. Läuft ein Wildkampf, steht oben, ob er als Erstbegegnung zählt. Die App erzwingt nichts.
+import QtQuick
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+import PokeHub
+
+Page {
+    id: page
+    title: "Begegnungen"
+    background: Rectangle { color: Theme.bg }
+
+    property string filter: "all"               // all | done | open
+    property bool showBlocked: false
+    property int blockedPick: -1
+    property var expanded: ({})                 // Ortsname → aufgeklappt
+
+    readonly property var data: Hub.routes || ({})
+    readonly property var rows: data.rows || []
+    readonly property int here: data.here !== undefined ? data.here : -1
+    readonly property var shown: rows.filter(r => page.filter === "all" || (page.filter === "open") === (r.state === "open"))
+    readonly property color caughtGreen: "#4cd07d"
+    readonly property color missedRed: "#e0566a"
+
+    function stateText(r) {
+        return r.state === "caught" ? (r.before ? "vor der App gefangen" : "gefangen")
+             : r.state === "missed" ? (r.result || "verpasst") : "noch keine Begegnung"
+    }
+    function verdictColor(kind) { return kind === "counts" ? page.caughtGreen : kind === "blocked" ? Theme.warning : Theme.muted }
+
+    Flickable {
+        anchors.fill: parent
+        contentHeight: column.implicitHeight + 2 * Theme.pad
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollIndicator.vertical: ScrollIndicator { }
+
+        ColumnLayout {
+            id: column
+            x: Theme.pad
+            y: Theme.pad
+            width: parent.width - 2 * Theme.pad
+            spacing: 8
+
+            // Kopf: Bilanz, aktueller Ort, laufender Kampf
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: head.implicitHeight + 28
+                radius: Theme.radius
+                color: Theme.window
+                border.color: Theme.line
+
+                ColumnLayout {
+                    id: head
+                    x: 14
+                    y: 14
+                    width: parent.width - 28
+                    spacing: 8
+
+                    Row {
+                        id: stats
+                        Layout.fillWidth: true
+                        Repeater {
+                            model: [{ n: (page.data.counts || {}).caught || 0, t: "gefangen", c: page.caughtGreen },
+                                    { n: (page.data.counts || {}).missed || 0, t: "verpasst", c: page.missedRed },
+                                    { n: (page.data.counts || {}).open || 0, t: "offen", c: Theme.muted }]
+                            delegate: Column {
+                                required property var modelData
+                                width: stats.width / 3
+                                Label {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: modelData.n
+                                    font.pixelSize: 22
+                                    font.weight: Font.Black
+                                    color: modelData.c
+                                }
+                                Label {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: modelData.t
+                                    font.pixelSize: 11
+                                    color: Theme.muted
+                                }
+                            }
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: page.here >= 0 && page.here < page.rows.length
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        text: visible ? "Du bist hier: " + page.rows[page.here].name + " – " + page.stateText(page.rows[page.here]) : ""
+                        font.pixelSize: 13
+                        color: Theme.text
+                    }
+                    Rectangle {
+                        Layout.alignment: Qt.AlignHCenter
+                        visible: !!page.data.battle
+                        implicitWidth: verdict.implicitWidth + 24
+                        implicitHeight: verdict.implicitHeight + 12
+                        radius: 14
+                        readonly property color tone: page.verdictColor(page.data.battle ? page.data.battle.kind : "")
+                        color: Theme.tint(Theme.window, tone, 0.22)
+                        border.color: Theme.tint(Theme.window, tone, 0.7)
+                        Label {
+                            id: verdict
+                            anchors.centerIn: parent
+                            text: page.data.battle ? page.data.battle.text : ""
+                            font.pixelSize: 12
+                            font.bold: true
+                            color: Theme.text
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: !page.data.hasRun
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        text: "Starte dein Spiel und lade den Spielstand – dann zählt die App jede Erstbegegnung mit."
+                        font.pixelSize: 13
+                        color: Theme.muted
+                    }
+                }
+            }
+
+            Segmented {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.topMargin: 4
+                Layout.bottomMargin: 4
+                options: [{ value: "all", text: "Alle" }, { value: "done", text: "Erledigt" }, { value: "open", text: "Offen" }]
+                current: page.filter
+                onPicked: value => page.filter = value
+            }
+
+            // Starter
+            Rectangle {
+                Layout.fillWidth: true
+                visible: !!page.data.starter && page.filter !== "open"
+                implicitHeight: 58
+                radius: 12
+                color: Theme.window
+                border.color: Theme.line
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Label { Layout.fillWidth: true; text: "Starter"; font.pixelSize: 15; font.bold: true; color: Theme.text }
+                        Label { text: "gewählt"; font.pixelSize: 12; color: Theme.muted }
+                    }
+                    MonChip { mon: page.data.starter || ({}) }
+                }
+            }
+
+            Repeater {
+                model: page.shown
+                delegate: Rectangle {
+                    id: row
+                    required property var modelData
+                    readonly property string st: modelData.state
+                    readonly property var skipped: modelData.skipped || []
+                    readonly property bool more: skipped.length > 0 || modelData.later > 0
+                    readonly property bool open: page.expanded[modelData.name] === true
+                    readonly property color tone: st === "caught" ? page.caughtGreen : st === "missed" ? page.missedRed : Theme.muted
+                    Layout.fillWidth: true
+                    implicitHeight: rowCol.implicitHeight + 12
+                    radius: 12
+                    color: st === "missed" ? Theme.tint(Theme.window, page.missedRed, 0.10) : Theme.window
+                    border.color: modelData.here ? Theme.accent : Theme.line
+                    border.width: modelData.here ? 2 : 1
+
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: row.more
+                        cursorShape: row.more ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: {
+                            const e = Object.assign({}, page.expanded)
+                            e[row.modelData.name] = !row.open
+                            page.expanded = e
+                        }
+                    }
+
+                    ColumnLayout {
+                        id: rowCol
+                        x: 12
+                        y: 6
+                        width: parent.width - 24
+                        spacing: 2
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.minimumHeight: 44
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+                                RowLayout {
+                                    spacing: 8
+                                    Label {
+                                        text: row.modelData.name
+                                        font.pixelSize: 15
+                                        font.bold: true
+                                        color: row.st === "open" ? Theme.muted : Theme.text
+                                    }
+                                    Label {
+                                        visible: row.modelData.here
+                                        text: "DU BIST HIER"
+                                        font.pixelSize: 10
+                                        font.weight: Font.Black
+                                        color: Theme.accent
+                                    }
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    text: [page.stateText(row.modelData), row.modelData.time,
+                                           row.skipped.length ? row.skipped.length + " übersprungen" : ""].filter(s => !!s).join(" · ")
+                                    font.pixelSize: 12
+                                    color: row.st === "open" ? Theme.muted : row.tone
+                                }
+                            }
+                            MonChip {
+                                visible: !!row.modelData.mon
+                                mon: row.modelData.mon || ({})
+                                grey: row.st === "missed" || (!!row.modelData.mon && (row.modelData.mon.fate === "dead" || row.modelData.mon.fate === "gone"))
+                            }
+                        }
+                        Repeater {
+                            model: row.open ? row.skipped : []
+                            delegate: RowLayout {
+                                required property var modelData
+                                spacing: 6
+                                MonIcon { mon: modelData; scaleFactor: 1 }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    text: modelData.name + " – zählt nicht: " + modelData.why
+                                    font.pixelSize: 12
+                                    color: Theme.muted
+                                }
+                            }
+                        }
+                        Label {
+                            visible: row.open && row.modelData.later > 0
+                            Layout.bottomMargin: 2
+                            text: "Danach noch " + row.modelData.later + " Wildkampf" + (row.modelData.later === 1 ? "" : "e") + " (zählen nicht mehr)"
+                            font.pixelSize: 12
+                            color: Theme.muted
+                        }
+                    }
+                }
+            }
+
+            // Gesperrte Arten: eingeklappt, Symbol anklicken zeigt den Grund
+            Label {
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                visible: (page.data.blocked || []).length > 0
+                text: (page.showBlocked ? "▾ " : "▸ ") + "Gesperrte Arten (" + (page.data.blocked || []).length + ")"
+                font.pixelSize: 14
+                font.bold: true
+                color: Theme.accent
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: page.showBlocked = !page.showBlocked
+                }
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                visible: page.showBlocked && (page.data.blocked || []).length > 0
+                implicitHeight: blockedCol.implicitHeight + 16
+                radius: 12
+                color: Theme.window
+                border.color: Theme.line
+                ColumnLayout {
+                    id: blockedCol
+                    x: 8
+                    y: 8
+                    width: parent.width - 16
+                    spacing: 6
+                    Label {
+                        readonly property var pick: (page.data.blocked || []).find(b => b.species === page.blockedPick)
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: pick ? pick.name + ": " + pick.why : "Anklicken zeigt, warum eine Art gesperrt ist."
+                        font.pixelSize: 12
+                        color: pick ? Theme.text : Theme.muted
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Repeater {
+                            model: page.showBlocked ? (page.data.blocked || []) : []
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: 44
+                                height: 34
+                                radius: 8
+                                color: modelData.species === page.blockedPick ? Theme.surfaceHover : Theme.window
+                                MonIcon {
+                                    anchors.centerIn: parent
+                                    mon: modelData
+                                    scaleFactor: 1
+                                    grey: true
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: page.blockedPick = page.blockedPick === modelData.species ? -1 : modelData.species
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Pokémon rechts in der Zeile: Name, Level, Symbol; tot ☠
+    component MonChip: RowLayout {
+        property var mon: ({})
+        property bool grey: false
+        Layout.fillWidth: false     // Layouts füllen sonst von selbst die Breite – der Name gehört nach rechts
+        spacing: 4
+        ColumnLayout {
+            spacing: 0
+            Label {
+                Layout.alignment: Qt.AlignRight
+                Layout.maximumWidth: 140
+                elide: Text.ElideRight
+                text: (mon.fate === "dead" ? "☠ " : "") + (mon.nick || "") + (mon.shiny ? " ✦" : "")
+                font.pixelSize: 13
+                font.bold: true
+                color: mon.fate === "dead" ? page.missedRed : Theme.text
+            }
+            Label {
+                Layout.alignment: Qt.AlignRight
+                text: "Lv " + (mon.level || 0) + (mon.fate === "gone" ? " · weg" : "")
+                font.pixelSize: 11
+                color: Theme.muted
+            }
+        }
+        MonIcon { mon: parent.mon; scaleFactor: 1; grey: parent.grey }
+    }
+}

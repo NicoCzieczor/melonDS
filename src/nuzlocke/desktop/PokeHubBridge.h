@@ -56,6 +56,9 @@ class PokeHubBridge : public QObject
     //   badges: [{ bit, earned }] (Arenen-Reihenfolge), caught, dead, gone,
     //   graves: [{ species, name, level, place, time }], goneList: [{ species, name, level }] }
     Q_PROPERTY(QVariantMap runPage READ runPage NOTIFY runChanged)
+    // Begegnungen (Phase 8): views::routes { hasRun, here, counts, starter, rows, blocked, battle } (Felder in
+    // core/hub_views.h) – neu bei Live-Stand (Ort), Run und Kampf (Beginn/Ende)
+    Q_PROPERTY(QVariantMap routes READ routes NOTIFY routesChanged)
 
     // Duo (7e, Soul Link mit dem Partner): Seite = views::duoPage { status, mySlot, me, partner } (Felder in
     // core/hub_views.h), Paare = views::duoLinks (null ohne Session/Partner) – ändert sich nur bei echten Änderungen
@@ -91,6 +94,7 @@ public:
     QVariantMap run() const { return runMap; }
     QVariantList runLog() const { return runLogList; }
     QVariantMap runPage() const { return runPageMap; }
+    QVariantMap routes() const { return routesMap; }
 
     // Tod von Hand zurücknehmen (Nico: K.O. = sofort tot, aber rücknehmbar)
     Q_INVOKABLE void reviveMon(const QString& key);
@@ -121,6 +125,7 @@ signals:
     void dataChanged();
     void liveChanged();
     void runChanged();
+    void routesChanged();
     void duoChanged();
     void duoLinksChanged();
 
@@ -171,6 +176,8 @@ private:
     std::shared_ptr<const nuzlocke::RunState> runState;
     nuzlocke::Session* runSession = nullptr;
     uint64_t runSeen = UINT64_MAX;
+    uint64_t battleSeen = UINT64_MAX;          // Kampf-Revision beim letzten routes-Bau
+    QVariantMap routesMap;
     int runDataRev = -1;
     QVariantMap runMap;
     QVariantList runLogList;

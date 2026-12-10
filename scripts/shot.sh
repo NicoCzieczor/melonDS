@@ -7,6 +7,7 @@
 #   SHOT_SOURCE=original|rom    Datenquelle wie mit dem Schalter auf der Startseite
 #   SHOT_CLICKS="x,y@ms;…"      Mausklicks ins PokéHub-Fenster (ms nach dem Start der Seite), z. B. Kachel antippen
 #   SHOT_DELAY=ms               Foto erst nach so vielen ms (Standard 2000)
+#   SHOT_RUN=<run.json>         Run aus einer Datei zeigen (Titelbild hat keinen) – z. B. für die Seite „Begegnungen“
 #   SHOT_DUO=<datei.json>       Duo-Vorschau statt echter Verbindung (nuzlocke_check … duo-preview <.sav> <datei.json> …)
 #   SHOT_APPDATA=<Ordner>       eigener %APPDATA% (Runs, Duo-Anmeldung/Session) – für Probeläufe, damit nichts in
 #                               Nicos echten Dateien landet
@@ -27,6 +28,7 @@ vars="POKEHUB_SHOT='$wtarget' POKEHUB_SHOT_PAGE='$page' POKEHUB_SHOT_PROPS='$pro
 [ -n "${SHOT_SOURCE:-}" ] && vars="$vars POKEHUB_SHOT_SOURCE='$SHOT_SOURCE'"
 [ -n "${SHOT_CLICKS:-}" ] && vars="$vars POKEHUB_SHOT_CLICKS='$SHOT_CLICKS'"
 [ -n "${SHOT_DELAY:-}" ] && vars="$vars POKEHUB_SHOT_DELAY='$SHOT_DELAY'"
+[ -n "${SHOT_RUN:-}" ] && vars="$vars POKEHUB_SHOT_RUN='$(cygpath -w "$(realpath "$SHOT_RUN")")'"
 [ -n "${SHOT_DUO:-}" ] && vars="$vars POKEHUB_SHOT_DUO='$(cygpath -w "$(realpath "$SHOT_DUO")")'"
 if [ -n "${SHOT_APPDATA:-}" ]; then
     mkdir -p "$SHOT_APPDATA"
