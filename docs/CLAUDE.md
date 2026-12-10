@@ -959,6 +959,18 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     `views::routes.near` = Ort, an dem man steht (bzw. der letzte erledigte davor), + die nächsten 3 offenen,
     „▾ Alle 73 Orte anzeigen“, Umschalter Alle/Erledigt/Offen entfernt, Starter nur in „Alle“. Windows-Foto und
     AVD geprüft. Wartet auf Nicos Blick.
+  - **8h nach Nicos 2. Blick (10.12., abends)** (Desktop `48e9103b`, Android `ea9d5220` auf `phase8`):
+    (1) Liste = Ort davor · **Ort, an dem man steht (mittig)** · die nächsten 2, in Spielreihenfolge, egal ob
+    erledigt; in einer Stadt ohne wilde Pokémon statt der Zeile eine Markierung „● Du bist hier: Sandgemme“ zwischen
+    den Orten (Daten `placeAnchors[]` {name, locs, after} aus Hub `LOCATION_ORDER`, `GameData::anchorOfLoc`,
+    `views::routes.hereMarker`). Ohne Spiel: um den ersten offenen Ort. (2) Gesperrte Arten als **eine Kachel je
+    Sperre** (`BlockGroup` {rep, why, covers} in `EncounterEval::groups`): Dupe = Art, die das eigene Pokémon gerade hat
+    (entwickelt sich mit), verpasst = verpasste Art, Tod = Art beim Tod, Glücksrad = gesperrte Entwicklung, genommene
+    Endstufe + dadurch gesperrte = eine Kachel („Endstufe genommen: Gardevoir“). Antippen: Grund + „sperrt auch …“.
+    Titel ohne Zahl, Legende zählt Kacheln. Duo `Side.blocked` = Gruppen (JSON `[{rep, why, covers}]`, ≤ 400, ≤ 20
+    Arten je Gruppe; das alte Objekt-Format aus 8d war nie veröffentlicht). Testspiel: 117 Arten → 48 Kacheln.
+    Geprüft: Tests (`encounter-test` + Gruppen, Entwicklung, Jubelstadt), Windows-Fotos (Vorschau `previewMarker`),
+    AVD echt in Sandgemme (Markierung zwischen Route 201 und 202). Wartet auf Nicos Blick.
   - **Nico ist zurück (10.12., nachmittags), testet gerade Phase 8** (Testanleitung 8, PokeHubEmu läuft bei ihm –
     nicht anfassen, Linken scheitert solange mit „Permission denied“). Regeln geklärt (10.1). Nach seinem Test:
     Release 0.7.0 prüfen (Lauf von `0704e98e`), dann `phase8` → `master` (Fast-Forward) + Version 0.8.0.
