@@ -18,6 +18,7 @@
 //           {"t":"dead","slot":i} · {"t":"box","slot":i}      Team-Pokémon tot · in Box 1 legen
 //           {"t":"release","slot":i} · {"t":"shiny","slot":i} Team-Pokémon freilassen (verschwunden) · Shiny machen
 //           {"t":"revive","slot":i}                            Tod zurücknehmen (wie „Zurücknehmen“ in der App)
+//           {"t":"block","species":n}                          Art n als gesperrt melden (Phase 8, „Test-Sperre“)
 //   Soul-Link-Tod wie in der App (duo::soulLinkFates): stirbt beim Partner ein verknüpftes Pokémon, stirbt das eigene
 //   mit; lebt es wieder, lebt das eigene wieder mit; nimmt der Partner einen Tod im Duo zurück, lebt es wieder.
 //   stdout: {"a":"http",…} · {"a":"wsOpen","conn","url"} · {"a":"wsSend","conn","text"} · {"a":"wsClose","conn"}
@@ -29,6 +30,8 @@
 #include <string>
 
 #include "nuzlocke/core/duo_client.h"
+#include "nuzlocke/core/encounters.h"
+#include "nuzlocke/core/tracker.h"
 #include "nuzlocke/core/game_data.h"
 #include "nuzlocke/core/hub_views.h"
 #include "nuzlocke/core/log.h"
@@ -87,6 +90,11 @@ int duoPipe(const GameData& data, const char* store, const char* savFile)
         }
         const SaveContents live = readSaveBlocks(data, file.data() + blocks->general, file.data() + blocks->storage);
         side = duo::buildSide(live, nullptr);
+        // Gesperrte Arten wie in der App (Phase 8): der Spielstand als Grundstand eines Runs → alle Familien Dupe
+        RunTracker run;
+        run.update(makeSnapshot(live), 0);
+        if (run.state())
+            side.blocked = evaluateEncounters(data, *run.state()).blocked;
         haveSide = true;
     }
 
@@ -264,6 +272,15 @@ int duoPipe(const GameData& data, const char* store, const char* savFile)
                 }
                 else
                     m->shiny = true;
+                client.setMySide(side, battle);
+            }
+        }
+        else if (haveSide && t == "block")
+        {
+            const int species = in.value("species", 0);
+            if (species >= 1 && species <= 493)
+            {
+                side.blocked[species] = "Test-Sperre";
                 client.setMySide(side, battle);
             }
         }

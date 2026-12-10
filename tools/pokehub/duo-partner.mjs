@@ -17,6 +17,7 @@
  *   --seconds <n>       nach n Sekunden beenden · --leave: vorher die Session verlassen
  * Während es läuft (Eingabe + Enter, Platz 1–6 im Team): hit <platz> <schaden> · hp <platz> <kp> · faint <platz> · heal
  *   dead <platz> (tot) · revive <platz> (Tod zurück) · box <platz> (in die Box) · release <platz> (freilassen)
+ *   block <nr> (Art als gesperrt melden, Phase 8)
  *   shiny <platz> · leave · quit. Soul-Link-Tod wie in der App: stirbt beim Partner ein verknüpftes Pokémon, stirbt
  *   das eigene automatisch mit (und lebt wieder mit).
  */
@@ -158,9 +159,10 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   else if (cmd === 'hp') send({ t: 'hp', slot, hp: Number(y) || 0 });
   else if (['faint', 'dead', 'revive', 'box', 'release', 'shiny'].includes(cmd)) send({ t: cmd, slot });
   else if (cmd === 'heal') send({ t: 'heal' });
+  else if (cmd === 'block') send({ t: 'block', species: Number(x) || 0 });
   else if (cmd === 'leave') send({ t: 'leave' });
   else if (cmd === 'quit') quit(false);
   else if (cmd) console.log('Befehle (Platz 1–6): hit <platz> <schaden> · hp <platz> <kp> · faint <platz> · heal · '
-    + 'dead <platz> · revive <platz> · box <platz> · release <platz> · shiny <platz> · leave · quit');
+    + 'dead <platz> · revive <platz> · box <platz> · release <platz> · shiny <platz> · block <nr> · leave · quit');
 });
 process.on('SIGINT', () => quit(false));

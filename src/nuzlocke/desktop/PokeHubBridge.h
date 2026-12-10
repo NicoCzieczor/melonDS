@@ -177,6 +177,7 @@ private:
     nuzlocke::Session* runSession = nullptr;
     uint64_t runSeen = UINT64_MAX;
     uint64_t battleSeen = UINT64_MAX;          // Kampf-Revision beim letzten routes-Bau
+    uint64_t routesDuoSeen = UINT64_MAX;       // Duo-Revision beim letzten routes-Bau (Sperren des Partners)
     QVariantMap routesMap;
     int runDataRev = -1;
     QVariantMap runMap;

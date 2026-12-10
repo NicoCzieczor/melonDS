@@ -1146,6 +1146,18 @@ static int checkEncounterRules(const GameData& data, const char* dir)
         expect(v1.kind == BattleVerdict::Counts && v1.text == "Erstbegegnung Route 201 – zählt", "Kampf-Dump, leerer Run: " + v1.text);
         const BattleVerdict v2 = b ? judgeBattle(data, ev, *b) : BattleVerdict();
         expect(v2.kind == BattleVerdict::RouteDone, "Kampf-Dump, Route 201 erledigt: " + v2.text);
+        // Soul Link: beim Partner gesperrt → hier auch (Knakrack-Familie: Kaumalat, Knarksel, Knakrack)
+        const std::map<int, std::string> partner = {{443, "Dupe: Kaumalat"}};
+        const views::json page = b ? views::routes(data, &empty, nullptr, b, &partner, "Kai") : views::json();
+        bool listed = false;
+        for (const auto& x : page["blocked"]) listed = listed || (x["species"] == 443 && x["partner"] == true && x["why"] == "bei Kai: Dupe: Kaumalat");
+        expect(listed, "Partner-Sperre steht in der Liste („bei Kai: …“)");
+        // Fürs Urteil zählt die ganze Familie des Partners erst, wenn er sie meldet – hier nur Kaumalat gemeldet
+        const std::map<int, std::string> partnerFamily = {{443, "Dupe: Kaumalat"}, {444, "Dupe: Kaumalat"}, {445, "Dupe: Kaumalat"}};
+        const views::json page2 = b ? views::routes(data, &empty, nullptr, b, &partnerFamily, "Kai") : views::json();
+        expect(page2["battle"].is_object() && page2["battle"]["kind"] == "blocked",
+               "Kampf-Dump, Knakrack beim Partner gesperrt → „gesperrt – nächste zählt“: "
+                   + (page2["battle"].is_object() ? page2["battle"]["text"].get<std::string>() : std::string("–")));
     }
     std::cout << (fails ? std::to_string(fails) + " FEHLER\n" : "Alles ok\n");
     return fails ? 1 : 0;
@@ -1689,6 +1701,20 @@ static int checkDuo(const GameData& data, const char* savFile)
             expect(back && dump(duo::sideToJson(*back)) == dump(sj), "Seite übersteht JSON hin und zurück unverändert");
             const size_t bytes = sj.dump().size();
             expect(bytes < 150000, "Seite klein genug für die Datenbank (" + std::to_string(bytes) + " Byte, Grenze 300 000 für beide)");
+            // Gesperrte Arten (Phase 8): hin und zurück, Unsinn fällt weg, fehlt bei alten Apps
+            {
+                duo::Side withBlocked = side;
+                withBlocked.blocked = {{399, "Dupe: Bidiza"}, {133, "Glücksrad (Verpasst auf Route 208)"}};
+                json bj = duo::sideToJson(withBlocked);
+                bj["blocked"]["0"] = "null";
+                bj["blocked"]["999"] = "zu groß";
+                bj["blocked"]["x"] = "kein Zahl";
+                bj["blocked"]["400"] = std::string("Steuer\x01zeichen");
+                const auto bb = duo::sideFromJson(bj);
+                expect(bb && bb->blocked.size() == 3 && bb->blocked.at(399) == "Dupe: Bidiza" && bb->blocked.at(400).empty()
+                           && !duo::sideFromJson(sj)->blocked.size(),
+                       "Gesperrte Arten: übertragen, Unsinn weg, Text mit Steuerzeichen leer, ohne Feld leer");
+            }
 
             // Duo-Seite (views::duoPage, 7c)
             {
