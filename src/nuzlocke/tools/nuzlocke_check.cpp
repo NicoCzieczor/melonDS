@@ -1037,7 +1037,6 @@ static int checkEncounterRules(const GameData& data, const char* dir)
     const std::string bidiza = enc(17, 399, "captured");          // Route 202: Bidiza gefangen
     got(bidiza, 399);
     enc(18, 400, "win");                                          // Route 203: Bidifas = Dupe von Bidiza → Reroll
-    enc(18, 403, "win", "wild", true);                            // Route 203: Shiny Sheinux zählt nicht
     const std::string zubat = enc(18, 41, "captured");            // Route 203: Zubat zählt, gefangen
     got(zubat, 41);
     die(zubat);                                                   // Zubat stirbt → Familie weg
@@ -1064,6 +1063,14 @@ static int checkEncounterRules(const GameData& data, const char* dir)
     // Flamara gefangen (Route 209)
     const std::string flamara = enc(24, 136, "captured");
     got(flamara, 136);
+    // Shiny (Nico 10.12.): als erste Begegnung zählt es – normaler Fang, sperrt die Familie (Dupe); auch aus einer
+    // gesperrten Familie. Später auf einem erledigten Ort gefangen: frei, sperrt nichts.
+    const std::string sheinux = enc(26, 403, "captured", "wild", true);   // Route 211: Shiny Sheinux
+    got(sheinux, 403);
+    const std::string bidifasShiny = enc(27, 400, "captured", "wild", true);   // Route 212: Shiny Bidifas (Bidiza = Dupe)
+    got(bidifasShiny, 400);
+    const std::string geckarbor = enc(17, 252, "captured", "wild", true);  // Route 202 (erledigt): Shiny Geckarbor
+    got(geckarbor, 252);
     // Vor der App gefangen (Grundstand) mit Fangort Route 210 → Ort gilt als erledigt
     got(id(99), 63, MonOrigin::Baseline, 25);                     // Abra, Fangort Route 210
 
@@ -1081,9 +1088,9 @@ static int checkEncounterRules(const GameData& data, const char* dir)
     expect(state("Route 202") == "gefangen" && route("Route 202").skipped.size() == 1
                && route("Route 202").skipped[0].why == "Doppelkampf" && route("Route 202").monId == bidiza,
            "Route 202: Doppelkampf übersprungen, Bidiza gefangen");
-    expect(state("Route 203") == "gefangen" && route("Route 203").skipped.size() == 2
-               && route("Route 203").skipped[0].why.find("Dupe") != std::string::npos && route("Route 203").skipped[1].why == "Shiny",
-           "Route 203: Dupe und Shiny übersprungen, Zubat zählt (" + state("Route 203") + ", "
+    expect(state("Route 203") == "gefangen" && route("Route 203").skipped.size() == 1
+               && route("Route 203").skipped[0].why.find("Dupe") != std::string::npos,
+           "Route 203: Dupe übersprungen, Zubat zählt (" + state("Route 203") + ", "
                + std::to_string(route("Route 203").skipped.size()) + " übersprungen: "
                + (route("Route 203").skipped.empty() ? std::string() : route("Route 203").skipped[0].why) + ")");
     expect(ev.blocked.count(41) && ev.blocked.at(41).rfind("Tod", 0) == 0 && ev.blocked.count(169),
@@ -1098,7 +1105,13 @@ static int checkEncounterRules(const GameData& data, const char* dir)
     expect(state("Route 208") == "verpasst" && wheelHits == 1 && !ev.wheel.count(136), "Evoli verpasst → Glücksrad sperrt genau eine Entwicklung");
     expect(ev.blocked.count(136) && !ev.blocked.count(133), "Flamara gefangen → Flamara gesperrt, Evoli noch frei");
     expect(state("Route 210") == "gefangen" && route("Route 210").encounter < 0, "Route 210: vor der App gefangen (Fangort)");
-    expect(state("Route 211") == "offen", "Route 211: offen");
+    expect(state("Route 213") == "offen", "Route 213: offen");
+    expect(state("Route 211") == "gefangen" && route("Route 211").encounter >= 0 && route("Route 211").monId == sheinux
+               && ev.blocked.count(404) && ev.blocked.at(404).rfind("Dupe", 0) == 0,
+           "Shiny als Erstbegegnung zählt (Route 211), Sheinux-Familie danach Dupe");
+    expect(state("Route 212") == "gefangen" && route("Route 212").skipped.empty(), "Shiny aus gesperrter Familie zählt trotzdem (Route 212)");
+    expect(route("Route 202").later >= 1 && !ev.blocked.count(252) && !ev.blocked.count(253),
+           "Shiny auf erledigtem Ort gefangen: frei, Geckarbor-Familie nicht gesperrt");
     // Verlauf: verpasste Erstbegegnungen als eigener Eintrag, in Zeitreihenfolge
     {
         RunState withLog = run;
