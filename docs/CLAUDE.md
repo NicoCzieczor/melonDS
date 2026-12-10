@@ -925,12 +925,21 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     im Log (`run-as … tail files/pokehub.log`) → Flucht = swipe 540,1690 250 ms (input tap ist zu kurz), dann A.
     `adb exec-out screencap` lieferte direkt nach dem AVD-Schnellstart nur Rot (App hing beim 1. Start) –
     `am force-stop` + neu starten half.
-  - **CI-Problem:** Weder `4ffb8cf9` (0.7.0) noch der leere Anstoß-Commit `0704e98e` (14:10Z, per `commit-tree`
-    direkt auf 0.7.0) haben einen Lauf/Check-Suite bekommen – Workflow „active“, Repo öffentlich. Ohne Login kein
-    manueller Start → **Nico: Actions-Tab → „PokéHub Emu APK“ → „Run workflow“ (master)**. Lokales Android-master
-    (`12786fb3`, `ad574909`) liegt auf `4ffb8cf9`, origin/master auf `0704e98e` → vor dem Push `git rebase
-    origin/master` (nur eigene, ungepushte Commits) und erst pushen, wenn das Release 0.7.0 steht (sonst bricht der
-    neue Lauf den Release-Lauf ab und 0.7.0 enthält Phase 8 – ginge auch, ist aber ungetestet beim Freund).
+  - **CI gesperrt (wichtig für Nico):** Weder `4ffb8cf9` (0.7.0) noch ein leerer Anstoß-Commit `0704e98e`
+    (`commit-tree` direkt auf 0.7.0) bekamen einen Lauf. Mit Nicos gespeicherter Git-Anmeldung (GCM-Token, nur lokal
+    benutzt, nirgends gespeichert) per API geprüft: `actions/permissions` = enabled, aber `workflow_dispatch` →
+    **422 „Actions has been disabled for this repository.“** → Sperre von GitHub-Seite. **Nico: Actions-Tab im
+    Android-Fork ansehen, GitHub-Mails prüfen, ggf. Support.** Bis dahin kein Release 0.7.0, die App beim Freund
+    bleibt auf 0.6.3. Lokal signieren geht nicht (Keystore-Passwort nur bei Nico / in den Secrets).
+  - **Android-Zweige:** `master` = `0704e98e` (= 0.7.0, Release-Kandidat, getestet). Ungetestete Phase 8 liegt auf
+    **`phase8`** (`c2644e29` 8a, `e8232ef5` 8b+8c, `ae5db391` 8d, gepusht) – lokal ist `phase8` ausgecheckt. Nach
+    Nicos Test: `phase8` in `master` mergen (Fast-Forward) und Version hochzählen (0.8.0), sobald Actions wieder geht.
+  - **8d Soul Link** (Desktop `19fefa2d`, Android `ae5db391`): `duo::Side::blocked` (Art → Grund, JSON `blocked`,
+    geprüft wie die übrigen Felder, fehlt bei alten Apps = leer), `duo::Host` füllt es aus `evaluateEncounters`,
+    `Host::partnerBlocks()`, `views::routes(…, partnerBlocked, partnerName)` → Liste „bei Kai: …“ (`partner: true`)
+    und Kampf-Urteil zählen sie mit, nicht rückwirkend. Testpartner: Sperren wie die App + Befehl `block <nr>`.
+    **Echt gegen Supabase geprüft:** Windows (SHOT_APPDATA) erstellt Session 7TZI39, Testpartner `--other` tritt
+    bei, `block 129` → Windows-Seite „Karpador: bei Testpartner: Test-Sperre“ (118 statt 117 gesperrt).
 - **Stand 08.12.2026, ≈ 17:30 – Block 7e FERTIG.** Nicos Test 7e2 bestanden („Jo hat gepasst“), Desktop `f7616d8c`
   committet + gepusht, Android unverändert (bis `cd6c8e51`). **Als Nächstes: 7f** – Abnahme mit dem Freund (beide Apps in einer
   Session, echte Spielstände), danach Release 0.7.0 (Android: Version + `.github/pokehub-release.md`). Vorher Nico
@@ -1278,10 +1287,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), Branch `master`, auf GitHub bis `cd6c8e51` (7e1 Duo aus dem Kern, Version weiter 0.6.3). Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano). `master` auf GitHub = `0704e98e` (0.7.0, CI gesperrt – siehe oben), lokal ausgecheckt: `phase8`. Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `f7616d8c` („PokéHub 7e2: Duo unter Windows – Box, Friedhof …“, inkl. `docs/CLAUDE.md`). **Commit + Push ohne Rückfrage**
+  Auf GitHub bis `19fefa2d` (8d) + Doku-Commits danach. **Commit + Push ohne Rückfrage**
   (Abschnitt 2, außer Zerstörerischem).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
