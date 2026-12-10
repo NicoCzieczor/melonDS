@@ -143,6 +143,7 @@
 | Daten (`data/pt-original.json`) ✓ | Namen, Orte, Typen, Zeichentabelle, Level-Caps – **generiert** (`tools/pokehub/gen-data-pt.mjs`), nie von Hand |
 | `type_calc`, `catch_calc`, `damage_calc`, `pokedex` ✓ | Rechner-/Seiten-Logik einmal in C++ → Windows direkt, Android per JNI. Nur die Oberfläche doppelt |
 | `game_data`, `games`, `nds_rom`, `rom_data` ✓ | Spieldaten (eingebaut oder aus der ROM), Spielerkennung am ROM-Code |
+| `battle` ✓, `encounters` ✓ | Kampf im RAM erkennen (Art, Karte, Gegner, Ergebnis) · Wildkampf → Begegnung im Run · Erstbegegnung je Ort + gesperrte Familien nach 10.1 (Phase 8) |
 
 **Threading**
 - Das Modul läuft im **Emulations-Thread direkt nach `RunFrame()`**. Dann steht die emulierte CPU, der RAM ist in sich konsistent
@@ -454,8 +455,25 @@ Quelle: Hub `SaveViewer/pt-save.js` (selbst nach PKHeX) – dort ist alles getes
     Live = die Kopie, deren Spielzeit läuft.
   - **Zwischenstände:** Das Spiel entschlüsselt Box-Teil und Kampfwerte eines Pokémon nacheinander im RAM und setzt dabei
     Flags @0x04 – jeder Teil kann verschlüsselt oder offen gelesen werden; Flags gehören nicht zum Inhalt.
-- **Noch offen:** aktuelle Map-ID (für automatische Erstbegegnung, Phase 8). Die Team-Struktur des **Gegners** im Kampf ist
-  gefunden (gleicher Aufbau, fremde Schlüssel) → Grundlage für „Begegnung erkennen“.
+- **Aktuelle Karte – gefunden 10.12.2026** (pret `field_overworld_state.h`, `save_table.c`): General **`+0x1280`** =
+  `FieldOverworldState.player` (`struct Location`: i32 Karte, Warp, x, z, Blickrichtung), danach entrance/previous/
+  special/exit (je 20 Byte). Karte = Nummer in pret `generated/map_headers.txt` (593 Karten, 342 Route 201, 391 Route
+  219, 418 Sandgemme). Das Spiel schreibt **live** hinein, auch beim Übergang Route → Stadt ohne Tür; x/z bei jedem
+  Schritt. Ortsname: `res/field/maps/<karte>/header.json` `locationName` → Index in `res/text/location_names.json` =
+  **dieselbe Nummer wie der Fangort** im PK4 (das Spiel schreibt beim Fangen `MapHeader_GetMapLabelTextID`). Geprüft an
+  9 Dumps + Testspiel-.sav (Test `map-test`). In den Daten: `maps[]` (key, loc, type, wild).
+- **Kampf-Struktur – gefunden 10.12.2026** (pret `field_battle_data_transfer.h`): `FieldBattleDTO` im Heap, in Nicos
+  Kampf-Dumps bei `0x022A66CC`: `+0x00` battleType (Bit 0 Trainer, 1 Doppel, 2 Link, 3 2vs2, 4 Tag, 5 Safari,
+  6 KI-Partner, 8 Roamer, 9 Pal Park, 10 Fang-Tutorial; 0 = Wild einzeln), `+0x04` 4 Zeiger auf Teams (0 = Spieler-
+  Kopie vom Kampfbeginn, 1 = Gegner, 2/3 Partner/2. Gegner), `+0x14` resultMask (im Kampf 0, danach 1 Sieg, 2
+  Niederlage, 4 gefangen, 5 Spieler geflohen, 6 Gegner geflohen), `+0x18` 4 Trainer-IDs, `+0x158` Ortsname
+  (Fangort-Nummer), `+0x15C` Karte, `+0x190` battleStatusMask (Bit 1 Honigbaum, 3 Legendär/Static, 6 Giratina).
+  **Wildes Pokémon hat die TID/SID des Spielers als OT** (pret `CreateWildMon`) → sein Schlüssel ist schon im Kampf
+  der spätere Fang-Schlüssel. Trainer-Pokémon: zufällige OT-ID. **Kampf läuft** = Gegner-Team liegt zweimal im RAM
+  (Kampf-Struktur + live mitlaufende Kopie des Kampfsystems, z. B. `0x022CA1DC`); nach dem Kampf bleibt die
+  Kampf-Struktur als **Rest** liegen (`nach-kampf`: resultMask 5 = geflohen, `nach-trainer`: Trainer 360, Sieg), die
+  Kopie ist weg. Statics ohne Legendär-Bit nur Rotom (Kanto-Schloss) und Kryppuk (Route 209), alle anderen Statics
+  (auch Driftlon) haben Bit 3.
 
 ### 8.4 Flags & Variablen (Story-Fortschritt) – gefunden 06.12.2026
 - Im General-Block (Save und RAM gleich): **Variablen ab `0xDAC`** (u16, Index = Var-Nr. − 0x4000, 288 Stück),
@@ -690,7 +708,8 @@ Für „Erstbegegnung automatisch“ (Phase 8). Die App **zeigt an, erzwingt nic
 - Alles mit Nico geklärt am 07.12.2026. Technisch beim Bauen noch zu lösen: Static/Geschenk/Ei/Honigbaum von einer
   normalen Erstbegegnung unterscheiden (Begegnungsart 0x85 / Fangort im PK4, Kampfart im RAM) und Doppelkampf erkennen
   (zwei Gegner in der Kampf-Kopie).
-- Technisch nötig: Map-ID im RAM (8.3, offen), Wild- vs. Trainerkampf im RAM (offen), Gegner-Team im Kampf (gefunden, 14).
+- Technisch nötig: Map-ID im RAM (8.3, **gefunden 10.12.**), Wild- vs. Trainerkampf im RAM (8.3, **gefunden 10.12.**:
+  `FieldBattleDTO.battleType`), Gegner-Team im Kampf (gefunden, 14).
 
 ---
 
@@ -812,7 +831,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 | **5 Live-Seiten (Windows)** ✓ (Run-Seite + Story-Marker 06.12.; Nachspiel gestrichen) | Run-Seite: nächster Kampf + Cap, Orden, Bilanz, 28 Story-Kämpfe als „Weg“, Friedhof (Nico 03./04.12.2026: **keine Routenliste** – ans Ende, Phase 8); Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
 | **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** ✓ (getestet) PokéHub als Vollbild über dem Spiel + Pokéball-Knopf/Controller-Taste, Startseite · **6f** Nachschlage-Seiten (6f1 ✓ Typen, 6f2 ✓ Pokédex + Pokémon, 6f3 ✓ Fangrate + Schaden) · **6g** ✓ Live-Seiten (6g1 Team + Boxen, 6g2 Run + Verlauf, 6g3 Daten aus dem Spiel/ROM mit Schalter) · **6h** ✓ In-App-Update (0.6.1/0.6.2, 07.12.): Versionsvergleich repariert, Release = Version hochzählen, App aktualisiert sich selbst (7) · **6i** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
 | **7 Duo live** (Plan 07.12.2026, `C:\Users\Cziec\.claude\plans\glittery-sauteeing-candle.md`) | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod. **7a** ✓ (07.12.) Kern `soul_link` (Port Hub) + `duo_state` (Seite, prüfen, zusammenführen) · **7b** ✓ (gebaut 07.12., echt gegen Supabase geprüft) Kern `duo_client` (Protokoll als Zustandsautomat ohne Netz: Auth, RPCs, Realtime mit Broadcast für KP) + Node-Testpartner · **7c** ✓ (07.12., getestet) Android Transport (OkHttp) + Duo-Seite Teil 1 (verbinden, beide Teams live) · **7d** ✓ (08.12., getestet) Android Paare, Warnungen, Partner wählen, Shiny (7d1 Anzeige, 7d2 Bedienen + Tod = Tod, 7d3 Shiny-Zusatzlink + Reiter Team/Box/Friedhof/Offen) · **7e** ✓ (08.12., getestet) Windows: Kern `duo_host`, `PokeHubDuo` (Qt WebSockets), `DuoPage.qml` mit allen Reitern + Schublade (7e1, 7e2) · **7f** Abnahme beide, Release 0.7.0 | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten; KP im Kampf ≤ 1 s beim Partner |
-| **8 Komfort** | Erstbegegnung automatisch (Map-ID, Kampf) **+ gesperrte Familien nach Nicos Regeln (10.1), subtil im Overlay** (≈ 3–4 Schritte; Nico fand die Idee gut, 07.12.), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
+| **8 Komfort** (8a–8c gebaut 10.12., ungetestet von Nico) | Erstbegegnung automatisch (Map-ID, Kampf) **+ gesperrte Familien nach Nicos Regeln (10.1), subtil im Overlay** (≈ 3–4 Schritte; Nico fand die Idee gut, 07.12.), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
 
 **Forschungsnotizen** (hier eintragen, was im RAM gefunden wurde – mit Spielversion/Sprache und Methode):
 - 17.11.2026, Hub-LiveTest, melonDS 1.0 RC, Platin (Prozess-RAM von außen per ReadProcessMemory gelesen): Team-Einträge im Abstand 236;
@@ -878,8 +897,42 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 08.12.2026, ≈ 17:30 – Block 7e FERTIG.** Nicos Test 7e2 bestanden („Jo hat gepasst“), Desktop committet +
-  gepusht (Hash unter „Git“), Android unverändert. **Als Nächstes: 7f** – Abnahme mit dem Freund (beide Apps in einer
+- **Stand 10.12.2026 – Nico ist länger weg, ich arbeite allein weiter** („mach einfach die nächsten Schritte, nichts
+  fragen, du hast meine Bestätigung für alles“). Bisher in dieser Session:
+  - **Release 0.7.0** (Duo) committet + gepusht (Android `4ffb8cf9`, Notiz `.github/pokehub-release.md` „Neu in 0.7.0
+    – Soul Link Duo“) – damit der Freund für 7f überhaupt eine Version mit Duo hat. **GitHub hat für den Push keinen
+    CI-Lauf angelegt** (≥ 40 min nichts, auch kein Check-Run) → später prüfen; kommt keiner, mit dem nächsten
+    Android-Push anstoßen (der baut dann 0.7.0 inkl. allem danach).
+  - **8a Karte + Tod mit Ort** (Desktop `f16163a2` gepusht, Android `12786fb3` **nur lokal**, wartet auf den
+    Release-Lauf): Forschung 8.3, Daten `maps[]`, `readPlayerLocation`, Locator beobachtet die Karte
+    (`watchedGeneralBytes`), `RunMon::deathMap`, `RunLogEntry::map`, Log „Tod: X (Lv 12) auf Route 203“, Team-Seite
+    „Nico · 8 Orden · Route 201“ (Android + Windows), Team-Details „gestorben mit Lv X auf …“. Test `map-test`.
+    Windows-Foto geprüft. Noch nicht im AVD gesehen (AVD lief nicht).
+  - **8b Kampf erkennen** (Desktop `cbaa19a6`): `core/battle` (FieldBattleDTO finden, „läuft“ = Ergebnis 0 + Gegner-
+    Team doppelt, Ende mit Ergebnis aus dem Rest, 4 Lesevorgänge Nachlauf), `core/encounters` (`encounterFromBattle`,
+    `describeBattle`), Session `battle()`/`battleRevision()`, Run speichert jeden Wildkampf (`RunState::encounters`,
+    JSON `encounters`). Log „Wildkampf: Knakrack (Lv 3) auf Route 201 – geflohen“. Test `kampf-test` (Dumps).
+  - **8c Erstbegegnung + gesperrte Familien** (Desktop `ac146ffd` Kern, `761a4ecc` Windows-Seite; Android `ad574909`
+    **nur lokal**): Daten `routes[]` (73 Orte), `evaluateEncounters` nach 10.1 „GILT“, `judgeBattle`,
+    `views::routes`. Seite „Begegnungen“ (Mein Spiel) auf Android + Windows, Android zusätzlich dezentes Schild oben
+    über dem Spiel (5 s, nur „zählt“/„gesperrt“). Test `encounter-test` (25 Prüfungen).
+  - **Im AVD geprüft (15:00–15:10):** Seite mit Testspiel (39 Orte „vor der App gefangen“ aus den Fangorten),
+    Wildkampf im Gras auf Route 201 live erkannt, Flucht → „– geflohen“ in Log + Run-Datei, Seite im Kampf zeigt
+    „Route 201 schon erledigt“. Dabei Fehler gefunden + behoben: Grundstand-Fänge müssen VOR den erfassten
+    Begegnungen gelten (sonst wurde Route 201 „verpasst“). Windows-Fotos mit `SHOT_RUN` (AVD-Run) geprüft.
+  - AVD-Bedienung, die geht: ROM antippen (540,360) → 10 s → A (1012,2215, swipe 200 ms) ×10 → Tagebuch mit
+    **START** (597,2345) zu → links ins Gras (83,2218 900 ms) → hoch/runter (182,2115 / 182,2320) bis „Wildkampf“
+    im Log (`run-as … tail files/pokehub.log`) → Flucht = swipe 540,1690 250 ms (input tap ist zu kurz), dann A.
+    `adb exec-out screencap` lieferte direkt nach dem AVD-Schnellstart nur Rot (App hing beim 1. Start) –
+    `am force-stop` + neu starten half.
+  - **CI-Problem:** Weder `4ffb8cf9` (0.7.0) noch der leere Anstoß-Commit `0704e98e` (14:10Z, per `commit-tree`
+    direkt auf 0.7.0) haben einen Lauf/Check-Suite bekommen – Workflow „active“, Repo öffentlich. Ohne Login kein
+    manueller Start → **Nico: Actions-Tab → „PokéHub Emu APK“ → „Run workflow“ (master)**. Lokales Android-master
+    (`12786fb3`, `ad574909`) liegt auf `4ffb8cf9`, origin/master auf `0704e98e` → vor dem Push `git rebase
+    origin/master` (nur eigene, ungepushte Commits) und erst pushen, wenn das Release 0.7.0 steht (sonst bricht der
+    neue Lauf den Release-Lauf ab und 0.7.0 enthält Phase 8 – ginge auch, ist aber ungetestet beim Freund).
+- **Stand 08.12.2026, ≈ 17:30 – Block 7e FERTIG.** Nicos Test 7e2 bestanden („Jo hat gepasst“), Desktop `f7616d8c`
+  committet + gepusht, Android unverändert (bis `cd6c8e51`). **Als Nächstes: 7f** – Abnahme mit dem Freund (beide Apps in einer
   Session, echte Spielstände), danach Release 0.7.0 (Android: Version + `.github/pokehub-release.md`). Vorher Nico
   fragen, wann der Freund Zeit hat; evtl. Anleitung für den Freund als Text zum Reinkopieren (wie 6i).
 - **(Vorher) 7e2 gebaut, per Vorschau von mir geprüft, wartet auf Nicos Test** (Testanleitung
@@ -1228,7 +1281,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   rafaelvcaetano), Branch `master`, auf GitHub bis `cd6c8e51` (7e1 Duo aus dem Kern, Version weiter 0.6.3). Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `fb4472ba` („PokéHub 7e1: Duo unter Windows …“, inkl. `docs/CLAUDE.md`). **Commit + Push ohne Rückfrage**
+  Auf GitHub bis `f7616d8c` („PokéHub 7e2: Duo unter Windows – Box, Friedhof …“, inkl. `docs/CLAUDE.md`). **Commit + Push ohne Rückfrage**
   (Abschnitt 2, außer Zerstörerischem).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
@@ -1498,6 +1551,50 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   Run-Seite, ROM-Daten (Random-ROM), Rechner-Unterschiede. Oberflächen (Android/Windows) brauchen nichts Neues.
   HG/SS zum Vergleich ≈ 4–6 Schritte (gleiches PK4).
 
+### Was gebaut ist (Phase 8) – 10.12.2026, allein gebaut (Nico war weg), noch nicht von Nico getestet
+- **8a Karte:** `pt::PLAYER_LOCATION` 0x1280, `readPlayerLocation`, `SaveContents::map`, `watchedGeneralBytes`
+  (Story-Marker + 4 Byte Karte – nie x/z, die ändern sich bei jedem Schritt). Daten `maps[]` (key, loc, type
+  outdoors/town/indoors/cave/underground/none, wild) aus pret `res/field/maps/*/header.json` + `encounters.json` +
+  `res/text/location_names.json` (Sparse-Checkout im Cache erweitert um `/include/ /src/ /generated/` und diese
+  Dateien). `GameData::map/mapLocation/routeOfLoc`. `RunSnapshot::map`, `RunMon::deathMap`, `RunLogEntry::map`
+  (JSON `map`, `death.map`). `views::live.location`, `runSummary.dead[].place`, `runPage.graves[].diedAt`.
+- **8b Kampf:** `core/battle.{h,cpp}` (`findBattles(ram, parties)` → Kandidaten, `BattleWatch::update` →
+  `current()`/`ended()`; Beginn erst beim 2. Fund, Ende sofort bei Ergebnis ≠ 0, sonst nach 4 Lesevorgängen ohne;
+  ein anderer laufender Kampf beendet den alten). `Locator::parties()` (letzte Team-Strukturen, spart 2. Suche).
+  Suche ≈ 1,7 ms je Lesevorgang (Desktop, Worker-Thread).
+- **8c Regeln:** `core/encounters` – `encounterKind` (wild, double, static, honey, roamer, safari; Trainer/Link/
+  Kampfzone/Pal Park/Tutorial = keine Begegnung), `Families` (Union-Find über `evolutions`; Endstufen, verzweigt,
+  Evoli), `evaluateEncounters` (Spielzeit-Reihenfolge Grundstand → Begegnung → Fang → Tod; Grundstand-Fänge
+  belegen ihren Ort VOR den Begegnungen; danach Fänge ohne gesehenen Kampf), `judgeBattle`. Dupe = eigenes,
+  lebendes, nicht freies, nicht verschwundenes Pokémon der Familie (dynamisch: stirbt es → Tod-Sperre, wird es
+  freigelassen → frei, „Verschwunden ≠ Verlust“). Glücksrad = FNV-Hash des Schlüssels % offene Entwicklungen.
+  Daten `routes[]` aus Hub `locations.js` `encounterList('platin')` + `LOCATION_ORDER`, Aliasse aus
+  `SaveViewer/main.js` `DUO_ROUTE_ALIAS.pt` (per Regex), plus Städte mit wilden Pokémon (Zweiblattdorf, Ewigenau,
+  Weideburg, Fleetburg, Sonnewik, Liga, Eiseninsel, Kühnheitsufer, See der Kühnheit, Trophäengarten).
+- **Annahmen, die Nico prüfen sollte** (10.1 sagt dazu nichts Eindeutiges): Shiny-Begegnung zählt nicht als
+  Erstbegegnung (frei); Safari (Großmoor) zählt normal; verpasste **Endstufe** einer verzweigten Familie sperrt die
+  ganze Familie; Starter belegt keinen Ort; Rotom (Alte Villa) und Kryppuk (Route 209) sehen aus wie normale
+  Wildkämpfe (kein Static-Bit) → würden die Erstbegegnung dort belegen. Doppelkampf = Bit „Doppel“ (auch mit
+  Begleiter). Gesperrte Familien gelten noch **nicht** über Duo für beide (kommt als nächster Schritt).
+- **Android:** `PokeHubAndroid` `battleRevision()`, `routesJson()` (Zwischenspeicher je Run-, Live-, Kampf-
+  Revision), JNI + `PokeHubNative.battleRevision/routesJson`, `controller.routes` (LivePolling), `RoutesPage.kt`
+  (`HubPage.ROUTES`, Symbol `pokehub_ic_routes`), `EncounterBadge` (eigener Takt 400 ms, auch bei geschlossenem
+  PokéHub, Schild oben mittig 5 s). Team-Seite: „Nico · 8 Orden · Route 201“, Details „gestorben mit Lv X auf …“.
+- **Windows:** `Hub.routes`, `RoutesPage.qml`, `icons/routes.svg`, Startseite; Team-Seite wie Android. Kein Schild
+  (Fenster steht neben dem Spiel – Seite offen lassen). Foto-Modus `SHOT_RUN=<run.json>`.
+
+### Testanleitung 8 (für Nico, Windows, ≈ 15 min – Test-Starter, damit dein echter Run sauber bleibt)
+1. `scripts\start-pokehub-test.cmd` → Testspiel → „Weiter“ → Strg+P → Team: oben „Nico · 8 Orden · Route 201“.
+   Ein paar Schritte nach rechts bis Sandgemme → nach ≈ 1 s „· Sandgemme“.
+2. Startseite → **Begegnungen**: oben Bilanz, „Du bist hier“, darunter alle Orte; viele „vor der App gefangen“
+   (aus den Fangorten deiner Box-Pokémon).
+3. Zurück auf Route 201 ins hohe Gras, PokéHub-Seite „Begegnungen“ offen lassen. Bei einem Wildkampf erscheint oben
+   „Route 201 schon erledigt“ (grau). Fliehen → Route 201 aufklappen: „Danach noch 1 Wildkampf“.
+4. Neues Spiel wäre der echte Test (Route 201 als Erstbegegnung: grün „Erstbegegnung Route 201 – zählt“), geht
+   aber nur mit der Sicherung (`testspiel\sicherung-56h-champ.sav` danach zurückkopieren).
+5. Log (PokéHub → Entwickler → Log): „Wildkampf: … auf Route 201“ beim Start, „… – geflohen“ am Ende.
+6. Gesperrte Arten unten aufklappen, ein Symbol anklicken → Grund („Dupe: Groudon“ …).
+
 ### Was gebaut ist (Phase 7)
 - **7a (07.12.2026, abends, Kern ohne Netz, App unverändert):**
   - `core/soul_link.{h,cpp}` (Namensraum `nuzlocke::soul`): Port von Hub `soul-link.js` – `compute(A, B, pins)`,
@@ -1719,7 +1816,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   scripts/shot.sh … duo '{}'` → Log „Duo: in Session XXXXXX“; Testpartner beitreten lassen; zweiter Lauf mit gleichem
   `SHOT_APPDATA` setzt die Session fort und zeigt das Partner-Team.
 
-- **7e2 (08.12.2026, abends; nur Desktop, getestet, committet):**
+- **7e2 (08.12.2026, abends; nur Desktop, getestet, `f7616d8c`):**
   - `DuoPage.qml` nach Android `DuoLinks.kt`: Reiter Box (Raster 4 Spalten aus `PairTile`, nach Boxen, „N nicht im
     Run“ mit „Zurückholen“), Friedhof (`GraveTile` 3 Spalten, „Ohne Partner gestorben“), Offen (`IssueCard` mit
     Knopf + „Anders …“, „Zu prüfen“ mit `CheckRow` + „✓ Passt“). Paar-Schublade `pairSheet` (Popup wie Team-Details,
@@ -2267,7 +2364,7 @@ aus der ROM (Randomizer kann Trainer-Level ändern – Hub `Bosse/rando.js` lies
   Test entstehen durch gezieltes Zurücksetzen von Flags/Variablen.
 - Foto-Läufe mit `SHOT_ROM` hinterlassen evtl. Diagnose-Dumps `fixtures/auto-kein-stand-*.bin` (Titelbild: Ladepuffer
   ändert sich, Locator „hängt“ ≥ 5 s) – vermutlich so entstanden `auto-kein-stand-20339.bin` (04.12., 12:41); harmlos.
-- Tod ohne Ort (Map-ID noch unbekannt, 8.3) – nur Level und Spielzeit.
+- Tod mit Ort erst seit 8a (10.12.2026): ältere Tode, von Hand markierte und Soul-Link-Tode haben keinen Ort.
 - Box-Level kommt aus den Original-Wachstumskurven (der Run-Worker bekommt die Originaldaten); bei Randomizern mit
   geänderter Wachstumskurve wäre das Level in Boxen evtl. falsch (nur Anzeige).
 - `qmllint` meldet in `HistoryPage.qml` zweimal `parent.modelData` (Loader) – harmlos, läuft.
