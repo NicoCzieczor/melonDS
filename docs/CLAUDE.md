@@ -905,7 +905,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ### Kurz (Übergabe für die nächste Session)
 - **Stand 10.12.2026, abends – Block 8 (Begegnungen) FERTIG.** Nicos Test 8h bestanden („Jo hat alles geklappt“).
   Android: `phase8` per Fast-Forward in `master`, Version **0.8.0** + Notiz „Neu in 0.8.0 – Begegnungen“
-  (`f179d876`, gepusht, CI-Lauf von 19:23 UTC – Ergebnis siehe nächste Zeile). Zweig `phase8` liegt noch auf GitHub
+  (`f179d876`, gepusht). **CI grün, Release „PokéHub Emu 0.8.0“ = latest** (APK 25 MB). Zweig `phase8` liegt noch auf GitHub
   (= Stand vor 0.8.0, kann weg – Löschen nur nach Nicos OK). Desktop unverändert seit `48e9103b`.
   **Als Nächstes: 7f** – Abnahme Duo mit dem Freund (beide Apps in einer Session, echte Spielstände; der Freund hat
   per In-App-Update 0.8.0). Nico fragen, wann der Freund Zeit hat; Anleitung für den Freund als Text zum
