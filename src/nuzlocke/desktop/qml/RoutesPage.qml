@@ -20,7 +20,23 @@ Page {
     readonly property var rows: data.rows || []
     readonly property int here: data.here !== undefined ? data.here : -1
     readonly property var near: data.near || []
-    readonly property var shown: page.showAll ? rows : near.map(i => rows[i]).filter(r => !!r)
+    // Nur für Bildschirmfotos: Markierung „du bist hier“ vorgeben (scripts/shot.sh … routes '{"previewMarker":{…}}')
+    property var previewMarker: null
+    readonly property var marker: previewMarker || data.hereMarker || null
+    // Einträge der Liste: Orte (kurz: data.near, sonst alle) und die Markierung, wenn man in einer Stadt steht
+    readonly property var shown: {
+        const idx = page.showAll ? rows.map((r, i) => i) : near
+        const out = []
+        if (marker && marker.after < 0)
+            out.push({ marker: true, name: marker.name })
+        for (const i of idx) {
+            if (rows[i])
+                out.push(rows[i])
+            if (marker && marker.after === i)
+                out.push({ marker: true, name: marker.name })
+        }
+        return out
+    }
     readonly property color caughtGreen: "#4cd07d"
     readonly property color missedRed: "#e0566a"
 
@@ -92,10 +108,12 @@ Page {
                     }
                     Label {
                         Layout.fillWidth: true
-                        visible: page.here >= 0 && page.here < page.rows.length
+                        visible: (page.here >= 0 && page.here < page.rows.length) || !!page.marker
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap
-                        text: visible ? "Du bist hier: " + page.rows[page.here].name + " – " + page.stateText(page.rows[page.here]) : ""
+                        text: page.here >= 0 && page.here < page.rows.length
+                              ? "Du bist hier: " + page.rows[page.here].name + " – " + page.stateText(page.rows[page.here])
+                              : page.marker ? "Du bist hier: " + page.marker.name : ""
                         font.pixelSize: 13
                         color: Theme.text
                     }
@@ -153,99 +171,10 @@ Page {
 
             Repeater {
                 model: page.shown
-                delegate: Rectangle {
-                    id: row
+                delegate: Loader {
                     required property var modelData
-                    readonly property string st: modelData.state
-                    readonly property var skipped: modelData.skipped || []
-                    readonly property bool more: skipped.length > 0 || modelData.later > 0
-                    readonly property bool open: page.expanded[modelData.name] === true
-                    readonly property color tone: st === "caught" ? page.caughtGreen : st === "missed" ? page.missedRed : Theme.muted
                     Layout.fillWidth: true
-                    implicitHeight: rowCol.implicitHeight + 12
-                    radius: 12
-                    color: st === "missed" ? Theme.tint(Theme.window, page.missedRed, 0.10) : Theme.window
-                    border.color: modelData.here ? Theme.accent : Theme.line
-                    border.width: modelData.here ? 2 : 1
-
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: row.more
-                        cursorShape: row.more ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        onClicked: {
-                            const e = Object.assign({}, page.expanded)
-                            e[row.modelData.name] = !row.open
-                            page.expanded = e
-                        }
-                    }
-
-                    ColumnLayout {
-                        id: rowCol
-                        x: 12
-                        y: 6
-                        width: parent.width - 24
-                        spacing: 2
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.minimumHeight: 44
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 1
-                                RowLayout {
-                                    spacing: 8
-                                    Label {
-                                        text: row.modelData.name
-                                        font.pixelSize: 15
-                                        font.bold: true
-                                        color: row.st === "open" ? Theme.muted : Theme.text
-                                    }
-                                    Label {
-                                        visible: row.modelData.here
-                                        text: "DU BIST HIER"
-                                        font.pixelSize: 10
-                                        font.weight: Font.Black
-                                        color: Theme.accent
-                                    }
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    elide: Text.ElideRight
-                                    text: [page.stateText(row.modelData), row.modelData.time,
-                                           row.skipped.length ? row.skipped.length + " übersprungen" : ""].filter(s => !!s).join(" · ")
-                                    font.pixelSize: 12
-                                    color: row.st === "open" ? Theme.muted : row.tone
-                                }
-                            }
-                            MonChip {
-                                visible: !!row.modelData.mon
-                                mon: row.modelData.mon || ({})
-                                grey: row.st === "missed" || (!!row.modelData.mon && (row.modelData.mon.fate === "dead" || row.modelData.mon.fate === "gone"))
-                            }
-                        }
-                        Repeater {
-                            model: row.open ? row.skipped : []
-                            delegate: RowLayout {
-                                required property var modelData
-                                spacing: 6
-                                MonIcon { mon: modelData; scaleFactor: 1 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    text: modelData.name + " – zählt nicht: " + modelData.why
-                                    font.pixelSize: 12
-                                    color: Theme.muted
-                                }
-                            }
-                        }
-                        Label {
-                            visible: row.open && row.modelData.later > 0
-                            Layout.bottomMargin: 2
-                            text: "Danach noch " + row.modelData.later + " Wildkampf" + (row.modelData.later === 1 ? "" : "e") + " (zählen nicht mehr)"
-                            font.pixelSize: 12
-                            color: Theme.muted
-                        }
-                    }
+                    sourceComponent: modelData.marker ? hereMarker : routeRow
                 }
             }
 
@@ -270,7 +199,7 @@ Page {
                 Layout.fillWidth: true
                 Layout.topMargin: 6
                 visible: (page.data.blocked || []).length > 0
-                text: (page.showBlocked ? "▾ " : "▸ ") + "Gesperrte Arten (" + (page.data.blocked || []).length + ")"
+                text: (page.showBlocked ? "▾ " : "▸ ") + "Gesperrte Arten"
                 font.pixelSize: 14
                 font.bold: true
                 color: Theme.accent
@@ -320,7 +249,8 @@ Page {
                         readonly property var pick: (page.data.blocked || []).find(b => b.species === page.blockedPick)
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
-                        text: pick ? pick.name + ": " + pick.why : "Anklicken zeigt, warum eine Art gesperrt ist."
+                        text: pick ? pick.name + ": " + pick.why + ((pick.covers || []).length ? " · sperrt auch " + pick.covers.join(", ") : "")
+                                   : "Je Sperre ein Pokémon – anklicken zeigt Grund und was sie mitsperrt."
                         font.pixelSize: 12
                         color: pick ? Theme.text : Theme.muted
                     }
@@ -351,6 +281,133 @@ Page {
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // Ort in der Liste
+    Component {
+        id: routeRow
+        Rectangle {
+            id: row
+            readonly property var modelData: parent ? parent.modelData : ({})
+            width: parent ? parent.width : 0
+            readonly property string st: modelData.state
+            readonly property var skipped: modelData.skipped || []
+            readonly property bool more: skipped.length > 0 || modelData.later > 0
+            readonly property bool open: page.expanded[modelData.name] === true
+            readonly property color tone: st === "caught" ? page.caughtGreen : st === "missed" ? page.missedRed : Theme.muted
+            implicitHeight: rowCol.implicitHeight + 12
+            radius: 12
+            color: st === "missed" ? Theme.tint(Theme.window, page.missedRed, 0.10) : Theme.window
+            border.color: modelData.here ? Theme.accent : Theme.line
+            border.width: modelData.here ? 2 : 1
+
+            MouseArea {
+                anchors.fill: parent
+                enabled: row.more
+                cursorShape: row.more ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: {
+                    const e = Object.assign({}, page.expanded)
+                    e[row.modelData.name] = !row.open
+                    page.expanded = e
+                }
+            }
+
+            ColumnLayout {
+                id: rowCol
+                x: 12
+                y: 6
+                width: parent.width - 24
+                spacing: 2
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumHeight: 44
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        RowLayout {
+                            spacing: 8
+                            Label {
+                                text: row.modelData.name
+                                font.pixelSize: 15
+                                font.bold: true
+                                color: row.st === "open" ? Theme.muted : Theme.text
+                            }
+                            Label {
+                                visible: row.modelData.here
+                                text: "DU BIST HIER"
+                                font.pixelSize: 10
+                                font.weight: Font.Black
+                                color: Theme.accent
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            text: [page.stateText(row.modelData), row.modelData.time,
+                                   row.skipped.length ? row.skipped.length + " übersprungen" : ""].filter(s => !!s).join(" · ")
+                            font.pixelSize: 12
+                            color: row.st === "open" ? Theme.muted : row.tone
+                        }
+                    }
+                    MonChip {
+                        visible: !!row.modelData.mon
+                        mon: row.modelData.mon || ({})
+                        grey: row.st === "missed" || (!!row.modelData.mon && (row.modelData.mon.fate === "dead" || row.modelData.mon.fate === "gone"))
+                    }
+                }
+                Repeater {
+                    model: row.open ? row.skipped : []
+                    delegate: RowLayout {
+                        required property var modelData
+                        spacing: 6
+                        MonIcon { mon: modelData; scaleFactor: 1 }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: modelData.name + " – zählt nicht: " + modelData.why
+                            font.pixelSize: 12
+                            color: Theme.muted
+                        }
+                    }
+                }
+                Label {
+                    visible: row.open && row.modelData.later > 0
+                    Layout.bottomMargin: 2
+                    text: "Danach noch " + row.modelData.later + " Wildkampf" + (row.modelData.later === 1 ? "" : "e") + " (zählen nicht mehr)"
+                    font.pixelSize: 12
+                    color: Theme.muted
+                }
+            }
+        }
+    }
+
+    // „Du bist hier“ zwischen zwei Orten (Stadt ohne wilde Pokémon)
+    Component {
+        id: hereMarker
+        Item {
+            id: mk
+            readonly property string name: parent && parent.modelData ? parent.modelData.name : ""
+            width: parent ? parent.width : 0
+            implicitHeight: 28
+            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 2; radius: 1; color: Theme.accent }
+            Rectangle {
+                anchors.centerIn: parent
+                implicitWidth: markerText.implicitWidth + 20
+                implicitHeight: 24
+                radius: 12
+                color: Theme.bg
+                border.color: Theme.accent
+                Label {
+                    id: markerText
+                    anchors.centerIn: parent
+                    text: "● Du bist hier: " + mk.name
+                    font.pixelSize: 12
+                    font.bold: true
+                    color: Theme.accent
                 }
             }
         }

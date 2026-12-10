@@ -94,7 +94,7 @@ int duoPipe(const GameData& data, const char* store, const char* savFile)
         RunTracker run;
         run.update(makeSnapshot(live), 0);
         if (run.state())
-            side.blocked = evaluateEncounters(data, *run.state()).blocked;
+            side.blocked = evaluateEncounters(data, *run.state()).groups;
         haveSide = true;
     }
 
@@ -280,7 +280,7 @@ int duoPipe(const GameData& data, const char* store, const char* savFile)
             const int species = in.value("species", 0);
             if (species >= 1 && species <= 493)
             {
-                side.blocked[species] = "Test-Sperre";
+                side.blocked.push_back({species, "Test-Sperre", {species}});
                 client.setMySide(side, battle);
             }
         }

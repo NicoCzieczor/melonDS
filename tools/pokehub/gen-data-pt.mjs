@@ -525,6 +525,17 @@ const inOrder = order.filter(n => hubList.includes(n) || extraNames.includes(n))
 const routeNames = [...inOrder, ...hubList.filter(n => !inOrder.includes(n)), ...extraNames.filter(n => !inOrder.includes(n))];
 const routes = routeNames.filter(n => routeOf[n]).map(name => ({ name, locs: routeOf[name] }));
 for (const l of wildLocs) if (!routes.some(r => r.locs.includes(l))) warn(`Fangort ${l} (${metLocations['0'][l].de}) hat wilde Pokémon, aber keinen Ort in der Liste`);
+// Orte ohne wilde Pokémon (Städte …) in der Spielreihenfolge: hinter welchem Ort der Liste sie liegen (`after`,
+// −1 = vor dem ersten) – damit die Seite „Begegnungen“ in Jubelstadt zeigt: Route 202 · du bist hier · Route 203
+const placeAnchors = [];
+{
+  let last = -1;
+  for (const name of order) {
+    const ri = routes.findIndex(r => r.name === name);
+    if (ri >= 0) { last = ri; continue; }
+    if (routeOf[name]) placeAnchors.push({ name, locs: routeOf[name], after: last });
+  }
+}
 
 // Level-Caps in Platin-Arenenreihenfolge (Werte, Typ, Top Vier aus Hub Duo/level-caps.js 'platin') mit deutschen Namen
 // (Hub RunDashboard/app.js, platin.de – gleiche Reihenfolge, über die englischen Namen geprüft).
@@ -647,9 +658,9 @@ const data = {
   gameName: 'Platin',
   generatedBy: 'tools/pokehub/gen-data-pt.mjs',
   types, typeChart, eggGroups, growthRates, expTables, natures, machines, tutors, items, abilities, moves, locations,
-  chars, metLocations, maps, routes, levelCaps, fights, species,
+  chars, metLocations, maps, routes, placeAnchors, levelCaps, fights, species,
 };
-const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'tutors', 'items', 'abilities', 'moves', 'locations', 'maps', 'routes', 'levelCaps', 'fights', 'species']);
+const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'tutors', 'items', 'abilities', 'moves', 'locations', 'maps', 'routes', 'placeAnchors', 'levelCaps', 'fights', 'species']);
 const list = (v, indent) => `[\n${v.map(x => indent + JSON.stringify(x)).join(',\n')}\n${indent.slice(2)}]`;
 const body = Object.entries(data).map(([k, v]) => {
   if (listKeys.has(k)) return `  ${JSON.stringify(k)}: ${list(v, '    ')}`;

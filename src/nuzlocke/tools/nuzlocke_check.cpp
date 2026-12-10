@@ -1159,11 +1159,29 @@ static int checkEncounterRules(const GameData& data, const char* dir)
         for (const auto& row : rows) if (row["name"] == "Route 202") r202 = &row;
         expect(page["hasRun"] == true && page["counts"]["missed"] == 2 && rows.size() == data.routes.size()
                    && r202 && (*r202)["state"] == "caught" && (*r202)["result"] == "gefangen" && (*r202)["mon"]["species"] == 399
-                   && (*r202)["skipped"].size() == 1 && page["blocked"].size() == ev.blocked.size() && page["battle"].is_null(),
+                   && (*r202)["skipped"].size() == 1 && page["blocked"].size() == ev.groups.size() && page["blockedSpecies"] == ev.blocked.size() && page["battle"].is_null(),
                "Ansicht routes: Zählung, Route 202 mit Bidiza, gesperrte Arten (" + page["counts"].dump() + ")");
         // Sperren nach Art (Nico 10.12.: farblich unterscheiden), verpasst zuerst
         const auto& bc = page["blockedCounts"];
-        expect(bc["missed"].get<int>() >= 3 && bc["dead"].get<int>() >= 3 && bc["wheel"] == 1 && bc["dupe"].get<int>() > 0
+        // je Sperre eine Kachel mit Vertreter (Nico 10.12.): Zubat-Familie = eine Kachel Zubat (tot), Bidiza = Dupe
+        auto group = [&](int rep) -> const BlockGroup* {
+            for (const BlockGroup& g : ev.groups) if (g.rep == rep) return &g;
+            return nullptr;
+        };
+        expect(group(41) && group(41)->covers == std::vector<int>{41, 42, 169} && blockKind(group(41)->why) == "dead"
+                   && group(396) && group(396)->covers.size() == 3 && group(399) && group(399)->covers.size() == 2
+                   && group(282) && group(282)->covers == std::vector<int>{282, 475},
+               "Sperren als Gruppen: Zubat (tot) deckt Zubat/Golbat/Iksbat, Staralili (verpasst), Bidiza (Dupe), Gardevoir genommen = eine Kachel – "
+                   + [&] { std::string t; for (const BlockGroup& g : ev.groups) t += std::to_string(g.rep) + ":" + std::to_string(g.covers.size()) + " "; return t; }());
+        {
+            RunState evolved = run;
+            evolved.mons.at(bidiza).species = 400;   // Bidiza hat sich zu Bidifas entwickelt
+            const EncounterEval e2 = evaluateEncounters(data, evolved);
+            bool shownAsEvolved = false;
+            for (const BlockGroup& g : e2.groups) shownAsEvolved = shownAsEvolved || (g.rep == 400 && g.why.rfind("Dupe", 0) == 0);
+            expect(shownAsEvolved, "Dupe zeigt die Art, die das Pokémon gerade hat (Bidifas nach der Entwicklung)");
+        }
+        expect(bc["missed"] == 1 && bc["dead"].get<int>() >= 2 && bc["wheel"] == 1 && bc["dupe"].get<int>() > 0
                    && page["blocked"][0]["kind"] == "missed" && page["blocked"].back()["kind"] == "dupe",
                "Sperren nach Art: " + bc.dump());
         expect(blockKind("bei Kai: Tod: Zubat") == "dead" && blockKind("Glücksrad (Evoli tot)") == "wheel"
@@ -1177,8 +1195,17 @@ static int checkEncounterRules(const GameData& data, const char* dir)
         for (const auto& i : p2["near"]) names.push_back(p2["rows"][i.get<size_t>()]["name"].get<std::string>());
         std::string joined;
         for (const auto& nm : names) joined += (joined.empty() ? "" : ", ") + nm;
-        expect(names.size() == 4 && names[0] == "Route 201" && p2["rows"][size_t(p2["near"][1].get<int>())]["state"] == "open",
-               "Kurze Liste auf Route 201: " + joined);
+        expect(joined == "See der Wahrheit, Route 201, Route 202, Route 203" && p2["hereMarker"].is_null(),
+               "Kurze Liste auf Route 201 (davor, hier, die nächsten 2): " + joined);
+        // In Jubelstadt (Karte 3, keine wilden Pokémon): Route 202 · du bist hier · Route 203, Erzelingen-Tor
+        SaveContents city;
+        city.map = 3;
+        const views::json p3 = views::routes(data, &run, &city, nullptr);
+        std::string joined3;
+        for (const auto& i : p3["near"]) joined3 += (joined3.empty() ? "" : ", ") + p3["rows"][i.get<size_t>()]["name"].get<std::string>();
+        expect(joined3 == "Route 202, Route 203, Erzelingen-Tor" && p3["hereMarker"].is_object() && p3["hereMarker"]["name"] == "Jubelstadt"
+                   && p3["rows"][p3["hereMarker"]["after"].get<size_t>()]["name"] == "Route 202",
+               "In Jubelstadt: " + joined3 + " · Markierung " + p3["hereMarker"].dump());
     }
 
     if (dir)
@@ -1193,15 +1220,16 @@ static int checkEncounterRules(const GameData& data, const char* dir)
         const BattleVerdict v2 = b ? judgeBattle(data, ev, *b) : BattleVerdict();
         expect(v2.kind == BattleVerdict::RouteDone, "Kampf-Dump, Route 201 erledigt: " + v2.text);
         // Soul Link: beim Partner gesperrt → hier auch (Knakrack-Familie: Kaumalat, Knarksel, Knakrack)
-        const std::map<int, std::string> partner = {{443, "Dupe: Kaumalat"}};
+        const std::vector<BlockGroup> partner = {{443, "Dupe: Kaumalat", {443}}};
         const views::json page = b ? views::routes(data, &empty, nullptr, b, &partner, "Kai") : views::json();
         bool listed = false;
         for (const auto& x : page["blocked"]) listed = listed || (x["species"] == 443 && x["partner"] == true && x["why"] == "bei Kai: Dupe: Kaumalat");
         expect(listed, "Partner-Sperre steht in der Liste („bei Kai: …“)");
         // Fürs Urteil zählt die ganze Familie des Partners erst, wenn er sie meldet – hier nur Kaumalat gemeldet
-        const std::map<int, std::string> partnerFamily = {{443, "Dupe: Kaumalat"}, {444, "Dupe: Kaumalat"}, {445, "Dupe: Kaumalat"}};
+        const std::vector<BlockGroup> partnerFamily = {{443, "Dupe: Kaumalat", {443, 444, 445}}};
         const views::json page2 = b ? views::routes(data, &empty, nullptr, b, &partnerFamily, "Kai") : views::json();
-        expect(page2["battle"].is_object() && page2["battle"]["kind"] == "blocked",
+        expect(page2["battle"].is_object() && page2["battle"]["kind"] == "blocked" && page2["blocked"].size() == 1
+                   && page2["blocked"][0]["covers"].size() == 2,
                "Kampf-Dump, Knakrack beim Partner gesperrt → „gesperrt – nächste zählt“: "
                    + (page2["battle"].is_object() ? page2["battle"]["text"].get<std::string>() : std::string("–")));
     }
@@ -1750,16 +1778,16 @@ static int checkDuo(const GameData& data, const char* savFile)
             // Gesperrte Arten (Phase 8): hin und zurück, Unsinn fällt weg, fehlt bei alten Apps
             {
                 duo::Side withBlocked = side;
-                withBlocked.blocked = {{399, "Dupe: Bidiza"}, {133, "Glücksrad (Verpasst auf Route 208)"}};
+                withBlocked.blocked = {{399, "Dupe: Bidiza", {399, 400}}, {136, "Glücksrad (Verpasst auf Route 208)", {136}}};
                 json bj = duo::sideToJson(withBlocked);
-                bj["blocked"]["0"] = "null";
-                bj["blocked"]["999"] = "zu groß";
-                bj["blocked"]["x"] = "kein Zahl";
-                bj["blocked"]["400"] = std::string("Steuer\x01zeichen");
+                bj["blocked"].push_back({{"rep", 0}, {"why", "x"}, {"covers", {1}}});           // Vertreter fehlt
+                bj["blocked"].push_back({{"rep", 25}, {"why", "y"}, {"covers", {999, "a"}}});   // nichts Gültiges
+                bj["blocked"].push_back({{"rep", 7}, {"why", std::string("Steuer\x01zeichen")}, {"covers", {7, 8, 9}}});
                 const auto bb = duo::sideFromJson(bj);
-                expect(bb && bb->blocked.size() == 3 && bb->blocked.at(399) == "Dupe: Bidiza" && bb->blocked.at(400).empty()
-                           && !duo::sideFromJson(sj)->blocked.size(),
-                       "Gesperrte Arten: übertragen, Unsinn weg, Text mit Steuerzeichen leer, ohne Feld leer");
+                expect(bb && bb->blocked.size() == 3 && bb->blocked[0].rep == 399 && bb->blocked[0].covers.size() == 2
+                           && bb->blocked[0].why == "Dupe: Bidiza" && bb->blocked[2].why.empty()
+                           && duo::sideFromJson(sj)->blocked.empty(),
+                       "Sperren: übertragen, Unsinn weg, Text mit Steuerzeichen leer, ohne Feld leer");
             }
 
             // Duo-Seite (views::duoPage, 7c)
