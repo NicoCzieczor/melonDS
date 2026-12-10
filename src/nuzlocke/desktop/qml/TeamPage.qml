@@ -101,7 +101,8 @@ Page {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 8
                 Label {
-                    text: page.live.trainer ? page.live.trainer.name + " · " + page.live.trainer.badges + " Orden" : ""
+                    text: page.live.trainer ? page.live.trainer.name + " · " + page.live.trainer.badges + " Orden"
+                                              + (page.live.location ? " · " + page.live.location : "") : ""
                     font.pixelSize: 13
                     color: Theme.muted
                 }
@@ -405,6 +406,7 @@ Page {
                             wrapMode: Text.WordWrap
                             textFormat: Text.StyledText
                             text: deathBox.death ? "<b>☠ Tot</b> – gestorben mit Lv " + deathBox.death.level
+                                                        + (deathBox.death.place ? " auf " + deathBox.death.place : "")
                                                         + " (Spielzeit " + deathBox.death.time + ")" : ""
                             font.pixelSize: 13
                             color: Theme.text

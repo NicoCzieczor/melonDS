@@ -824,8 +824,19 @@ static int checkRun(const GameData& data, const char* dir)
                "Neuer Run: Grundstand ohne Fang-Meldungen, Starter erkannt (" + types(ev) + ")");
         ev = t.update(snap({starter, bidiza, staralili}, {}, 3700), now);
         expect(types(ev) == "catch" && ev[0].met == 205 && ev[0].ball == 4, "Fang mit Ort und Ball (" + types(ev) + ")");
-        ev = t.update(snap({starter, bidizaKo, staralili}, {}, 3800), now);
+        RunSnapshot koSnap = snap({starter, bidizaKo, staralili}, {}, 3800);
+        koSnap.map = 391;   // Route 219
+        ev = t.update(koSnap, now);
         expect(types(ev) == "death" && fate(t, bidiza) == "dead", "K.O. = sofort tot (" + types(ev) + ")");
+        expect(ev.size() == 1 && ev[0].map == 391 && t.state()->mons.at(bidiza.key()).deathMap == 391
+                   && describeEntry(ev[0], data).find("auf Route 219") != std::string::npos,
+               "Tod mit Ort: " + (ev.empty() ? std::string() : describeEntry(ev[0], data)));
+        {
+            RunState back;
+            const bool ok = runFromJson(runToJson(*t.state()), back);
+            expect(ok && back.mons.at(bidiza.key()).deathMap == 391 && back.mons.at(starter.key()).deathMap == -1,
+                   "Sterbeort übersteht Speichern/Laden");
+        }
         ev = t.update(snap({starter, bidiza, staralili}, {}, 3900), now);
         expect(ev.empty() && fate(t, bidiza) == "dead", "Pokémon-Center: bleibt tot");
         expect(t.flush(), "Run gespeichert");
@@ -950,12 +961,105 @@ static int checkRun(const GameData& data, const char* dir)
                     log += "          " + std::string(name) + ": " + describeEntry(e, data) + "\n";
         }
         std::cout << log;
-        int dead = 0;
+        int dead = 0, deadOn201 = 0;
         for (const auto& [id, m] : t.state()->mons)
+        {
             dead += m.fate == MonFate::Dead;
+            deadOn201 += m.fate == MonFate::Dead && m.deathMap == 342;
+        }
         expect(dead == 1 && t.state()->countFate(MonFate::Gone) == 0, "Kampf-Dumps: genau ein Toter (Vulnona), niemand verschwunden");
+        expect(deadOn201 == 1, "Kampf-Dumps: Vulnona starb auf Route 201 (Karte 342)");
     }
     fs::remove_all(tmp, ec);
+    std::cout << (fails ? std::to_string(fails) + " FEHLER\n" : "Alles ok\n");
+    return fails ? 1 : 0;
+}
+
+// Karten: Daten (Map-Header → Ortsname) und aktuelle Karte im Spielstand (General +0x1280) an Nicos Dumps und der .sav.
+// Erwartete Orte von Hand aus den Dumps bestimmt (10.12.2026): Route 219 (Trainer-Dumps), Route 201 (Kampf-Dumps,
+// Phase-1-Dump), Sandgemme (nach-kampf-spaeter – Übergang ohne Tür).
+static int checkMaps(const GameData& data, const char* fixturesDir, const char* savFile)
+{
+    int fails = 0;
+    auto expect = [&](bool ok, const std::string& what) {
+        std::cout << (ok ? "  ok      " : "  FEHLER  ") << what << "\n";
+        fails += !ok;
+    };
+    auto name = [&](int map) { const NamePair* n = data.mapLocation(map); return n ? n->de : std::string("–"); };
+    expect(data.maps.size() == 593, "593 Karten in den Daten (" + std::to_string(data.maps.size()) + ")");
+    expect(data.map(342) && data.map(342)->key == "route_201" && data.map(342)->loc == 16 && data.map(342)->wild
+               && data.map(342)->type == MapInfo::Outdoors && name(342) == "Route 201",
+           "Karte 342 = Route 201, draußen, wilde Pokémon");
+    expect(data.map(418) && data.map(418)->type == MapInfo::Town && !data.map(418)->wild && name(418) == "Sandgemme",
+           "Karte 418 = Sandgemme, Stadt");
+    expect(!data.map(-1) && !data.map(593) && !data.mapLocation(4095), "Unbekannte Karten → nichts");
+
+    // Ohne Ortsnamen (0 = „Mysteriöser Ort“) nur Sonderkarten (unknown_*, unused_*, Union-Raum …), nie mit wilden Pokémon
+    int noName = 0, wildNoName = 0;
+    for (const MapInfo& m : data.maps)
+    {
+        noName += m.loc == 0;
+        wildNoName += m.loc == 0 && m.wild;
+    }
+    expect(wildNoName == 0 && noName < 40, "Jede Karte mit wilden Pokémon hat einen Ortsnamen (" + std::to_string(noName)
+                                               + " Sonderkarten ohne)");
+
+    if (fixturesDir)
+    {
+        const std::pair<const char*, int> want[] = {
+            {"vor-trainer", 391}, {"nach-trainer", 391}, {"test-phase1", 342}, {"IMKAMPF", 342}, {"kampf-start", 342},
+            {"kampf-besiegt", 342}, {"kampf-schaden", 342}, {"nach-kampf", 342}, {"nach-kampf-spaeter", 418},
+        };
+        for (const auto& [file, map] : want)
+        {
+            const std::vector<uint8_t> ram = readFile((std::string(fixturesDir) + "/" + file + ".bin").c_str());
+            Locator loc;
+            loc.update(ram.data(), ram.size(), 1);
+            loc.update(ram.data(), ram.size(), 2);
+            const auto s = loc.save();
+            const int got = s ? readPlayerLocation(s->general.data()).map : -2;
+            const SaveContents c = s ? readSaveBlocks(data, s->general.data(), nullptr) : SaveContents();
+            expect(got == map && c.map == map && makeSnapshot(c).map == map,
+                   std::string(file) + ": Karte " + std::to_string(got) + " (" + name(got) + ")");
+        }
+        // Locator: reine Ortsänderung (Karte) gilt als neuer Stand – sonst käme ein Kartenwechsel erst mit der nächsten
+        // anderen Änderung an
+        std::vector<uint8_t> ram = readFile((std::string(fixturesDir) + "/vor-trainer.bin").c_str());
+        Locator loc;
+        loc.watchGeneralBytes(watchedGeneralBytes(data));
+        loc.update(ram.data(), ram.size(), 1);
+        loc.update(ram.data(), ram.size(), 2);
+        const auto before = loc.save();
+        const size_t at = before ? (before->address & 0x3FFFFF) + pt::PLAYER_LOCATION : 0;
+        bool newState = false;
+        if (before)
+        {
+            ram[at] = 0x54;   // 391 → 340 (anderer Ort), x/z bleiben
+            ram[at + 1] = 0x01;
+            for (uint64_t f = 3; f < 7; f++)
+                newState = loc.update(ram.data(), ram.size(), f) || newState;
+        }
+        const auto after = loc.save();
+        expect(before && after && newState && readPlayerLocation(after->general.data()).map == 340,
+               "Locator meldet einen reinen Kartenwechsel als neuen Stand");
+        // x/z allein (jeder Schritt) dagegen nicht
+        if (after)
+        {
+            ram[at + 8] ^= 1;
+            bool moved = false;
+            for (uint64_t f = 7; f < 11; f++)
+                moved = loc.update(ram.data(), ram.size(), f) || moved;
+            expect(!moved, "Ein Schritt (nur x/z) ist kein neuer Stand");
+        }
+    }
+    if (savFile)
+    {
+        const std::vector<uint8_t> file = readFile(savFile);
+        const auto blocks = findSaveFileBlocks(file.data(), file.size());
+        const PlayerLocation l = blocks ? readPlayerLocation(file.data() + blocks->general) : PlayerLocation();
+        expect(l.map >= 0 && data.mapLocation(l.map), std::string(".sav: Karte ") + std::to_string(l.map) + " (" + name(l.map)
+                   + "), x " + std::to_string(l.x) + ", z " + std::to_string(l.z));
+    }
     std::cout << (fails ? std::to_string(fails) + " FEHLER\n" : "Alles ok\n");
     return fails ? 1 : 0;
 }
@@ -2007,6 +2111,8 @@ int main(int argc, char** argv)
         return checkTracker(*data, argc >= 4 ? argv[3] : nullptr);
     if (what == "run-test")
         return checkRun(*data, argc >= 4 ? argv[3] : nullptr);
+    if (what == "map-test")
+        return checkMaps(*data, argc >= 4 ? argv[3] : nullptr, argc >= 5 ? argv[4] : nullptr);
     if (what == "fights-test")
         return checkFights(*data, argc >= 4 ? argv[3] : nullptr, argc >= 5 ? argv[4] : nullptr);
     if (what == "soullink" && argc >= 4)

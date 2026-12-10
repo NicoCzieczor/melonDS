@@ -471,6 +471,33 @@ const chars = Array.from({ length: PT.chars.length }, (_, i) => PT.chars.charAt(
 const metLocations = Object.fromEntries([0, 2000, 3000].map(b => [String(b),
   PT.text.de['loc' + b].map((de, i) => ({ de, en: PT.text.en['loc' + b][i] || '' }))]));
 
+// Karten (Map-Header): Der Spielstand hat die aktuelle Karte des Spielers bei General +0x1280 (CLAUDE.md 8.3), Nummer =
+// Eintrag in pret generated/map_headers.txt. Je Karte: `loc` = Ortsname (= Nummer im Fangort-Feld, metLocations "0" –
+// das Spiel schreibt beim Fangen genau diesen Wert, MapHeader_GetMapLabelTextID), `type` (outdoors, town, indoors,
+// cave, underground, none), `wild` = Karte hat wilde Pokémon (res/field/maps/<karte>/encounters.json).
+const locNames = readJson(path.join(PRET, 'res', 'text', 'location_names.json')).messages;
+const locNameIds = locNames.map(m => m.id);
+locNames.forEach((m, i) => {
+  const en = (metLocations['0'][i] || {}).en || '';
+  const pretEn = m.en_US || '';
+  if (en.toLowerCase().replace(/[^a-z0-9]/g, '') !== pretEn.replace(/\{[^}]*\}/g, '').toLowerCase().replace(/[^a-z0-9]/g, ''))
+    warn(`Ortsname ${i}: Hub „${en}“ ≠ pret „${pretEn}“`);
+});
+const MAP_TYPES = { MAP_TYPE_OUTDOORS: 'outdoors', MAP_TYPE_TOWN_CITY: 'town', MAP_TYPE_INDOORS: 'indoors',
+  MAP_TYPE_CAVE: 'cave', MAP_TYPE_UNDERGROUND: 'underground', MAP_TYPE_NONE: 'none' };
+const maps = [];
+for (const name of lines(path.join(PRET, 'generated', 'map_headers.txt'))) {
+  if (!name.startsWith('MAP_HEADER_') || name.includes('=') || name === 'MAP_HEADER_COUNT') break;
+  const key = name.replace(/^MAP_HEADER_/, '').toLowerCase();
+  const dir = path.join(PRET, 'res', 'field', 'maps', key);
+  const h = readJson(path.join(dir, 'header.json'));
+  const loc = locNameIds.indexOf(h.locationName);
+  if (loc < 0) warn(`Karte ${key}: Ortsname ${h.locationName} unbekannt`);
+  if (!(h.mapType in MAP_TYPES)) warn(`Karte ${key}: Kartentyp ${h.mapType} unbekannt`);
+  maps.push({ key, loc: Math.max(loc, 0), type: MAP_TYPES[h.mapType] || 'none', wild: fs.existsSync(path.join(dir, 'encounters.json')) });
+}
+if (maps[391]?.key !== 'route_219' || maps[342]?.key !== 'route_201') warn('Karten: Route 201/219 nicht an Nr. 342/391');
+
 // Level-Caps in Platin-Arenenreihenfolge (Werte, Typ, Top Vier aus Hub Duo/level-caps.js 'platin') mit deutschen Namen
 // (Hub RunDashboard/app.js, platin.de – gleiche Reihenfolge, über die englischen Namen geprüft).
 // Nächster Cap im Spiel = Eintrag Nr. „Anzahl Orden“ (die Arenen in Platin sind fest in dieser Reihenfolge).
@@ -592,9 +619,9 @@ const data = {
   gameName: 'Platin',
   generatedBy: 'tools/pokehub/gen-data-pt.mjs',
   types, typeChart, eggGroups, growthRates, expTables, natures, machines, tutors, items, abilities, moves, locations,
-  chars, metLocations, levelCaps, fights, species,
+  chars, metLocations, maps, levelCaps, fights, species,
 };
-const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'tutors', 'items', 'abilities', 'moves', 'locations', 'levelCaps', 'fights', 'species']);
+const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'tutors', 'items', 'abilities', 'moves', 'locations', 'maps', 'levelCaps', 'fights', 'species']);
 const list = (v, indent) => `[\n${v.map(x => indent + JSON.stringify(x)).join(',\n')}\n${indent.slice(2)}]`;
 const body = Object.entries(data).map(([k, v]) => {
   if (listKeys.has(k)) return `  ${JSON.stringify(k)}: ${list(v, '    ')}`;
