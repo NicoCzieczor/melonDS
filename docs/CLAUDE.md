@@ -38,7 +38,8 @@
 - **Nutzer:** Nico spielt auf **Windows** (bisher normales melonDS), sein Freund auf **Android**. Die beiden spielen Platin als **Soul Link**.
   Ziel ist vor allem eine App für den Freund; Windows kommt zuerst, weil Nico dort selbst sieht und testet.
 - **Reihenfolge:** Emulator läuft (Windows) ✓ → Gerüst ✓ → Seiten (Windows/QML) ✓ → RAM lesen ✓ → Tracking/Ereignisse ✓
-  → Run-Seite ✓ + Story-Marker ✓ (Phase 5 fertig, Nachspiel gestrichen) → Android (Compose) → Duo-Live-Session. Stand und nächster Schritt: Abschnitt 15.
+  → Run-Seite ✓ + Story-Marker ✓ (Phase 5 fertig, Nachspiel gestrichen) → Android (Compose) ✓ → Duo-Live-Session ✓
+  (Abnahme mit dem Freund offen) → Begegnungen/gesperrte Familien ✓ (0.8.0). Stand und nächster Schritt: Abschnitt 15.
 
 **Eiserne Regeln**
 1. Spiel-RAM wird nur **gelesen**, nie geschrieben.
@@ -836,7 +837,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 | **5 Live-Seiten (Windows)** ✓ (Run-Seite + Story-Marker 06.12.; Nachspiel gestrichen) | Run-Seite: nächster Kampf + Cap, Orden, Bilanz, 28 Story-Kämpfe als „Weg“, Friedhof (Nico 03./04.12.2026: **keine Routenliste** – ans Ende, Phase 8); Team/Boxen/Verlauf gibt es schon | Nico spielt eine Session nur mit der App, alles erscheint live |
 | **6 Android** (geplant 06.12.2026, Plan `C:\Users\Cziec\.claude\plans\temporal-shimmying-piglet.md`) | **6a** ✓ Android Studio/SDK/NDK, Fork, unveränderter Build läuft im AVD · **6b** ✓ App-ID/Name, Keystore (Nico selbst), Secrets, CI auf `gitHubProdRelease` · **6c** ✓ Kern-Kopie + CMake + Hook + JNI, logcat zeigt Team · **6d** ✓ Seiten-Logik aus `PokeHubBridge.cpp` als JSON in den Kern (`core/hub_views`), Desktop unverändert · **6e** ✓ (getestet) PokéHub als Vollbild über dem Spiel + Pokéball-Knopf/Controller-Taste, Startseite · **6f** Nachschlage-Seiten (6f1 ✓ Typen, 6f2 ✓ Pokédex + Pokémon, 6f3 ✓ Fangrate + Schaden) · **6g** ✓ Live-Seiten (6g1 Team + Boxen, 6g2 Run + Verlauf, 6g3 Daten aus dem Spiel/ROM mit Schalter) · **6h** ✓ In-App-Update (0.6.1/0.6.2, 07.12.): Versionsvergleich repariert, Release = Version hochzählen, App aktualisiert sich selbst (7) · **6i** Abnahme beim Freund | APK aus GitHub Actions läuft beim Freund, Seiten + sein Team live |
 | **7 Duo live** (Plan 07.12.2026, `C:\Users\Cziec\.claude\plans\glittery-sauteeing-candle.md`) | Live-Session zwischen beiden Apps über Supabase (10); Soul-Link-Paare, Partner-Tod. **7a** ✓ (07.12.) Kern `soul_link` (Port Hub) + `duo_state` (Seite, prüfen, zusammenführen) · **7b** ✓ (gebaut 07.12., echt gegen Supabase geprüft) Kern `duo_client` (Protokoll als Zustandsautomat ohne Netz: Auth, RPCs, Realtime mit Broadcast für KP) + Node-Testpartner · **7c** ✓ (07.12., getestet) Android Transport (OkHttp) + Duo-Seite Teil 1 (verbinden, beide Teams live) · **7d** ✓ (08.12., getestet) Android Paare, Warnungen, Partner wählen, Shiny (7d1 Anzeige, 7d2 Bedienen + Tod = Tod, 7d3 Shiny-Zusatzlink + Reiter Team/Box/Friedhof/Offen) · **7e** ✓ (08.12., getestet) Windows: Kern `duo_host`, `PokeHubDuo` (Qt WebSockets), `DuoPage.qml` mit allen Reitern + Schublade (7e1, 7e2) · **7f** Abnahme beide, Release 0.7.0 | Beide fangen auf Route 203 → Paar erscheint auf beiden Geräten; KP im Kampf ≤ 1 s beim Partner |
-| **8 Komfort** (8a–8c gebaut 10.12., ungetestet von Nico) | Erstbegegnung automatisch (Map-ID, Kampf) **+ gesperrte Familien nach Nicos Regeln (10.1), subtil im Overlay** (≈ 3–4 Schritte; Nico fand die Idee gut, 07.12.), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
+| **8 Komfort** (8a–8h ✓ 10.12., getestet, Release 0.8.0) | Erstbegegnung automatisch (Map-ID, Kampf) **+ gesperrte Familien nach Nicos Regeln (10.1), subtil im Overlay** (≈ 3–4 Schritte; Nico fand die Idee gut, 07.12.), **Routenliste mit Begegnungen + „Verpasst“** (Recherche fertig, s. 15 Phase 5), weitere Seiten (Boss-Planer, Karte, Regelwerk …), In-App-Update, Overlay | nach Bedarf |
 
 **Forschungsnotizen** (hier eintragen, was im RAM gefunden wurde – mit Spielversion/Sprache und Methode):
 - 17.11.2026, Hub-LiveTest, melonDS 1.0 RC, Platin (Prozess-RAM von außen per ReadProcessMemory gelesen): Team-Einträge im Abstand 236;
@@ -902,7 +903,15 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 10.12.2026 – Nico ist länger weg, ich arbeite allein weiter** („mach einfach die nächsten Schritte, nichts
+- **Stand 10.12.2026, abends – Block 8 (Begegnungen) FERTIG.** Nicos Test 8h bestanden („Jo hat alles geklappt“).
+  Android: `phase8` per Fast-Forward in `master`, Version **0.8.0** + Notiz „Neu in 0.8.0 – Begegnungen“
+  (`f179d876`, gepusht, CI-Lauf von 19:23 UTC – Ergebnis siehe nächste Zeile). Zweig `phase8` liegt noch auf GitHub
+  (= Stand vor 0.8.0, kann weg – Löschen nur nach Nicos OK). Desktop unverändert seit `48e9103b`.
+  **Als Nächstes: 7f** – Abnahme Duo mit dem Freund (beide Apps in einer Session, echte Spielstände; der Freund hat
+  per In-App-Update 0.8.0). Nico fragen, wann der Freund Zeit hat; Anleitung für den Freund als Text zum
+  Reinkopieren (Messenger, `*fett*`). Danach Ideen aus Phase 8 „weitere Seiten“ (Boss-Planer, Karte, Regelwerk) oder
+  Kleinkram – Nico fragen.
+- **(Vorher) Stand 10.12.2026 – Nico ist länger weg, ich arbeite allein weiter** („mach einfach die nächsten Schritte, nichts
   fragen, du hast meine Bestätigung für alles“). Bisher in dieser Session:
   - **Release 0.7.0** (Duo) committet + gepusht (Android `4ffb8cf9`, Notiz `.github/pokehub-release.md` „Neu in 0.7.0
     – Soul Link Duo“) – damit der Freund für 7f überhaupt eine Version mit Duo hat. **GitHub hat für den Push keinen
@@ -940,9 +949,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     **422 „Actions has been disabled for this repository.“** → Sperre von GitHub-Seite. **Nico: Actions-Tab im
     Android-Fork ansehen, GitHub-Mails prüfen, ggf. Support.** Bis dahin kein Release 0.7.0, die App beim Freund
     bleibt auf 0.6.3. Lokal signieren geht nicht (Keystore-Passwort nur bei Nico / in den Secrets).
-  - **Android-Zweige:** `master` = `0704e98e` (= 0.7.0, Release-Kandidat, getestet). Ungetestete Phase 8 liegt auf
-    **`phase8`** (`c2644e29` 8a, `e8232ef5` 8b+8c, `ae5db391` 8d, gepusht) – lokal ist `phase8` ausgecheckt. Nach
-    Nicos Test: `phase8` in `master` mergen (Fast-Forward) und Version hochzählen (0.8.0), sobald Actions wieder geht.
+  - **Android-Zweige (erledigt):** Phase 8 lag zum Testen auf `phase8`, seit dem Abend in `master` (0.8.0). Muster
+    für künftige ungetestete Blöcke: eigener Zweig, nach Nicos OK Fast-Forward + Version hochzählen.
   - **8d Soul Link** (Desktop `19fefa2d`, Android `ae5db391`): `duo::Side::blocked` (Art → Grund, JSON `blocked`,
     geprüft wie die übrigen Felder, fehlt bei alten Apps = leer), `duo::Host` füllt es aus `evaluateEncounters`,
     `Host::partnerBlocks()`, `views::routes(…, partnerBlocked, partnerName)` → Liste „bei Kai: …“ (`partner: true`)
@@ -971,9 +979,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     Arten je Gruppe; das alte Objekt-Format aus 8d war nie veröffentlicht). Testspiel: 117 Arten → 48 Kacheln.
     Geprüft: Tests (`encounter-test` + Gruppen, Entwicklung, Jubelstadt), Windows-Fotos (Vorschau `previewMarker`),
     AVD echt in Sandgemme (Markierung zwischen Route 201 und 202). Wartet auf Nicos Blick.
-  - **Nico ist zurück (10.12., nachmittags), testet gerade Phase 8** (Testanleitung 8, PokeHubEmu läuft bei ihm –
-    nicht anfassen, Linken scheitert solange mit „Permission denied“). Regeln geklärt (10.1). Nach seinem Test:
-    Release 0.7.0 prüfen (Lauf von `0704e98e`), dann `phase8` → `master` (Fast-Forward) + Version 0.8.0.
+  - **Nico ist zurück (10.12., nachmittags)**, hat Phase 8 getestet (8g/8h nach seinen Wünschen), Regeln geklärt
+    (10.1). Erledigt: `phase8` → `master` + 0.8.0 (siehe oben).
 - **Stand 08.12.2026, ≈ 17:30 – Block 7e FERTIG.** Nicos Test 7e2 bestanden („Jo hat gepasst“), Desktop `f7616d8c`
   committet + gepusht, Android unverändert (bis `cd6c8e51`). **Als Nächstes: 7f** – Abnahme mit dem Freund (beide Apps in einer
   Session, echte Spielstände), danach Release 0.7.0 (Android: Version + `.github/pokehub-release.md`). Vorher Nico
@@ -1321,10 +1328,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano). `master` auf GitHub = `0704e98e` (0.7.0, CI gesperrt – siehe oben), lokal ausgecheckt: `phase8`. Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano). `master` auf GitHub = `f179d876` (0.8.0), lokal ausgecheckt: `master`. Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `19fefa2d` (8d) + Doku-Commits danach. **Commit + Push ohne Rückfrage**
+  Auf GitHub bis `48e9103b` (8h) + Doku-Commits danach. **Commit + Push ohne Rückfrage**
   (Abschnitt 2, außer Zerstörerischem).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
@@ -1594,7 +1601,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   Run-Seite, ROM-Daten (Random-ROM), Rechner-Unterschiede. Oberflächen (Android/Windows) brauchen nichts Neues.
   HG/SS zum Vergleich ≈ 4–6 Schritte (gleiches PK4).
 
-### Was gebaut ist (Phase 8) – 10.12.2026, allein gebaut (Nico war weg), noch nicht von Nico getestet
+### Was gebaut ist (Phase 8) – 10.12.2026, allein gebaut (Nico war weg), danach von Nico getestet (8g/8h), Release 0.8.0
 - **8a Karte:** `pt::PLAYER_LOCATION` 0x1280, `readPlayerLocation`, `SaveContents::map`, `watchedGeneralBytes`
   (Story-Marker + 4 Byte Karte – nie x/z, die ändern sich bei jedem Schritt). Daten `maps[]` (key, loc, type
   outdoors/town/indoors/cave/underground/none, wild) aus pret `res/field/maps/*/header.json` + `encounters.json` +
