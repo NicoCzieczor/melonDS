@@ -951,6 +951,14 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     bei, `block 129` → Windows-Seite „Karpador: bei Testpartner: Test-Sperre“ (118 statt 117 gesperrt).
   - **8e Verlauf** (Desktop `c17769e6`, Android `475930d4` auf `phase8`): verpasste Erstbegegnungen als Karte
     „Verpasst“ (orange) an ihrer Zeit, gefangene mit „Erstbegegnung“ am Fang (`views::runLog`).
+  - **Release 0.7.0 ist draußen** (Lauf von `0704e98e` per `workflow_dispatch`, grün, `releases/latest` = 0.7.0).
+    Der Freund bekommt Duo über das In-App-Update. **Als Nächstes: 7f** – Abnahme Duo mit dem Freund (Nico fragen, wann).
+  - **8g nach Nicos Test (10.12.):** Nico: „wirklich gute Arbeit“, zwei Wünsche, beide gebaut (Desktop `47115c04`,
+    Android `92e11d76` auf `phase8`): (1) gesperrte Arten nach Grund gefärbt + sortiert (verpasst orange, tot rot,
+    Glücksrad lila, Dupe neutral) mit Legende, `blockKind(why)` im Kern, `blockedCounts`; (2) Liste kompakt –
+    `views::routes.near` = Ort, an dem man steht (bzw. der letzte erledigte davor), + die nächsten 3 offenen,
+    „▾ Alle 73 Orte anzeigen“, Umschalter Alle/Erledigt/Offen entfernt, Starter nur in „Alle“. Windows-Foto und
+    AVD geprüft. Wartet auf Nicos Blick.
   - **Nico ist zurück (10.12., nachmittags), testet gerade Phase 8** (Testanleitung 8, PokeHubEmu läuft bei ihm –
     nicht anfassen, Linken scheitert solange mit „Permission denied“). Regeln geklärt (10.1). Nach seinem Test:
     Release 0.7.0 prüfen (Lauf von `0704e98e`), dann `phase8` → `master` (Fast-Forward) + Version 0.8.0.
