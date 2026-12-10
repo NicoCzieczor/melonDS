@@ -1161,6 +1161,24 @@ static int checkEncounterRules(const GameData& data, const char* dir)
                    && r202 && (*r202)["state"] == "caught" && (*r202)["result"] == "gefangen" && (*r202)["mon"]["species"] == 399
                    && (*r202)["skipped"].size() == 1 && page["blocked"].size() == ev.blocked.size() && page["battle"].is_null(),
                "Ansicht routes: Zählung, Route 202 mit Bidiza, gesperrte Arten (" + page["counts"].dump() + ")");
+        // Sperren nach Art (Nico 10.12.: farblich unterscheiden), verpasst zuerst
+        const auto& bc = page["blockedCounts"];
+        expect(bc["missed"].get<int>() >= 3 && bc["dead"].get<int>() >= 3 && bc["wheel"] == 1 && bc["dupe"].get<int>() > 0
+                   && page["blocked"][0]["kind"] == "missed" && page["blocked"].back()["kind"] == "dupe",
+               "Sperren nach Art: " + bc.dump());
+        expect(blockKind("bei Kai: Tod: Zubat") == "dead" && blockKind("Glücksrad (Evoli tot)") == "wheel"
+                   && blockKind("Andere Endstufe schon genommen") == "dupe" && blockKind("Verpasst auf Route 1") == "missed",
+               "blockKind erkennt auch Partner-Gründe");
+        // Kurze Liste: Ort davor + Ort, an dem man steht + die nächsten 3 offenen
+        SaveContents at;
+        at.map = 342;   // Route 201 (verpasst)
+        const views::json p2 = views::routes(data, &run, &at, nullptr);
+        std::vector<std::string> names;
+        for (const auto& i : p2["near"]) names.push_back(p2["rows"][i.get<size_t>()]["name"].get<std::string>());
+        std::string joined;
+        for (const auto& nm : names) joined += (joined.empty() ? "" : ", ") + nm;
+        expect(names.size() == 4 && names[0] == "Route 201" && p2["rows"][size_t(p2["near"][1].get<int>())]["state"] == "open",
+               "Kurze Liste auf Route 201: " + joined);
     }
 
     if (dir)

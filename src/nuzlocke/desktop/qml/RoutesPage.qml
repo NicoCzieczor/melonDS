@@ -11,7 +11,7 @@ Page {
     title: "Begegnungen"
     background: Rectangle { color: Theme.bg }
 
-    property string filter: "all"               // all | done | open
+    property bool showAll: false                // false = kurze Liste (Ort davor, hier, die nächsten 3 offenen)
     property bool showBlocked: false
     property int blockedPick: -1
     property var expanded: ({})                 // Ortsname → aufgeklappt
@@ -19,7 +19,8 @@ Page {
     readonly property var data: Hub.routes || ({})
     readonly property var rows: data.rows || []
     readonly property int here: data.here !== undefined ? data.here : -1
-    readonly property var shown: rows.filter(r => page.filter === "all" || (page.filter === "open") === (r.state === "open"))
+    readonly property var near: data.near || []
+    readonly property var shown: page.showAll ? rows : near.map(i => rows[i]).filter(r => !!r)
     readonly property color caughtGreen: "#4cd07d"
     readonly property color missedRed: "#e0566a"
 
@@ -28,6 +29,12 @@ Page {
              : r.state === "missed" ? (r.result || "verpasst") : "noch keine Begegnung"
     }
     function verdictColor(kind) { return kind === "counts" ? page.caughtGreen : kind === "blocked" ? Theme.warning : Theme.muted }
+    // Gesperrte Arten nach Grund (Nico 10.12.): verpasst, tot, Glücksrad, Dupe
+    function blockColor(kind) {
+        return kind === "missed" ? Theme.warning : kind === "dead" ? page.missedRed : kind === "wheel" ? "#a78bfa" : "#8899cc"
+    }
+    readonly property var blockKinds: [{ k: "missed", t: "Verpasst" }, { k: "dead", t: "Tot" },
+                                       { k: "wheel", t: "Glücksrad" }, { k: "dupe", t: "Dupe" }]
 
     Flickable {
         anchors.fill: parent
@@ -122,19 +129,10 @@ Page {
                 }
             }
 
-            Segmented {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.topMargin: 4
-                Layout.bottomMargin: 4
-                options: [{ value: "all", text: "Alle" }, { value: "done", text: "Erledigt" }, { value: "open", text: "Offen" }]
-                current: page.filter
-                onPicked: value => page.filter = value
-            }
-
             // Starter
             Rectangle {
                 Layout.fillWidth: true
-                visible: !!page.data.starter && page.filter !== "open"
+                visible: !!page.data.starter && page.showAll
                 implicitHeight: 58
                 radius: 12
                 color: Theme.window
@@ -251,6 +249,22 @@ Page {
                 }
             }
 
+            Label {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.topMargin: 2
+                visible: page.rows.length > page.near.length
+                text: page.showAll ? "▴ Nur die nächsten Orte" : "▾ Alle " + page.rows.length + " Orte anzeigen"
+                font.pixelSize: 13
+                font.bold: true
+                color: Theme.accent
+                padding: 6
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: page.showAll = !page.showAll
+                }
+            }
+
             // Gesperrte Arten: eingeklappt, Symbol anklicken zeigt den Grund
             Label {
                 Layout.fillWidth: true
@@ -279,6 +293,29 @@ Page {
                     y: 8
                     width: parent.width - 16
                     spacing: 6
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 12
+                        Repeater {
+                            model: page.blockKinds.filter(x => ((page.data.blockedCounts || {})[x.k] || 0) > 0)
+                            delegate: Row {
+                                required property var modelData
+                                spacing: 5
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 10
+                                    height: 10
+                                    radius: 5
+                                    color: page.blockColor(modelData.k)
+                                }
+                                Label {
+                                    text: modelData.t + " " + (page.data.blockedCounts || {})[modelData.k]
+                                    font.pixelSize: 12
+                                    color: Theme.text
+                                }
+                            }
+                        }
+                    }
                     Label {
                         readonly property var pick: (page.data.blocked || []).find(b => b.species === page.blockedPick)
                         Layout.fillWidth: true
@@ -297,7 +334,9 @@ Page {
                                 width: 44
                                 height: 34
                                 radius: 8
-                                color: modelData.species === page.blockedPick ? Theme.surfaceHover : Theme.window
+                                readonly property color tone: page.blockColor(modelData.kind)
+                                color: Theme.tint(Theme.window, tone, modelData.species === page.blockedPick ? 0.45 : 0.2)
+                                border.color: Theme.tint(Theme.window, tone, 0.6)
                                 MonIcon {
                                     anchors.centerIn: parent
                                     mon: modelData
