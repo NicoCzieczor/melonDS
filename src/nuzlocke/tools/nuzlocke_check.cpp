@@ -24,10 +24,12 @@
 #include <sstream>
 #include <string>
 
+#include "nuzlocke/core/battle.h"
 #include "nuzlocke/core/catch_calc.h"
 #include "nuzlocke/core/damage_calc.h"
 #include "nuzlocke/core/duo_client.h"
 #include "nuzlocke/core/duo_state.h"
+#include "nuzlocke/core/encounters.h"
 #include "nuzlocke/core/game_data.h"
 #include "nuzlocke/core/hub_views.h"
 #include "nuzlocke/core/locator.h"
@@ -971,6 +973,125 @@ static int checkRun(const GameData& data, const char* dir)
         expect(deadOn201 == 1, "Kampf-Dumps: Vulnona starb auf Route 201 (Karte 342)");
     }
     fs::remove_all(tmp, ec);
+    std::cout << (fails ? std::to_string(fails) + " FEHLER\n" : "Alles ok\n");
+    return fails ? 1 : 0;
+}
+
+// Kämpfe (battle.h): Nicos Kampf-Dumps vom 03.12.2026 der Reihe nach – zwei Wildkämpfe auf Route 201 (der zweite
+// endet mit Flucht, Ergebnis 5 im Rest der Struktur), dazu der Trainer-Dump (nur ein Rest, kein laufender Kampf).
+static int checkBattles(const GameData& data, const char* dir)
+{
+    int fails = 0;
+    auto expect = [&](bool ok, const std::string& what) {
+        std::cout << (ok ? "  ok      " : "  FEHLER  ") << what << "\n";
+        fails += !ok;
+    };
+    auto load = [&](const char* name) { return readFile((std::string(dir) + "/" + name + ".bin").c_str()); };
+    auto scan = [&](const std::vector<uint8_t>& ram) { return findBattles(ram.data(), ram.size(), findParties(ram.data(), ram.size())); };
+    auto activeCount = [](const std::vector<BattleCandidate>& c) { int n = 0; for (const auto& x : c) n += x.active; return n; };
+
+    {
+        const auto ram = load("IMKAMPF");
+        const auto c = scan(ram);
+        const BattleCandidate* a = nullptr;
+        for (const auto& x : c) if (x.active) a = &x;
+        expect(activeCount(c) == 1 && a && a->battle.address == 0x022A66CC && a->battle.type == 0 && a->battle.map == 342
+                   && a->battle.label == 16 && a->battle.enemies.size() == 1 && a->battle.wild() && !a->battle.doubles(),
+               "IMKAMPF: ein laufender Wildkampf bei 0x022A66CC, Route 201 (Karte 342, Ort 16), ein Gegner");
+        if (a)
+            std::cout << "          " << describeBattle(data, a->battle) << "\n";
+        expect(a && encounterKind(a->battle) == "wild", "IMKAMPF: Art „wild“");
+        const auto parties = findParties(ram.data(), ram.size());
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < 20; i++)
+            findBattles(ram.data(), ram.size(), parties);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 20;
+        std::cout << "          Suche nach Kampf-Strukturen: " << ms << " ms\n";
+        expect(ms < 5, "Suche schnell genug (< 5 ms)");
+    }
+    for (const char* name : {"test-phase1", "vor-trainer", "nach-kampf-spaeter"})
+        expect(activeCount(scan(load(name))) == 0, std::string(name) + ": kein laufender Kampf");
+    {
+        const auto c = scan(load("nach-trainer"));
+        bool rest = false;
+        for (const auto& x : c)
+            rest = rest || (!x.active && (x.battle.type & battle::TRAINER) && x.battle.trainers[1] == 360 && (x.rawResult & 7) == battle::Win);
+        expect(activeCount(c) == 0 && rest, "nach-trainer: nur der Rest des Trainerkampfs (Trainer 360, gewonnen), läuft nicht");
+    }
+    {
+        const auto c = scan(load("nach-kampf"));
+        bool rest = false;
+        for (const auto& x : c) rest = rest || (!x.active && (x.rawResult & 7) == battle::PlayerFled);
+        expect(activeCount(c) == 0 && rest, "nach-kampf: Rest mit Ergebnis „geflohen“, läuft nicht mehr");
+    }
+
+    // Der Reihe nach durch BattleWatch (jeder Dump zweimal gelesen wie im Spiel: Beginn erst beim zweiten Mal)
+    BattleWatch w;
+    std::vector<std::string> events;
+    std::vector<std::shared_ptr<const LiveBattle>> ended;
+    for (const char* name : {"test-phase1", "IMKAMPF", "kampf-besiegt", "kampf-start", "kampf-schaden", "nach-kampf", "nach-kampf-spaeter"})
+    {
+        const auto ram = load(name);
+        const auto parties = findParties(ram.data(), ram.size());
+        for (int rep = 0; rep < 2; rep++)
+            if (w.update(ram.data(), ram.size(), parties))
+            {
+                if (w.ended()) { events.push_back(std::string(name) + ":Ende"); ended.push_back(w.ended()); }
+                if (w.current()) events.push_back(std::string(name) + ":Beginn");
+            }
+    }
+    std::string seq;
+    for (const auto& e : events) seq += (seq.empty() ? "" : ", ") + e;
+    expect(seq == "IMKAMPF:Beginn, kampf-start:Ende, kampf-start:Beginn, nach-kampf:Ende",
+           "Ablauf: Kampf 1 beginnt, wird von Kampf 2 abgelöst, Kampf 2 endet (" + seq + ")");
+    expect(ended.size() == 2 && ended[0]->result == battle::Unknown && ended[1]->result == battle::PlayerFled
+               && ended[0]->firstKey != ended[1]->firstKey,
+           "Ergebnisse: Kampf 1 unbekannt (Struktur schon neu belegt), Kampf 2 geflohen");
+    if (ended.size() == 2)
+    {
+        const auto e = encounterFromBattle(data, *ended[1], 1000);
+        expect(e && e->kind == "wild" && e->loc == 16 && e->map == 342 && e->result == "fled" && e->foes.size() == 1
+                   && e->foes[0].species > 0 && e->foes[0].level > 0,
+               "Begegnung: wild, Route 201, geflohen – " + describeBattle(data, *ended[1]));
+        // Wildes Pokémon trägt TID/SID des Spielers (Schlüssel = späterer Fang-Schlüssel)
+        expect(e && e->foes[0].id.size() > 12 && e->foes[0].id.substr(e->foes[0].id.find('-')) == "-13706-52857",
+               "Gegner-Schlüssel mit TID/SID des Spielers (" + (e ? e->foes[0].id : std::string()) + ")");
+    }
+    // Hängt der laufende Kampf kurz (Team halb verschlüsselt), endet er nicht sofort
+    {
+        BattleWatch h;
+        const auto on = load("kampf-start"), off = load("vor-trainer");
+        const auto pOn = findParties(on.data(), on.size()), pOff = findParties(off.data(), off.size());
+        h.update(on.data(), on.size(), pOn);
+        h.update(on.data(), on.size(), pOn);
+        bool endedEarly = false;
+        for (int i = 0; i < 3; i++) endedEarly = h.update(off.data(), off.size(), pOff) || endedEarly;
+        const bool stillOn = h.current() != nullptr;
+        h.update(on.data(), on.size(), pOn);
+        expect(!endedEarly && stillOn && h.current(), "Kurz nicht gefunden (3 Lesevorgänge) beendet den Kampf nicht");
+        bool endedLater = false;
+        for (int i = 0; i < 4; i++) endedLater = h.update(off.data(), off.size(), pOff) || endedLater;
+        expect(endedLater && !h.current(), "Länger weg (4 Lesevorgänge) → Ende ohne Ergebnis");
+    }
+    // Run: Begegnung landet im Run und übersteht Speichern/Laden
+    {
+        RunTracker t;
+        Locator loc;
+        const auto ram = load("nach-kampf");
+        loc.update(ram.data(), ram.size(), 1);
+        loc.update(ram.data(), ram.size(), 2);
+        if (const auto s = loc.save())
+            t.update(makeSnapshot(readSaveBlocks(data, s->general.data(), s->storage.data())), 1000);
+        bool ok = false;
+        if (ended.size() == 2)
+            if (auto e = encounterFromBattle(data, *ended[1], 2000))
+                ok = t.encounter(*e);
+        RunState back;
+        const bool loaded = t.state() && runFromJson(runToJson(*t.state()), back);
+        expect(ok && loaded && back.encounters.size() == 1 && back.encounters[0].result == "fled" && back.encounters[0].loc == 16
+                   && back.encounters[0].foes.size() == 1 && back.encounters[0].playTime > 0,
+               "Run: Begegnung gespeichert und wieder geladen");
+    }
     std::cout << (fails ? std::to_string(fails) + " FEHLER\n" : "Alles ok\n");
     return fails ? 1 : 0;
 }
@@ -2111,6 +2232,8 @@ int main(int argc, char** argv)
         return checkTracker(*data, argc >= 4 ? argv[3] : nullptr);
     if (what == "run-test")
         return checkRun(*data, argc >= 4 ? argv[3] : nullptr);
+    if (what == "kampf-test" && argc >= 4)
+        return checkBattles(*data, argv[3]);
     if (what == "map-test")
         return checkMaps(*data, argc >= 4 ? argv[3] : nullptr, argc >= 5 ? argv[4] : nullptr);
     if (what == "fights-test")
