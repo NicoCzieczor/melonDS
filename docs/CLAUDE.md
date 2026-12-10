@@ -940,6 +940,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     und Kampf-Urteil zählen sie mit, nicht rückwirkend. Testpartner: Sperren wie die App + Befehl `block <nr>`.
     **Echt gegen Supabase geprüft:** Windows (SHOT_APPDATA) erstellt Session 7TZI39, Testpartner `--other` tritt
     bei, `block 129` → Windows-Seite „Karpador: bei Testpartner: Test-Sperre“ (118 statt 117 gesperrt).
+  - **8e Verlauf** (Desktop `c17769e6`, Android `475930d4` auf `phase8`): verpasste Erstbegegnungen als Karte
+    „Verpasst“ (orange) an ihrer Zeit, gefangene mit „Erstbegegnung“ am Fang (`views::runLog`).
+  - **Nico ist zurück (10.12., nachmittags).** Als Nächstes: Nico testet Phase 8 (Testanleitung 8), klärt die
+    CI-Sperre und die offenen Regel-Annahmen (Abschnitt „Was gebaut ist (Phase 8)“ → „Annahmen“).
 - **Stand 08.12.2026, ≈ 17:30 – Block 7e FERTIG.** Nicos Test 7e2 bestanden („Jo hat gepasst“), Desktop `f7616d8c`
   committet + gepusht, Android unverändert (bis `cd6c8e51`). **Als Nächstes: 7f** – Abnahme mit dem Freund (beide Apps in einer
   Session, echte Spielstände), danach Release 0.7.0 (Android: Version + `.github/pokehub-release.md`). Vorher Nico
