@@ -253,6 +253,13 @@ Offizielle Anleitung: `BUILD.md` im melonDS-Repo. Kurzfassung (x64):
    (MSYS2 hat Qt 6.12.1, Stand 02.12.2026.)
 3. Bauen: `cmake -B build` und dann `cmake --build build -j$(nproc)`. Ergebnis: `build/melonDS.exe`.
 4. Dynamischer Build → die DLLs liegen in MSYS2. **Starten aus der UCRT64-Umgebung** (oder `C:\msys64\ucrt64\bin` in den PATH).
+   **Seit 11.12.2026:** `scripts/deploy-dlls.sh` kopiert alle DLLs (windeployqt6 + `ldd`, ≈ 1 min, `build/` dann
+   ≈ 280 MB) und schreibt `build/qt.conf` (`QmlImports = qml` – ohne sucht Qt die QML-Module unter
+   `../share/qt6/qml` und die PokéHub-Seiten laden nicht). Danach startet `build\PokeHubEmu.exe` per Doppelklick und
+   lässt sich direkt an die Taskleiste anheften (Nico benutzt das statt der `.cmd`; Builds überschreiben die .exe an
+   derselben Stelle → angeheftet = immer neuester Stand). **Neu laufen lassen nach jedem `pacman -Syu` und wenn ein
+   neues Qt-/QML-Modul oder eine neue Bibliothek dazukommt** (z. B. neuer `import` in QML, neues `find_package`) –
+   sonst fehlt es beim Start ohne MSYS2. Ein neuer Build löscht die DLLs nicht. Geprüft: Start mit PATH nur Windows → Oberfläche lädt.
 
 **MSYS2 aus Claude Code heraus nutzen:** Claude Code läuft unter Windows in Git Bash, gebaut werden muss aber in MSYS2 UCRT64.
 Dafür gibt es `scripts/msys.sh` im Fork (angelegt 02.12.2026):
@@ -914,9 +921,12 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   unten): Windows `.exe`, Fenster, Taskleiste, Startbild (Symbol + Zeile „PokeHub Emu - auf Basis von melonDS“),
   Android adaptives Symbol. Desktop + Android committet und gepusht, **kein Release** (Freund bekommt das Symbol mit
   dem nächsten). Android im AVD noch nicht angesehen. Chat war vorher ein Q&A-Chat (Shiny-ROM-Idee in 11,
-  S2/W2-Plan unter „Mehrere Spiele“).
-  Danach weiter mit: falsch entwickelt, Gegner-Level aus der ROM (beide Fragen an Nico offen: falsch entwickelt =
-  automatisch tot oder nur Warnung? Zweig `phase8` löschen?), 7f wenn der Freund Zeit hat, ab nächster Woche S2/W2.
+  S2/W2-Plan unter „Mehrere Spiele“). Danach `scripts/deploy-dlls.sh` (6, Schritt 4) gebaut, damit die .exe ohne
+  `.cmd` startet – Nico hat sie an die Taskleiste geheftet („Ja super“), committet + gepusht. Zweig `phase8` (Android)
+  auf GitHub und lokal gelöscht (Nico OK, steckte komplett in `master`).
+  **Als Nächstes (Nico: nach dem Wochen-Reset seines Limits):** „falsch entwickelt“ (10.1) bauen – Frage an Nico
+  noch offen: automatisch tot + zurücknehmbar wie K.O. oder nur Warnung? Danach Gegner-Level aus der ROM, 7f wenn
+  der Freund Zeit hat, S2/W2 (Plan unter „Mehrere Spiele“).
 - **Stand 10.12.2026, abends – Block 8 (Begegnungen) FERTIG.** Nicos Test 8h bestanden („Jo hat alles geklappt“).
   Android: `phase8` per Fast-Forward in `master`, Version **0.8.0** + Notiz „Neu in 0.8.0 – Begegnungen“
   (`f179d876`, gepusht). **CI grün, Release „PokéHub Emu 0.8.0“ = latest** (APK 25 MB). Zweig `phase8` liegt noch auf GitHub
@@ -1342,10 +1352,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano). `master` auf GitHub = `f179d876` (0.8.0), lokal ausgecheckt: `master`. Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano). `master` auf GitHub = `9fa73a48` (App-Symbol, nach Release 0.8.0 `f179d876`), lokal ausgecheckt: `master`. Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `48e9103b` (8h) + Doku-Commits danach. **Commit + Push ohne Rückfrage**
+  Auf GitHub bis `6fdd915e` (App-Symbol, 11.12.2026; davor `48e9103b` 8h). **Commit + Push ohne Rückfrage**
   (Abschnitt 2, außer Zerstörerischem).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
