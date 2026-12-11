@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- PokéHub Emu – erzeugt von tools/pokehub/gen-icon.mjs, nicht von Hand ändern -->
+  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="512"><stop offset="0" stop-color="#2f5ed6"/><stop offset="0.22" stop-color="#6a57d2"/><stop offset="0.42" stop-color="#b543c2"/><stop offset="0.55" stop-color="#ea4cb4"/><stop offset="0.66" stop-color="#ff5f9c"/><stop offset="0.8" stop-color="#fb7480"/><stop offset="1" stop-color="#e8834f"/></linearGradient></defs>
+  <rect width="512" height="512" rx="0" fill="url(#g)"/>
+  <path d="M96,86H416A30,30 0 0,1 446,116V396A30,30 0 0,1 416,426H96A30,30 0 0,1 66,396V116A30,30 0 0,1 96,86Z" fill="none" stroke="#f6f1ff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M74,150H438" fill="none" stroke="#f6f1ff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M101,118A11,11 0 1,1 123,118A11,11 0 1,1 101,118Z" fill="#f6f1ff"/>
+  <path d="M133,118A11,11 0 1,1 155,118A11,11 0 1,1 133,118Z" fill="#f6f1ff"/>
+  <path d="M165,118A11,11 0 1,1 187,118A11,11 0 1,1 165,118Z" fill="#f6f1ff"/>
+  <path d="M152,290A104,104 0 1,1 360,290A104,104 0 1,1 152,290Z" fill="none" stroke="#f6f1ff" stroke-width="13.87" stroke-linecap="butt" stroke-linejoin="round"/>
+  <path d="M152,290H214.4M297.6,290H360" fill="none" stroke="#f6f1ff" stroke-width="11.35" stroke-linecap="butt" stroke-linejoin="round"/>
+  <path d="M214.4,290A41.6,41.6 0 1,1 297.6,290A41.6,41.6 0 1,1 214.4,290Z" fill="#f6f1ff"/>
+  <path d="M232.68,290A23.32,23.32 0 1,1 279.32,290A23.32,23.32 0 1,1 232.68,290Z" fill="none" stroke="#1e023f" stroke-width="9.45" stroke-linecap="butt" stroke-linejoin="round"/>
+</svg>

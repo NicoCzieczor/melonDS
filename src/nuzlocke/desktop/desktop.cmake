@@ -41,4 +41,6 @@ endif()
 # Eigener Programmname, damit man ihn neben dem normalen melonDS auseinanderhält
 if (WIN32)
     set_target_properties(melonDS PROPERTIES OUTPUT_NAME "PokeHubEmu")
+    # Programm-Symbol: res/melon.rc.in zeigt auf icons/app/pokehub-emu.ico (ein zweites .rc wird von MinGW ignoriert,
+    # Windows nimmt dann weiter die Melone), Fenster-Symbol setzt PokeHub.cpp
 endif()

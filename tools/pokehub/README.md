@@ -69,3 +69,20 @@ Jeder Start ohne `--store` legt einen neuen anonymen Supabase-Nutzer an.
 Die Session-Zeile bleibt nach dem Verlassen in der Datenbank (wird nach 180 Tagen ohne Änderung aufgeräumt).
 
 Ohne Netz geprüft wird derselbe Client mit `nuzlocke_check <daten.json> duoclient-test` (nachgebauter Server).
+
+## `gen-icon.mjs` – App-Symbol erzeugen
+
+Eine Quelle für das Symbol (Entwurf „4d“, 11.12.2026: Emulator-Fenster mit Hub-Ball, Verlauf in den Farben des
+GTA-VI-Logos). Maße und Farben stehen oben im Skript – dort ändern, nie die erzeugten Dateien.
+
+```bash
+node tools/pokehub/gen-icon.mjs --android ../melonDS-android
+```
+
+- Windows: `src/nuzlocke/desktop/icons/app/` – `pokehub-emu.svg` (Vorlage), `pokehub-emu.ico` (über
+  `res/melon.rc.in` in der `.exe`), `app-*.png` (Fenster-Symbol, `PokeHub.cpp`). Bis 24 px bzw. 48 px
+  werden die Linien dicker gezeichnet, sonst verschwimmen sie.
+- Android (nur mit `--android`): `drawable/pokehub_launcher_{background,foreground,monochrome}.xml`,
+  `mipmap-anydpi-v26/pokehub_launcher.xml` (adaptives Symbol), `mipmap-*/pokehub_launcher.png` (rund, Android 7).
+  Der Entwurf wird so verkleinert, dass die Fensterecken im sicheren Kreis (r 33 dp) bleiben.
+- Braucht `rsvg-convert` aus MSYS2 (`C:\msys64\ucrt64\bin`).

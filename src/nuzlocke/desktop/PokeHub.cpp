@@ -15,10 +15,12 @@
 #include <vector>
 
 #include <QAction>
+#include <QApplication>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QIcon>
 #include <QInputDialog>
 #include <QMenu>
 #include <QMenuBar>
@@ -205,6 +207,11 @@ void addMenu(MainWindow* window, QMenuBar* menubar)
     if (!logFileSet)
     {
         logFileSet = true;
+        // Eigenes Symbol für alle Fenster und die Taskleiste (melonDS setzt vorher die Melone)
+        QIcon appIcon;
+        for (int size : {16, 32, 48, 256})
+            appIcon.addFile(QString(":/pokehub/icons/app/app-%1.png").arg(size), QSize(size, size));
+        QApplication::setWindowIcon(appIcon);
         const QString logPath = QDir(QCoreApplication::applicationDirPath()).filePath("pokehub.log");
         nuzlocke::Log::setFile(QDir::toNativeSeparators(logPath).toLocal8Bit().toStdString());
         nuzlocke::Log::write(std::string(POKEHUB_APP_NAME) + " gestartet");

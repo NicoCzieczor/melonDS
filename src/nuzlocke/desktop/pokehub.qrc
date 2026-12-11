@@ -36,6 +36,11 @@
         <file>qml/HpBar.qml</file>
         <file>qml/LinkMark.qml</file>
         <file>qml/LiveChip.qml</file>
+        <file>icons/app/app-16.png</file>
+        <file>icons/app/app-32.png</file>
+        <file>icons/app/app-48.png</file>
+        <file>icons/app/app-256.png</file>
+        <file>icons/app/app-384.png</file>
         <file>icons/back.svg</file>
         <file>icons/close.svg</file>
         <file>icons/chevron.svg</file>

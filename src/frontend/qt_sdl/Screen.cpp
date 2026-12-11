@@ -87,7 +87,7 @@ ScreenPanel::ScreenPanel(QWidget* parent) : QWidget(parent)
     loadConfig();
     setFilter(mainWindow->getWindowConfig().GetBool("ScreenFilter"));
 
-    splashLogo = QPixmap(":/melon-logo");
+    splashLogo = QPixmap(":/pokehub/icons/app/app-384.png"); // PokéHub: eigenes Symbol statt :/melon-logo
 
     strncpy(splashText[0].text, "File->Open ROM...", 256);
     splashText[0].id = 0x80000000;
@@ -101,10 +101,8 @@ ScreenPanel::ScreenPanel(QWidget* parent) : QWidget(parent)
     splashText[1].rendered = false;
     splashText[1].rainbowstart = -1;
 
-    std::string url = MELONDS_URL;
-    int urlpos = url.find("://");
-    urlpos = (urlpos == std::string::npos) ? 0 : urlpos+3;
-    strncpy(splashText[2].text, url.c_str() + urlpos, 256);
+    // PokéHub: eigene Zeile statt der melonDS-Adresse (die Bildschirmschrift kann nur ASCII, daher „PokeHub“)
+    strncpy(splashText[2].text, "PokeHub Emu - auf Basis von melonDS", 256);
     splashText[2].id = 0x80000002;
     splashText[2].color = 0;
     splashText[2].rendered = false;

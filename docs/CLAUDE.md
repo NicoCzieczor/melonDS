@@ -746,6 +746,13 @@ Für „Erstbegegnung automatisch“ (Phase 8). Die App **zeigt an, erzwingt nic
 8. **Bei großen Schritten erst planen:** Plan-Modus nutzen, Plan zeigen, dann umsetzen. Im großen melonDS-Code gezielt suchen (grep)
    statt ganze Dateien zu lesen.
 9. **Nicht kaputtoptimieren:** Lesen alle 30 Frames + Hash reicht völlig. Performance erst messen, dann optimieren.
+10. **Test-ROM mit mehr Shinys (Idee, nicht gebaut – Nico 11.12.2026 nur aus Interesse):** Shiny steht nirgends, das
+    Spiel rechnet `(TID^SID^PIDhi^PIDlo) < 8`. Die Grenze hochsetzen bringt nichts (nur Anzeige, App/normale ROM sagen
+    „nicht shiny“). Richtig: wilde Pokémon mit echter Shiny-PID erzeugen wie der Pokéradar – pret
+    `Pokemon_FindShinyPersonality` (`src/pokemon.c`), Aufrufer `src/overlay006/wild_encounters.c`. pret = US-ROM →
+    Stelle in der deutschen ROM per Bytemuster suchen, Overlay evtl. entpacken. Als Patch-Skript in `tools/` auf eine
+    Kopie (`testspiel/…-shiny.nds`), nie ROM ins Repo, nur mit Test-Spielständen (Shiny-Links im Duo sind fest).
+    Bauen, wenn ein Test echte Shinys im Spiel braucht.
 
 ---
 
@@ -903,6 +910,13 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
+- **Stand 11.12.2026, nachts – eigenes App-Symbol FERTIG** (Nico OK, Details: „App-Symbol“ unter „Kleinkram“ weiter
+  unten): Windows `.exe`, Fenster, Taskleiste, Startbild (Symbol + Zeile „PokeHub Emu - auf Basis von melonDS“),
+  Android adaptives Symbol. Desktop + Android committet und gepusht, **kein Release** (Freund bekommt das Symbol mit
+  dem nächsten). Android im AVD noch nicht angesehen. Chat war vorher ein Q&A-Chat (Shiny-ROM-Idee in 11,
+  S2/W2-Plan unter „Mehrere Spiele“).
+  Danach weiter mit: falsch entwickelt, Gegner-Level aus der ROM (beide Fragen an Nico offen: falsch entwickelt =
+  automatisch tot oder nur Warnung? Zweig `phase8` löschen?), 7f wenn der Freund Zeit hat, ab nächster Woche S2/W2.
 - **Stand 10.12.2026, abends – Block 8 (Begegnungen) FERTIG.** Nicos Test 8h bestanden („Jo hat alles geklappt“).
   Android: `phase8` per Fast-Forward in `master`, Version **0.8.0** + Notiz „Neu in 0.8.0 – Begegnungen“
   (`f179d876`, gepusht). **CI grün, Release „PokéHub Emu 0.8.0“ = latest** (APK 25 MB). Zweig `phase8` liegt noch auf GitHub
@@ -1600,6 +1614,14 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   modular machen (auch für HG/SS), dann Daten-Generator, PK5 + Spielstand, RAM-Forschung (Dumps von Nico), Locator,
   Run-Seite, ROM-Daten (Random-ROM), Rechner-Unterschiede. Oberflächen (Android/Windows) brauchen nichts Neues.
   HG/SS zum Vergleich ≈ 4–6 Schritte (gleiches PK4).
+- **S2/W2 geplant (Nico, 11.12.2026): ab nächster Woche.** Nico und Freund spielen S2/W2 schon (Run vor der 2. Arena),
+  beide mit melonDS (Freund Android). Nico hat ROM, Spielstand und kann Dumps machen. Plan: erst **abgespeckte
+  Version** (≈ 7–8 Schritte: Kern modular, Daten, PK5 + Spielstand, RAM-Forschung + Locator, Run mit Caps über Orden,
+  ROM-Daten), Begegnungen + genaue Story-Marker danach. Erst Windows testen, dann Kern-Sync + Release für Android
+  (≈ 1 Schritt). Vorher: frühen Spielstand als Fixture kopieren (fehlte bei Platin). Tipp an beide: schon jetzt in
+  PokéHub Emu spielen, im Spiel speichern (keine Savestates aus anderem melonDS mitnehmen). Kein Gen-5-Decomp →
+  Story-Kämpfe anfangs nur über Orden. Bereits mitten im Run: Grundstand + Tote von Hand; verpasste Erstbegegnungen
+  von vor der App müssten nachgetragen werden (beim Bauen klären).
 
 ### Was gebaut ist (Phase 8) – 10.12.2026, allein gebaut (Nico war weg), danach von Nico getestet (8g/8h), Release 0.8.0
 - **8a Karte:** `pt::PLAYER_LOCATION` 0x1280, `readPlayerLocation`, `SaveContents::map`, `watchedGeneralBytes`
@@ -2396,6 +2418,37 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 **Kleinkram, falls Zeit:** Datenquelle-Wahl speichern; Fangrate-Seite auf `MonPicker` umstellen (Android erledigt in
 6f3, Windows nicht nötig – Fokus Handy); Gegner-Level der Kämpfe
 aus der ROM (Randomizer kann Trainer-Level ändern – Hub `Bosse/rando.js` liest sie aus der ROM).
+
+**App-Symbol (Nico, 11.12.2026, Q&A-Chat – noch nicht gebaut):** Motiv **18 „Emulator-Fenster“** gewählt
+(Programmfenster mit Titelleiste + 3 Punkten, darin Hub-Ball als Umriss, Neon-Verlauf mit Leuchten wie das Hub-Logo
+`PokemonHub-PWA/icons/icon-512.png`). Farben „aus Gag“ wie das **GTA-VI-Logo** (Nico hat es geschickt, Werte aus dem
+Bild gemessen): **senkrechter** Verlauf #2f5ed6 (0) → #6a57d2 (.22) → #b543c2 (.42) → #ea4cb4 (.55) → #ff5f9c (.66) →
+#fb7480 (.8) → #e8834f (1), Rand Dunkellila #1e023f, feine orange Innenlinie #e8834f, Schrift weiß. Entwürfe: 1 Neon
+auf Lila-Nacht (#2a0650 → #170232 → #3a0a46), 2 Neon auf Hub-Blau, 3 Logo-Stil (Fenster gefüllt mit Verlauf, Ball weiß
+mit dunkellila Rand), 4 Poster (ganzes Symbol im Verlauf, Fenster + Ball weiß). **Gewählt: 4 Poster**, Ball aber
+**wie im Hub** (Maße aus `icon-512.png`: Ring r 165 / Breite 22, Band 18, helle Mittelscheibe r 66, dunkler Ring r 37 /
+Breite 15, heller Kern – im Symbol auf r 104 skaliert, Mitte (256, 290)). **Kein dunkler Rand** (Nico): Rahmen
+(380 × 340, rx 30, Linie 16), Titelleiste (11) und 3 Punkte nur weiß #f6f1ff, wie der Ball. **Endgültig: „4d“, ganz
+flach** (Nico, 11.12.2026). Erste Vorlage `C:\dev\pokehub\design\pokehub-emu-icon.svg` (nicht in Git).
+**Gebaut 11.12.2026 (gleicher Chat, Nico OK, committet + gepusht, kein Release):**
+- Quelle: **`tools/pokehub/gen-icon.mjs`** (Desktop-Fork, Maße/Farben oben im Skript, README dort) →
+  `node tools/pokehub/gen-icon.mjs --android ../melonDS-android`. Braucht `rsvg-convert` (MSYS2).
+- Windows: `src/nuzlocke/desktop/icons/app/` (`pokehub-emu.svg`, `.ico` 16–256 px mit PNG-Einträgen, `app-16/32/48/
+  256.png`; bis 48 px dickere Linien, Ecken rx 92). `res/melon.rc.in` zeigt auf die `.ico` (`// PokéHub`) – **ein
+  zweites .rc mit Symbol-Nummer 1 half nicht**, Windows nahm weiter die Melone (MinGW). Fenster/Taskleiste:
+  `QApplication::setWindowIcon` in `pokehub::addMenu` (`PokeHub.cpp`), Bilder über `pokehub.qrc`. Geprüft per
+  `ExtractAssociatedIcon` → `.exe` zeigt das neue Symbol; Nico hat es in der Titelleiste gesehen.
+  **Startbild** („File->Open ROM… to get started“): `Screen.cpp` Z. 90 `splashLogo` → `:/pokehub/icons/app/app-384.png`
+  (`// PokéHub`), per `PrintWindow`-Foto geprüft. Zeile darunter statt `melonds.kuribo64.net` (Nico: „ersetze es“):
+  „PokeHub Emu - auf Basis von melonDS“ (Screen.cpp, `splashText[2]`) – die Bildschirmschrift (`font.h`) kann nur ASCII
+  0x10–0x7E, kein „é“/„·“.
+- Android: `AndroidManifest.xml` `android:icon="@mipmap/pokehub_launcher"` (Kommentar davor), neu
+  `mipmap-anydpi-v26/pokehub_launcher.xml` (adaptiv: `drawable/pokehub_launcher_background|foreground|monochrome.xml`,
+  Vektoren mit Verlauf über die sichtbaren 72 dp, Entwurf ×0,1349 + 19,47 → Fensterecke bei r 33,8 dp; einfarbig: dunkler
+  Ring als Loch) + runde `mipmap-*/pokehub_launcher.png` für Android 7. Melone (`ic_launcher*`) bleibt unbenutzt liegen.
+  x86_64-Probe-Build ok, `aapt2 dump badging` zeigt `pokehub_launcher`. Im AVD noch nicht gesehen (AVD lief nicht).
+- Für die Taskleiste: Verknüpfung auf `cmd.exe /c …\start-pokehub.cmd` (Ausführen minimiert), dann anheften – die
+  `.cmd` selbst lässt Windows nicht anheften.
 
 ### Offene Entscheidungen (Nico fragen, wenn sie relevant werden)
 - Fork evtl. umbenennen (z. B. `PokeHub-Emu`) – dann `git remote set-url origin …`.

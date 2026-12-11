@@ -2,7 +2,8 @@
 #define VFT_APP                      0x00000001L
 
 //this will set your .exe icon
-100 ICON MOVEABLE PURE LOADONCALL DISCARDABLE "${CMAKE_SOURCE_DIR}/res/melon.ico"
+// PokéHub: eigenes Symbol statt res/melon.ico (erzeugt von tools/pokehub/gen-icon.mjs)
+100 ICON MOVEABLE PURE LOADONCALL DISCARDABLE "${CMAKE_SOURCE_DIR}/src/nuzlocke/desktop/icons/app/pokehub-emu.ico"
 
 //include version information in .exe, modify these values to match your needs
 1 VERSIONINFO
