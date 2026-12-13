@@ -405,9 +405,13 @@ Page {
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
                             textFormat: Text.StyledText
-                            text: deathBox.death ? "<b>☠ Tot</b> – gestorben mit Lv " + deathBox.death.level
+                            // Falsch entwickelt (in eine gesperrte Art): Grund dazu (Nico 13.12.2026: direkt tot)
+                            text: deathBox.death ? "<b>☠ Tot" + (deathBox.death.wrongEvo ? " · falsch entwickelt" : "")
+                                                        + "</b> – gestorben mit Lv " + deathBox.death.level
                                                         + (deathBox.death.place ? " auf " + deathBox.death.place : "")
-                                                        + " (Spielzeit " + deathBox.death.time + ")" : ""
+                                                        + " (Spielzeit " + deathBox.death.time + ")"
+                                                        + (deathBox.death.wrongEvo ? "<br>Neue Art gesperrt – "
+                                                           + deathBox.death.wrongEvo.replace(/&/g, "&amp;").replace(/</g, "&lt;") : "") : ""
                             font.pixelSize: 13
                             color: Theme.text
                         }
@@ -603,7 +607,9 @@ Page {
         Label {
             width: parent.width
             wrapMode: Text.WordWrap
-            text: (detail.mon ? detail.mon.nick : "") + " gilt dann wieder als lebendig. Nur machen, wenn der K.O. nicht zählen soll."
+            text: (detail.mon ? detail.mon.nick : "") + " gilt dann wieder als lebendig. "
+                  + (detail.mon && page.deathOf(detail.mon) && page.deathOf(detail.mon).wrongEvo
+                     ? "Nur machen, wenn die Entwicklung nicht zählen soll." : "Nur machen, wenn der K.O. nicht zählen soll.")
             font.pixelSize: 14
             color: Theme.text
         }

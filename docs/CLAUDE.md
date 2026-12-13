@@ -678,8 +678,10 @@ Für „Erstbegegnung automatisch“ (Phase 8). Die App **zeigt an, erzwingt nic
     Aquana** weg. **Rabauz** (3 Endstufen): nach Tod/Flucht des Stamms bleiben **zwei** offen (allgemein: eine Endstufe
     fällt weg, die übrigen nach „wer zuerst kommt“).
   - **Falsch entwickelt** (Nico, 07.12.): Entwickelt sich ein Pokémon in eine gesperrte Art (Dupe, z. B. Rabauz
-    → schon benutztes Kapoera), **stirbt es – und der Soul-Link-Partner auch**. Für Phase 8: Entwicklungs-Ereignis
-    in gesperrte Art erkennen und anzeigen (wie K.O.: automatisch tot + von Hand zurücknehmbar? – beim Bauen fragen).
+    → schon benutztes Kapoera), **stirbt es – und der Soul-Link-Partner auch**. **Entschieden (Nico, 13.12.2026):
+    direkt als tot markieren**, von Hand zurücknehmbar wie ein K.O. Gebaut: `wrongEvolution` (`core/encounters`) –
+    gerechnet ohne das Pokémon selbst; ist die alte Art aus **demselben Grund** gesperrt (Ei/Geschenk aus toter
+    Familie), zählt es nicht. `RunTracker::update(…, data)` → Eintrag „death“ `from` 3, `RunMon::wrongEvo` = Grund.
   - **Familien aus den Originaldaten** (nicht aus der ROM): Nico und Freund spielen **verschiedene Seeds/Randomizer**,
     aber Entwicklungen sind bei beiden nicht randomisiert. Geprüft an Nicos Random-ROM (Scratch-Programm `evodiff`,
     07.12.): Bei allen 33 geänderten Pokémon ist nur die **Methode** anders (Tausch → Level 37/Item, Level gesenkt auf
@@ -917,9 +919,21 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
+- **Stand 13.12.2026, abends – „falsch entwickelt“ FERTIG** (Nico: „Direkt als Tot markieren“, danach „Ok“). Kern: `wrongEvolution(d, run, id, from, to)` in `encounters` (Auswertung ohne das Pokémon; gleiche
+  Sperre wie die alte Art → kein Tod), `RunTracker::update(snap, now, const GameData*)` prüft nach jeder Entwicklung
+  (Session gibt die Original-Daten mit) → sofort tot, Eintrag „death“ `from` 3 („– falsch entwickelt (gesperrte
+  Art)“), `RunMon::wrongEvo` (JSON `wrongEvo`, beim Zurücknehmen weg), `runSummary.dead[].wrongEvo`, Verlauf
+  „· falsch entwickelt“. Soul-Link-Partner stirbt über den normalen Weg mit (Tod = Tod). Team-Schublade Windows +
+  Android: „☠ Tot · falsch entwickelt … Neue Art gesperrt – <Grund>“, Rückfrage „Nur machen, wenn die Entwicklung
+  nicht zählen soll.“ Tests: `encounter-test` +6 (Evoli → Flamara/Glücksrad/offen, Ei-Staralili, Ei-Rabauz →
+  Kapoera/Kicklee, Bidiza), `run-test` +7 (Tracker, Log, JSON, Zurücknehmen, ohne Daten) – alle Kern-Tests grün,
+  NDK-clang ok, Kern gesynct, Windows + Android (x86_64) bauen, Windows-Foto der Schublade per `previewRun` geprüft.
+  Committet + gepusht, Android = Release **0.8.3** („Neu in 0.8.3 – falsch entwickelt“). 7f (Duo-Abnahme) wartet
+  auf den Freund (gerade nicht verfügbar). **Als Nächstes:** Nico gefragt, ob S2/W2 oder ORAS zuerst (Vorschlag:
+  S2/W2, erster Schritt „Kern modular“ – braucht noch keine Dumps).
 - **Stand 13.12.2026 – neues App-Symbol „7 Spielkarte“ FERTIG** (Nico: altes „sieht aus wie Instagram“, neues „Ja
   passt“; Details „App-Symbol“ unter „Kleinkram“). Windows gebaut + geprüft (.exe, Titelleiste, Startbild), Android
-  in der APK geprüft (im AVD nicht gesehen, AVD lief nicht). Desktop + Android committet + gepusht, Android =
+  in der APK geprüft (im AVD nicht gesehen, AVD lief nicht). Desktop `7c9af8f7` + Android `9d26afe4` committet + gepusht, Android =
   **Release 0.8.2** (Notiz „Neu in 0.8.2 – neues Symbol“) → CI-Lauf prüfen (`curl -s https://api.github.com/repos/
   NicoCzieczor/melonDS-android/actions/runs?per_page=3`), danach `releases/latest` = 0.8.2.
   **Als Nächstes:** das, was Nico eigentlich anfangen wollte („Bevor wir anfangen …“) – vermutlich „falsch entwickelt“
@@ -1360,10 +1374,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano). `master` auf GitHub = Release 0.8.2 (Symbol „Spielkarte“, 13.12.; davor 0.8.1 `b2cfda7b`, 0.8.0 `f179d876`), lokal ausgecheckt: `master`. Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano). `master` auf GitHub = `9d26afe4` Release 0.8.2 (Symbol „Spielkarte“, 13.12.; davor 0.8.1 `b2cfda7b`, 0.8.0 `f179d876`), lokal ausgecheckt: `master`. Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis Symbol „Spielkarte“ (13.12.2026; davor `28808f69` DLL-Skript, 11.12.2026; davor `6fdd915e` App-Symbol, `48e9103b` 8h). **Commit + Push ohne Rückfrage**
+  Auf GitHub bis `7c9af8f7` Symbol „Spielkarte“ (13.12.2026; davor `28808f69` DLL-Skript, 11.12.2026; davor `6fdd915e` App-Symbol, `48e9103b` 8h). **Commit + Push ohne Rückfrage**
   (Abschnitt 2, außer Zerstörerischem).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**

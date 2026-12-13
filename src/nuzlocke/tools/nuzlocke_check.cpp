@@ -972,6 +972,41 @@ static int checkRun(const GameData& data, const char* dir)
         expect(dead == 1 && t.state()->countFate(MonFate::Gone) == 0, "Kampf-Dumps: genau ein Toter (Vulnona), niemand verschwunden");
         expect(deadOn201 == 1, "Kampf-Dumps: Vulnona starb auf Route 201 (Karte 342)");
     }
+    {
+        // Falsch entwickelt (Nico 13.12.2026): Evoli entwickelt sich zu Flamara, das man schon hat → sofort tot;
+        // Staralili → Staravia ist in Ordnung. Ohne Speicher-Ordner (nur im Speicher).
+        RunTracker t;
+        const Pokemon flamara = mon(0x601, 136, 206), evoli = mon(0x602, 133, 207), star = mon(0x603, 396, 205);
+        auto ev = t.update(snap({starter, flamara, evoli, star}, {}, 7200), now, &data);
+        Pokemon evoFlamara = evoli, staravia = star;
+        evoFlamara.species = 136;
+        staravia.species = 397;
+        RunSnapshot s2 = snap({starter, flamara, evoFlamara, staravia}, {}, 7300);
+        s2.map = 391;   // Route 219
+        ev = t.update(s2, now, &data);
+        const RunMon* dead = t.state() ? &t.state()->mons.at(evoli.key()) : nullptr;
+        expect(types(ev) == "evolve,evolve,death" && fate(t, evoli) == "dead" && fate(t, star) == "alive" && ev.back().from == 3
+                   && ev.back().id == evoli.key() && dead && dead->wrongEvo.rfind("Dupe", 0) == 0 && dead->deathSpecies == 136
+                   && dead->deathMap == 391,
+               "Evoli → Flamara (schon da): sofort tot, Staravia lebt (" + types(ev) + ", " + (dead ? dead->wrongEvo : "") + ")");
+        expect(!ev.empty() && describeEntry(ev.back(), data).find("falsch entwickelt") != std::string::npos,
+               "Log: " + (ev.empty() ? std::string() : describeEntry(ev.back(), data)));
+        {
+            RunState back;
+            const bool ok = runFromJson(runToJson(*t.state()), back);
+            expect(ok && back.mons.at(evoli.key()).wrongEvo == dead->wrongEvo, "Grund übersteht Speichern/Laden");
+        }
+        const views::json sum = views::runSummary(data, t.state(), nullptr);
+        expect(sum["dead"][evoli.key()]["wrongEvo"] == dead->wrongEvo, "Team-Seite bekommt den Grund (runSummary.dead.wrongEvo)");
+        expect(t.revive(evoli.key(), now) && fate(t, evoli) == "alive" && t.state()->mons.at(evoli.key()).wrongEvo.empty(),
+               "Von Hand zurückgenommen → lebt, Grund weg");
+        ev = t.update(snap({starter, flamara, evoFlamara, staravia}, {}, 7400), now, &data);
+        expect(ev.empty() && fate(t, evoli) == "alive", "Danach stirbt es nicht noch einmal (keine neue Entwicklung)");
+        RunTracker plain;   // ohne Spieldaten (alte Aufrufer): keine Prüfung
+        plain.update(snap({starter, flamara, evoli}, {}, 7200), now);
+        ev = plain.update(snap({starter, flamara, evoFlamara}, {}, 7300), now);
+        expect(types(ev) == "evolve" && fate(plain, evoli) == "alive", "Ohne Spieldaten keine Prüfung");
+    }
     fs::remove_all(tmp, ec);
     std::cout << (fails ? std::to_string(fails) + " FEHLER\n" : "Alles ok\n");
     return fails ? 1 : 0;
@@ -1141,6 +1176,37 @@ static int checkEncounterRules(const GameData& data, const char* dir)
         const RouteResult& rr = ev2.routes[size_t(routeIdx("Route 221"))];
         expect(rr.state == RouteResult::Caught && rr.monId == m.id && rr.encounter < 0 && rr.later == 1 && !ev2.blocked.count(445),
                "Vor der App erledigt: späterer Wildkampf zählt nicht, Knakrack nicht gesperrt");
+    }
+    // Falsch entwickelt (Nico 13.12.2026: direkt tot) – gerechnet ohne das Pokémon selbst
+    {
+        auto withMon = [&](const std::string& key, int species, int now, MonOrigin origin) {
+            RunState r = run;
+            RunMon m;
+            m.id = key; m.species = now; m.firstSpecies = species; m.level = 20; m.origin = origin;
+            m.firstSeenPlayTime = t + 50;
+            r.mons[key] = m;
+            return r;
+        };
+        int openEvo = 0;
+        for (int e : {134, 135, 196, 197, 470, 471})
+            if (!ev.blocked.count(e)) { openEvo = e; break; }
+        const int wheelEvo = ev.wheel.empty() ? 0 : ev.wheel.begin()->first;
+        const std::string giftEvoli = id(0x5001);
+        const RunState r = withMon(giftEvoli, 133, 136, MonOrigin::Gift);
+        const std::string w1 = wrongEvolution(data, r, giftEvoli, 133, 136);
+        expect(w1.rfind("Dupe", 0) == 0, "Evoli → Flamara (Flamara schon da): falsch entwickelt – " + w1);
+        const std::string w2 = wheelEvo ? wrongEvolution(data, r, giftEvoli, 133, wheelEvo) : std::string();
+        expect(w2.rfind("Glücksrad", 0) == 0, "Evoli → vom Glücksrad gesperrte Entwicklung: falsch entwickelt – " + w2);
+        expect(openEvo && wrongEvolution(data, r, giftEvoli, 133, openEvo).empty(), "Evoli → offene Entwicklung: in Ordnung");
+        const std::string eggStar = id(0x5002);
+        expect(wrongEvolution(data, withMon(eggStar, 396, 397, MonOrigin::Egg), eggStar, 396, 397).empty(),
+               "Ei-Staralili aus verpasster Familie → Staravia: in Ordnung (alte Art aus demselben Grund gesperrt)");
+        const std::string eggRabauz = id(0x5003);
+        const RunState rr = withMon(eggRabauz, 236, 237, MonOrigin::Egg);
+        const std::string w3 = wrongEvolution(data, rr, eggRabauz, 236, 237);
+        expect(w3.find("Kapoera") != std::string::npos, "Ei-Rabauz → Kapoera (Endstufe schon genommen): falsch entwickelt – " + w3);
+        expect(wrongEvolution(data, rr, eggRabauz, 236, 106).empty(), "Ei-Rabauz → Kicklee (noch frei): in Ordnung");
+        expect(wrongEvolution(data, run, bidiza, 399, 400).empty(), "Bidiza → Bidifas: in Ordnung");
     }
     // Gleiches Ergebnis bei gleicher Eingabe (Glücksrad fest)
     const EncounterEval again = evaluateEncounters(data, run);
