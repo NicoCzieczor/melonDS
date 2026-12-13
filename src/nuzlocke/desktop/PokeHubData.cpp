@@ -2,10 +2,13 @@
 
 #include "nuzlocke/desktop/PokeHubData.h"
 #include "nuzlocke/core/game_data.h"
+#include "nuzlocke/core/game_platinum.h"
 #include "nuzlocke/core/log.h"
 #include "nuzlocke/core/rom_data.h"
 
+#include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -18,21 +21,24 @@
 
 namespace pokehub {
 
-const nuzlocke::GameData* originalData()
+const nuzlocke::GameData* originalData(const std::string& name)
 {
-    static std::unique_ptr<nuzlocke::GameData> data;
-    static bool tried = false;
-    if (tried)
-        return data.get();
-    tried = true;
+    // Je Datei einmal laden (auch ein Fehlschlag wird gemerkt). Die Daten bleiben bis zum Programmende liegen –
+    // Zeiger darauf dürfen also überall hin (Seiten, Run-Worker, Duo).
+    static std::mutex mutex;
+    static std::map<std::string, std::unique_ptr<nuzlocke::GameData>> loaded;
+    std::lock_guard<std::mutex> lock(mutex);
+    if (auto it = loaded.find(name); it != loaded.end())
+        return it->second.get();
+    std::unique_ptr<nuzlocke::GameData>& data = loaded[name];
 
     QElapsedTimer timer;
     timer.start();
 
-    QFile file(":/pokehub/data/pt-original.json");
+    QFile file(":/pokehub/data/" + QString::fromStdString(name));
     if (!file.open(QIODevice::ReadOnly))
     {
-        nuzlocke::Log::write("Spieldaten fehlen in der Programmdatei (pt-original.json)");
+        nuzlocke::Log::write("Spieldaten fehlen in der Programmdatei (" + name + ")");
         return nullptr;
     }
     const QByteArray bytes = file.readAll();
@@ -41,15 +47,20 @@ const nuzlocke::GameData* originalData()
     data = nuzlocke::GameData::fromJson(bytes.toStdString(), &error);
     if (!data)
     {
-        nuzlocke::Log::write("Spieldaten konnten nicht gelesen werden: " + error);
+        nuzlocke::Log::write("Spieldaten konnten nicht gelesen werden (" + name + "): " + error);
         return nullptr;
     }
 
-    nuzlocke::Log::write("Spieldaten geladen: " + std::to_string(data->speciesCount()) + " Pokémon, "
+    nuzlocke::Log::write("Spieldaten geladen (" + name + "): " + std::to_string(data->speciesCount()) + " Pokémon, "
                          + std::to_string(data->moveCount()) + " Attacken, "
                          + std::to_string(data->types.size()) + " Typen ("
                          + std::to_string(timer.elapsed()) + " ms)");
     return data.get();
+}
+
+const nuzlocke::GameData* originalData()
+{
+    return originalData(nuzlocke::platinumModule().dataFile());
 }
 
 const nuzlocke::GameData* romData(EmuInstance* inst, std::string* summary)

@@ -6,6 +6,7 @@
 #include "nuzlocke/desktop/PokeHubLiveDialog.h"
 #include "nuzlocke/desktop/PokeHubLogDialog.h"
 #include "nuzlocke/desktop/PokeHubPanel.h"
+#include "nuzlocke/core/game_module.h"
 #include "nuzlocke/core/log.h"
 #include "nuzlocke/core/session.h"
 
@@ -191,13 +192,19 @@ void onFrame(EmuInstance* inst)
     if (!session)
         return;
     melonDS::NDS* nds = inst->getNDS();
-    session->onFrame(nds->MainRAM, nds->MainRAMMask);
 
-    // Spielcode merken (4 Byte aus dem Kopf der Cart – billig, jeder Frame)
+    // Spielcode merken (4 Byte aus dem Kopf der Cart – billig, jeder Frame). Neues Spiel → Spielmodul an die Session
+    // (nur beim Wechsel; moduleForCode sucht nur in einer kurzen Liste)
     uint32_t code = 0;
     if (const auto* cart = nds->NDSCartSlot.GetCart())
         std::memcpy(&code, cart->GetHeader().GameCode, 4);
-    g_gameCodes[inst->getInstanceID()].store(code, std::memory_order_relaxed);
+    if (g_gameCodes[inst->getInstanceID()].exchange(code, std::memory_order_relaxed) != code)
+    {
+        char text[4];
+        std::memcpy(text, &code, 4);
+        session->setGame(code ? nuzlocke::moduleForCode(std::string(text, 4)) : nullptr);
+    }
+    session->onFrame(nds->MainRAM, nds->MainRAMMask);
 }
 
 void addMenu(MainWindow* window, QMenuBar* menubar)
@@ -220,14 +227,17 @@ void addMenu(MainWindow* window, QMenuBar* menubar)
         // Runs (Fänge, Tote, Protokoll) außerhalb von build/, damit sie ein Neubauen überstehen: %APPDATA%\PokeHubEmu\runs
         const QString runs = appDataDir() + "/runs";
         nuzlocke::Log::write("Run-Dateien: " + QDir::toNativeSeparators(runs).toStdString());
-        // Spieldaten für den Run (Box-Level, Log-Zeilen) – liegen für die ganze Laufzeit fest im Speicher
-        const nuzlocke::GameData* data = pokehub::originalData();
+        // Spieldaten für den Run (Box-Level, Story-Marker, Log-Zeilen) – je Spiel die Originaldaten; liegen für die
+        // ganze Laufzeit fest im Speicher (daher shared_ptr ohne Löschen)
+        auto provider = [](const nuzlocke::GameModule& game) -> std::shared_ptr<const nuzlocke::GameData> {
+            const nuzlocke::GameData* data = pokehub::originalData(game.dataFile());
+            return data ? std::shared_ptr<const nuzlocke::GameData>(data, [](const nuzlocke::GameData*) {}) : nullptr;
+        };
         for (nuzlocke::Session& s : g_sessions)
         {
             s.setDiagnosticsDir(diag);
             s.setRunDir(runs.toStdString());
-            if (data)
-                s.setGameData(std::shared_ptr<const nuzlocke::GameData>(data, [](const nuzlocke::GameData*) {}));
+            s.setDataProvider(provider);
         }
         // Duo (Soul Link mit dem Partner) läuft ab jetzt im Hintergrund – auch wenn PokéHub nie geöffnet wird.
         // Geteilt wird das Spiel des ersten Fensters.

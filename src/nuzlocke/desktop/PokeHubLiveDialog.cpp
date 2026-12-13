@@ -4,6 +4,7 @@
 #include "nuzlocke/desktop/PokeHub.h"
 #include "nuzlocke/desktop/PokeHubData.h"
 #include "nuzlocke/core/game_data.h"
+#include "nuzlocke/core/game_module.h"
 #include "nuzlocke/core/save_block.h"
 #include "nuzlocke/core/session.h"
 
@@ -112,7 +113,7 @@ void PokeHubLiveDialog::render()
         text->setPlainText(out.join('\n'));
         return;
     }
-    const nuzlocke::SaveContents s = nuzlocke::readSaveBlocks(*d, live.save->general.data(), live.save->storage.data());
+    const nuzlocke::SaveContents s = nuzlocke::readLive(*d, *live.save);
     const nuzlocke::TrainerInfo& t = s.trainer;
     out << "";
     out << QString("Trainer: %1 · ID %2 · %3 Orden · Spielzeit %4 (beim letzten neuen Stand)")

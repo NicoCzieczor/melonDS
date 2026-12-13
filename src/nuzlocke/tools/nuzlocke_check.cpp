@@ -16,6 +16,7 @@
 //   nuzlocke_check <daten.json> duo-preview <.sav> <aus.json> [box3 dead2 shiny5 mydead1 …] → Duo-Vorschau für Fotos
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
@@ -23,6 +24,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <thread>
 
 #include "nuzlocke/core/battle.h"
 #include "nuzlocke/core/catch_calc.h"
@@ -31,12 +33,15 @@
 #include "nuzlocke/core/duo_state.h"
 #include "nuzlocke/core/encounters.h"
 #include "nuzlocke/core/game_data.h"
+#include "nuzlocke/core/game_module.h"
+#include "nuzlocke/core/game_platinum.h"
 #include "nuzlocke/core/hub_views.h"
 #include "nuzlocke/core/locator.h"
 #include "nuzlocke/core/pk4.h"
 #include "nuzlocke/core/rom_data.h"
 #include "nuzlocke/core/run_state.h"
 #include "nuzlocke/core/save_block.h"
+#include "nuzlocke/core/session.h"
 #include "nuzlocke/core/soul_link.h"
 #include "nuzlocke/core/tracker.h"
 
@@ -50,6 +55,9 @@
 #include "nuzlocke/third_party/nlohmann/json.hpp"
 
 using namespace nuzlocke;
+
+// Spielmodul der Tests (alle Fixtures sind Platin)
+static const GameModule& PT = platinumModule();
 
 int checkDuoClient();   // tools/duo_client_test.cpp
 int duoPipe(const GameData& data, const char* store, const char* savFile);   // tools/duo_pipe.cpp
@@ -332,7 +340,7 @@ static int checkRam(const GameData& data, const char* file)
         return 2;
     }
     const auto t0 = std::chrono::steady_clock::now();
-    const auto cands = findSaveBlocks(ram.data(), ram.size());
+    const auto cands = pt::findSaveBlocks(ram.data(), ram.size());
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 
     nlohmann::json out = {{"file", file}, {"searchMs", ms}};
@@ -341,14 +349,14 @@ static int checkRam(const GameData& data, const char* file)
         out["candidates"].push_back({{"address", hexAddr(MAIN_RAM_BASE + c.offset)}, {"party", c.partyCount},
                                      {"playTime", std::to_string(c.playTime.hours) + ":" + std::to_string(c.playTime.minutes)
                                                       + ":" + std::to_string(c.playTime.seconds)}});
-    Locator loc;
+    Locator loc(PT);
     const bool first = loc.update(ram.data(), ram.size(), 1);
     const bool second = loc.update(ram.data(), ram.size(), 2);
     out["firstRead"] = first;
     out["secondRead"] = second;
     if (auto s = loc.save())
     {
-        const SaveContents c = readSaveBlocks(data, s->general.data(), s->storage.data());
+        const SaveContents c = readLive(data, *s);
         out["live"] = hexAddr(s->address);
         out["trainer"] = c.trainer.name;
         out["party"] = nlohmann::json::array();
@@ -369,7 +377,7 @@ static int checkRam(const GameData& data, const char* file)
 static int checkLocator(const char* file)
 {
     const std::vector<uint8_t> base = readFile(file);
-    const auto cands = findSaveBlocks(base.data(), base.size());
+    const auto cands = pt::findSaveBlocks(base.data(), base.size());
     if (cands.size() < 2)
     {
         std::cerr << "Dump braucht mindestens zwei Kopien des Spielstands\n";
@@ -392,7 +400,7 @@ static int checkLocator(const char* file)
     const uint32_t A = uint32_t(MAIN_RAM_BASE + a.offset), B = uint32_t(MAIN_RAM_BASE + b.offset);
     std::cout << "A = " << hexAddr(A) << " (höhere Spielzeit), B = " << hexAddr(B) << "\n";
 
-    Locator loc;
+    Locator loc(PT);
     std::vector<uint8_t> ram = base;
     uint64_t frame = 0;
     expect(!loc.update(ram.data(), ram.size(), ++frame), "1. Lesen: noch kein Stand (erst zweimal gleich)");
@@ -410,7 +418,7 @@ static int checkLocator(const char* file)
     // gewählt. Dann läuft B los → Wechsel auf B, aber bis „zweimal gleich“ steckt in save() noch A. Der Run darf A nie
     // bekommen – ein Ladepuffer kann ältere Boxen haben als das echte Spiel.
     {
-        Locator l;
+        Locator l(PT);
         std::vector<uint8_t> r = base;
         l.update(r.data(), r.size(), 1);
         l.update(r.data(), r.size(), 2);
@@ -453,9 +461,9 @@ static int checkLocator(const char* file)
     // Team-Eintrag kaputt (mitten im Schreiben gelesen) → Kopie gilt in dem Moment nicht, kein falscher Stand
     std::vector<uint8_t> broken = ram;
     broken[a.offset + pt::PARTY + 0x20] ^= 0xFF;
-    const auto c2 = findSaveBlocks(broken.data(), broken.size());
+    const auto c2 = pt::findSaveBlocks(broken.data(), broken.size());
     expect(c2.size() == cands.size() - 1, "Kaputtes Team-Pokémon: diese Kopie zählt nicht");
-    const std::string whyBroken = explainSaveBlock(broken.data(), broken.size(), a.offset);
+    const std::string whyBroken = pt::explainSaveBlock(broken.data(), broken.size(), a.offset);
     std::cout << "          Diagnose: " << whyBroken << "\n";
     expect(whyBroken.find("Team-Platz 1") != std::string::npos && whyBroken.find("verschlüsselt und offen") != std::string::npos,
            "Diagnose erkennt kaputten Platz 1");
@@ -473,11 +481,11 @@ static int checkLocator(const char* file)
         }
         p[4] = 0x03;
     }
-    const auto cPlain = findSaveBlocks(plain.data(), plain.size());
+    const auto cPlain = pt::findSaveBlocks(plain.data(), plain.size());
     expect(cPlain.size() == cands.size(), "Platz 2 liegt gerade unverschlüsselt (Spiel arbeitet daran): Kopie bleibt gültig");
     {
         // Gleicher Inhalt wie verschlüsselt? Locator setzt das Team sauber verschlüsselt ein → Fingerabdruck gleich
-        Locator l1, l2;
+        Locator l1(PT), l2(PT);
         l1.update(ram.data(), ram.size(), 1);
         l1.update(ram.data(), ram.size(), 2);
         l2.update(plain.data(), plain.size(), 1);
@@ -489,9 +497,56 @@ static int checkLocator(const char* file)
                "… und ergibt genau dasselbe Team wie verschlüsselt");
     }
 
+    // Kampfwerte halb entschlüsselt (Nicos Test 13.12.2026: im Spiel liest etwas ständig Platz 2, z. B. Pokétch oder
+    // Team-Menü). Das Spiel entschlüsselt Wort für Wort; endet der Frame mittendrin, stimmen vorn Status, Level, KP und
+    // Werte schon, dahinter (Brief, Sticker) noch nicht. Das darf nicht als „Inhalt geändert“ zählen.
+    {
+        auto xorWords = [](uint8_t* p, size_t from, size_t to, uint32_t seed, size_t flipFrom, size_t flipTo) {
+            for (size_t i = from, w = 0; i < to; i += 2, w++)
+            {
+                seed = seed * 0x41C64E6Du + 0x6073u;
+                if (w >= flipFrom && w < flipTo)
+                {
+                    p[i] ^= uint8_t(seed >> 16);
+                    p[i + 1] ^= uint8_t(seed >> 24);
+                }
+            }
+        };
+        Locator l(PT);
+        l.update(ram.data(), ram.size(), 1);
+        l.update(ram.data(), ram.size(), 2);
+        bool found = true, same = true;
+        uint64_t f = 2;
+        for (size_t words = 10; words <= 50; words += 4)
+            for (int dir = 0; dir < 2; dir++)
+            {
+                std::vector<uint8_t> half = ram;
+                uint8_t* p = half.data() + a.offset + pt::PARTY + PK4_PARTY_SIZE;   // Platz 2
+                const uint32_t pid = uint32_t(p[0] | (p[1] << 8) | (p[2] << 16)) | (uint32_t(p[3]) << 24);
+                const uint32_t chk = uint32_t(p[6] | (p[7] << 8));
+                if (dir == 0)
+                {
+                    // Betreten: Flags gesetzt, Kampfwerte vorn schon offen, Box-Teil noch verschlüsselt
+                    p[4] = 0x03;
+                    xorWords(p, PK4_BOX_SIZE, PK4_PARTY_SIZE, pid, 0, words);
+                }
+                else
+                {
+                    // Verlassen: Flags gelöscht, Box-Teil noch offen, Kampfwerte vorn schon wieder verschlüsselt
+                    xorWords(p, 8, PK4_BOX_SIZE, chk, 0, 64);
+                    xorWords(p, PK4_BOX_SIZE, PK4_PARTY_SIZE, pid, words, 50);
+                }
+                found = found && pt::findSaveBlocks(half.data(), half.size()).size() == cands.size();
+                const bool pub = l.update(half.data(), half.size(), ++f);
+                same = same && !pub && l.unstableReads() == 0;
+            }
+        expect(found, "Kampfwerte von Platz 2 halb entschlüsselt: Kopie bleibt gültig");
+        expect(same, "… und zählt nicht als geänderter Inhalt (dahinter Brief/Sticker als Zwischenstand)");
+    }
+
     // A nur kurz ungültig (Spiel schreibt gerade), B gültig: nicht auf den alten Stand B wechseln
     {
-        Locator l;
+        Locator l(PT);
         std::vector<uint8_t> r = base;
         l.update(r.data(), r.size(), 1);
         l.update(r.data(), r.size(), 2);                   // A bestätigt
@@ -518,7 +573,7 @@ static int checkLocator(const char* file)
     // Dauer der Suche
     const auto t0 = std::chrono::steady_clock::now();
     for (int i = 0; i < 20; i++)
-        findSaveBlocks(base.data(), base.size());
+        pt::findSaveBlocks(base.data(), base.size());
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 20;
     std::cout << "Suche über " << base.size() / 1024 << " KB: " << ms << " ms im Schnitt\n";
     std::cout << (fails ? std::to_string(fails) + " FEHLER\n" : "Alles ok\n");
@@ -534,7 +589,7 @@ static int checkBattle(const GameData& data, const std::string& dir)
         std::cout << (ok ? "  ok      " : "  FEHLER  ") << what << "\n";
         fails += !ok;
     };
-    Locator loc;
+    Locator loc(PT);
     uint64_t frame = 0;
     auto feed = [&](const char* name) -> SaveContents {
         const std::vector<uint8_t> ram = readFile((dir + "/" + name + ".bin").c_str());
@@ -549,7 +604,7 @@ static int checkBattle(const GameData& data, const std::string& dir)
         const auto s = loc.save();
         if (!s)
             return {};
-        SaveContents c = readSaveBlocks(data, s->general.data(), s->storage.data());
+        SaveContents c = readLive(data, *s);
         std::cout << "  " << name << " (" << loc.status().candidates << " Kopien):";
         for (size_t i = 0; i < c.party.size(); i++)
             std::cout << " " << c.party[i].nickname << " " << c.party[i].hp << "/" << c.party[i].stats[0]
@@ -588,7 +643,7 @@ static int checkBattle(const GameData& data, const std::string& dir)
             loc.update(ram.data(), ram.size(), ++frame);
             loc.update(ram.data(), ram.size(), ++frame);
             const auto s = loc.save();
-            const SaveContents cc = readSaveBlocks(data, s->general.data(), s->storage.data());
+            const SaveContents cc = readLive(data, *s);
             expect(!fromBattle(cc, "MILOTIC") && fromBattle(cc, "ROSSANA") && hpOf(cc, "ROSSANA") == 118,
                    "Spiel fasst Milotic im Kampf nur an: kein „(Kampf)“; Rossana (Schaden) schon");
         }
@@ -723,7 +778,7 @@ static int checkTracker(const GameData& data, const char* dir)
     // Nicos Kampf-Dumps vom 03.12.2026 der Reihe nach: genau ein K.O. (Vulnona), sonst nichts Neues/Verschwundenes
     if (dir)
     {
-        Locator loc;
+        Locator loc(PT);
         uint64_t frame = 0;
         RunSnapshot prev;
         bool havePrev = false;
@@ -742,7 +797,7 @@ static int checkTracker(const GameData& data, const char* dir)
             const auto s = loc.save();
             if (!s)
                 continue;
-            const RunSnapshot now = makeSnapshot(readSaveBlocks(data, s->general.data(), s->storage.data()));
+            const RunSnapshot now = makeSnapshot(readLive(data, *s));
             if (havePrev)
             {
                 const auto ev = diffSnapshots(prev, now);
@@ -950,7 +1005,7 @@ static int checkRun(const GameData& data, const char* dir)
         fs::remove_all(tmp, ec);
         RunTracker t;
         t.setStorageDir(storage);
-        Locator loc;
+        Locator loc(PT);
         uint64_t frame = 0;
         std::string log;
         for (const char* name : {"IMKAMPF", "kampf-besiegt", "kampf-start", "kampf-schaden", "nach-kampf", "nach-kampf-spaeter"})
@@ -959,7 +1014,7 @@ static int checkRun(const GameData& data, const char* dir)
             loc.update(ram.data(), ram.size(), ++frame);
             loc.update(ram.data(), ram.size(), ++frame);
             if (const auto s = loc.save())
-                for (const RunLogEntry& e : t.update(makeSnapshot(readSaveBlocks(data, s->general.data(), s->storage.data())), now))
+                for (const RunLogEntry& e : t.update(makeSnapshot(readLive(data, *s)), now))
                     log += "          " + std::string(name) + ": " + describeEntry(e, data) + "\n";
         }
         std::cout << log;
@@ -1314,7 +1369,7 @@ static int checkEncounterRules(const GameData& data, const char* dir)
     if (dir)
     {
         const std::vector<uint8_t> ram = readFile((std::string(dir) + "/IMKAMPF.bin").c_str());
-        const auto cands = findBattles(ram.data(), ram.size(), findParties(ram.data(), ram.size()));
+        const auto cands = pt::findBattles(ram.data(), ram.size(), pt::findParties(ram.data(), ram.size()));
         const LiveBattle* b = nullptr;
         for (const auto& c : cands) if (c.active) b = &c.battle;
         RunState empty;
@@ -1350,7 +1405,7 @@ static int checkBattles(const GameData& data, const char* dir)
         fails += !ok;
     };
     auto load = [&](const char* name) { return readFile((std::string(dir) + "/" + name + ".bin").c_str()); };
-    auto scan = [&](const std::vector<uint8_t>& ram) { return findBattles(ram.data(), ram.size(), findParties(ram.data(), ram.size())); };
+    auto scan = [&](const std::vector<uint8_t>& ram) { return pt::findBattles(ram.data(), ram.size(), pt::findParties(ram.data(), ram.size())); };
     auto activeCount = [](const std::vector<BattleCandidate>& c) { int n = 0; for (const auto& x : c) n += x.active; return n; };
 
     {
@@ -1364,10 +1419,10 @@ static int checkBattles(const GameData& data, const char* dir)
         if (a)
             std::cout << "          " << describeBattle(data, a->battle) << "\n";
         expect(a && encounterKind(a->battle) == "wild", "IMKAMPF: Art „wild“");
-        const auto parties = findParties(ram.data(), ram.size());
+        const auto parties = pt::findParties(ram.data(), ram.size());
         const auto t0 = std::chrono::steady_clock::now();
         for (int i = 0; i < 20; i++)
-            findBattles(ram.data(), ram.size(), parties);
+            pt::findBattles(ram.data(), ram.size(), parties);
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 20;
         std::cout << "          Suche nach Kampf-Strukturen: " << ms << " ms\n";
         expect(ms < 15, "Suche schnell genug (< 15 ms; ohne Last ≈ 2 ms – BattleWatch sucht nur, wenn sich die Teams ändern)");
@@ -1389,13 +1444,13 @@ static int checkBattles(const GameData& data, const char* dir)
     }
 
     // Der Reihe nach durch BattleWatch (jeder Dump zweimal gelesen wie im Spiel: Beginn erst beim zweiten Mal)
-    BattleWatch w;
+    BattleWatch w(PT);
     std::vector<std::string> events;
     std::vector<std::shared_ptr<const LiveBattle>> ended;
     for (const char* name : {"test-phase1", "IMKAMPF", "kampf-besiegt", "kampf-start", "kampf-schaden", "nach-kampf", "nach-kampf-spaeter"})
     {
         const auto ram = load(name);
-        const auto parties = findParties(ram.data(), ram.size());
+        const auto parties = pt::findParties(ram.data(), ram.size());
         for (int rep = 0; rep < 2; rep++)
             if (w.update(ram.data(), ram.size(), parties))
             {
@@ -1422,9 +1477,9 @@ static int checkBattles(const GameData& data, const char* dir)
     }
     // Hängt der laufende Kampf kurz (Team halb verschlüsselt), endet er nicht sofort
     {
-        BattleWatch h;
+        BattleWatch h(PT);
         const auto on = load("kampf-start"), off = load("vor-trainer");
-        const auto pOn = findParties(on.data(), on.size()), pOff = findParties(off.data(), off.size());
+        const auto pOn = pt::findParties(on.data(), on.size()), pOff = pt::findParties(off.data(), off.size());
         h.update(on.data(), on.size(), pOn);
         h.update(on.data(), on.size(), pOn);
         bool endedEarly = false;
@@ -1439,12 +1494,12 @@ static int checkBattles(const GameData& data, const char* dir)
     // Run: Begegnung landet im Run und übersteht Speichern/Laden
     {
         RunTracker t;
-        Locator loc;
+        Locator loc(PT);
         const auto ram = load("nach-kampf");
         loc.update(ram.data(), ram.size(), 1);
         loc.update(ram.data(), ram.size(), 2);
         if (const auto s = loc.save())
-            t.update(makeSnapshot(readSaveBlocks(data, s->general.data(), s->storage.data())), 1000);
+            t.update(makeSnapshot(readLive(data, *s)), 1000);
         bool ok = false;
         if (ended.size() == 2)
             if (auto e = encounterFromBattle(data, *ended[1], 2000))
@@ -1497,7 +1552,7 @@ static int checkMaps(const GameData& data, const char* fixturesDir, const char* 
         for (const auto& [file, map] : want)
         {
             const std::vector<uint8_t> ram = readFile((std::string(fixturesDir) + "/" + file + ".bin").c_str());
-            Locator loc;
+            Locator loc(PT);
             loc.update(ram.data(), ram.size(), 1);
             loc.update(ram.data(), ram.size(), 2);
             const auto s = loc.save();
@@ -1509,7 +1564,7 @@ static int checkMaps(const GameData& data, const char* fixturesDir, const char* 
         // Locator: reine Ortsänderung (Karte) gilt als neuer Stand – sonst käme ein Kartenwechsel erst mit der nächsten
         // anderen Änderung an
         std::vector<uint8_t> ram = readFile((std::string(fixturesDir) + "/vor-trainer.bin").c_str());
-        Locator loc;
+        Locator loc(PT);
         loc.watchGeneralBytes(watchedGeneralBytes(data));
         loc.update(ram.data(), ram.size(), 1);
         loc.update(ram.data(), ram.size(), 2);
@@ -1704,7 +1759,7 @@ static int checkFights(const GameData& data, const char* savFile, const char* fi
             expect(false, "fixtures/vor-trainer.bin und nach-trainer.bin lesbar");
         else
         {
-            Locator la, lb;
+            Locator la(PT), lb(PT);
             const auto a = liveGeneral(vor, la), bb = liveGeneral(nach, lb);
             expect(a && bb, "Spielstand in beiden Dumps gefunden");
             if (a && bb)
@@ -1720,7 +1775,7 @@ static int checkFights(const GameData& data, const char* savFile, const char* fi
                 const size_t at = a->address - MAIN_RAM_BASE + pt::FLAGS + 180 / 8;
                 std::vector<uint8_t> changed = vor;
                 changed[at] &= uint8_t(~(1 << (180 % 8)));
-                Locator plain, watching;
+                Locator plain(PT), watching(PT);
                 watching.watchGeneralBytes(storyMarkerBytes(data));
                 liveGeneral(vor, plain);
                 liveGeneral(vor, watching);
@@ -2564,6 +2619,112 @@ static int checkDuo(const GameData& data, const char* savFile)
     return fails ? 1 : 0;
 }
 
+// Spielmodule (S2/W2 Phase 1): Zuordnung Spielcode → Modul, Lesen über das Modul, Spielwechsel in der Session,
+// Run-Dateiname je Spiel. dump = RAM-Dump mit einem Platin-Spielstand (z. B. fixtures/test-phase1.bin)
+static int checkGames(const GameData& data, const char* dump)
+{
+    int fails = 0;
+    auto expect = [&](bool ok, const std::string& what) {
+        std::cout << (ok ? "  ok      " : "  FEHLER  ") << what << "\n";
+        fails += !ok;
+    };
+
+    expect(moduleForCode("CPUD") == &PT && moduleForCode("CPUE") == &PT, "CPUD/CPUE → Platin-Modul");
+    bool none = true;
+    for (const char* code : {"IRED", "IRDD", "IRBD", "IPKD", "ADAD", "APAD", "", "CP", "XXXX"})
+        none = none && moduleForCode(code) == nullptr;
+    expect(none, "S2/W2, S/W, HG/SS, D/P, leer, Unsinn → (noch) kein Modul");
+    expect(moduleByKey("platinum") == &PT && !moduleByKey("black2") && allModules().size() == 1, "moduleByKey, allModules");
+    expect(PT.key() == data.game && PT.dataFile() == "pt-original.json", "Platin: Schlüssel = Daten (" + data.game + "), Datei");
+    expect(PT.partyMonSize() == PK4_PARTY_SIZE && PT.partyOffset() == pt::PARTY_CAPACITY, "Platin: Team-Eintrag 236 Byte, Team-Kopf +0x98");
+
+    // Run-Dateiname: Platin wie bisher, andere Spiele mit Spiel vorn
+    {
+        RunState r;
+        r.name = "Nico";
+        r.tid = 13706;
+        r.sid = 52857;
+        r.game = "platinum";
+        const std::string pt = r.fileStem();
+        r.game = "black2";
+        const std::string b2 = r.fileStem();
+        r.game = "";
+        expect(pt == "Nico-13706-52857" && b2 == "black2-Nico-13706-52857" && r.fileStem() == pt,
+               "Run-Datei: Platin „" + pt + "“, anderes Spiel „" + b2 + "“");
+    }
+
+    const std::vector<uint8_t> ram = readFile(dump);
+    if (ram.size() != 0x400000)
+    {
+        expect(false, std::string("RAM-Dump (4 MB) lesbar: ") + dump);
+        return 1;
+    }
+
+    // Locator mit Modul: Stand kommt mit Modul, readLive = readSaveBlocks
+    {
+        Locator loc(PT);
+        loc.update(ram.data(), ram.size(), 1);
+        loc.update(ram.data(), ram.size(), 2);
+        const auto s = loc.save();
+        expect(s && s->game == &PT, "Locator: Stand gefunden, trägt das Platin-Modul");
+        if (s)
+        {
+            const SaveContents a = readLive(data, *s);
+            const SaveContents b = readSaveBlocks(data, s->general.data(), s->storage.data());
+            expect(a.game == "platinum" && a.trainer.name == b.trainer.name && a.party.size() == b.party.size()
+                       && !a.party.empty() && a.party[0].key() == b.party[0].key() && makeSnapshot(a).game == "platinum",
+                   "readLive = readSaveBlocks (Trainer " + a.trainer.name + ", " + std::to_string(a.party.size()) + " im Team)");
+            LiveSave ohne = *s;
+            ohne.game = nullptr;
+            expect(readLive(data, ohne).trainer.name.empty(), "readLive ohne Modul: leer");
+
+            const SaveRegions r1 = PT.saveRegions(s->general.data(), s->storage.data(), {});
+            std::vector<uint8_t> storage = s->storage;
+            storage[pt::BOXES + 3 * pt::BOX_SLOTS * PK4_BOX_SIZE + 10] ^= 1;   // ein Byte in Box 4
+            const SaveRegions r2 = PT.saveRegions(s->general.data(), storage.data(), {});
+            expect(r1 == r1 && describeChanges(r1, r1) == "nichts" && describeChanges(r1, r2) == "Box 4"
+                       && r1.parts.size() == 1 + 1 + 6 + 1 + pt::BOX_COUNT + 1 + 1,
+                   "Fingerabdruck: " + std::to_string(r1.parts.size()) + " Bereiche, Änderung in Box 4 erkannt");
+        }
+    }
+
+    // Session: Spiel setzen → Daten holen und suchen; kein Modul → nichts; wieder Platin → neu gefunden
+    {
+        Session session;
+        std::atomic<int> asked{0};
+        session.setDataProvider([&](const GameModule& g) -> std::shared_ptr<const GameData> {
+            asked++;
+            return g.key() == data.game ? std::shared_ptr<const GameData>(&data, [](const GameData*) {}) : nullptr;
+        });
+        const uint32_t mask = uint32_t(ram.size() - 1);
+        auto runUntil = [&](const std::function<bool()>& done) {
+            for (int i = 0; i < 3000; i++)
+            {
+                if (done())
+                    return true;
+                session.onFrame(ram.data(), mask);
+                if (i % 15 == 14)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+            return done();
+        };
+        auto found = [&] { const Session::Live l = session.live(); return l.save && l.status.state == LiveState::Live; };
+        auto empty = [&] { const Session::Live l = session.live(); return !l.save && l.status.state == LiveState::Searching; };
+
+        expect(runUntil([] { return false; }) == false && empty() && asked == 0, "Session ohne Spiel: sucht nicht, fragt keine Daten");
+        session.setGame(&PT);
+        expect(runUntil(found) && asked == 1, "setGame(Platin): Spielstand gefunden, Daten einmal geholt");
+        expect(session.live().save && session.live().save->game == &PT, "Session-Stand trägt das Platin-Modul");
+        session.setGame(nullptr);
+        expect(runUntil(empty), "setGame(nullptr): Stand weg, keine Suche");
+        session.setGame(&PT);
+        expect(runUntil(found) && asked == 2, "wieder Platin: neu gefunden, Daten neu geholt");
+    }
+
+    std::cout << (fails ? std::to_string(fails) + " Fehler" : std::string("Alles ok")) << "\n";
+    return fails ? 1 : 0;
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 3)
@@ -2623,6 +2784,8 @@ int main(int argc, char** argv)
         return checkDuo(*data, argc >= 4 ? argv[3] : nullptr);
     if (what == "duoclient-test")
         return checkDuoClient();
+    if (what == "games-test" && argc >= 4)
+        return checkGames(*data, argv[3]);
     if (what == "duo-pipe" && argc >= 4)
         return duoPipe(*data, argv[3], argc >= 5 ? argv[4] : nullptr);
     if (what == "duo-preview" && argc >= 5)

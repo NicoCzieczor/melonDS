@@ -10,6 +10,7 @@
 #include "nuzlocke/desktop/PokeHubJson.h"
 #include "nuzlocke/core/duo_state.h"
 #include "nuzlocke/core/game_data.h"
+#include "nuzlocke/core/game_module.h"
 #include "nuzlocke/core/games.h"
 #include "nuzlocke/core/hub_views.h"
 #include "nuzlocke/core/locator.h"
@@ -55,6 +56,13 @@ PokeHubBridge::PokeHubBridge(QObject* parent) : QObject(parent)
 
 void PokeHubBridge::pollLive()
 {
+    // ROM gewechselt → geladenes Spiel neu lesen, auch bei offenem PokéHub ohne Klick (vorher nur beim Aktivieren des
+    // Fensters – nach Weiß 2 → Platin stand bis zum nächsten Klick „Nur Platin“, Nicos Test 13.12.2026). Den Spielcode
+    // merkt sich der Emu-Thread nach jedem Frame; ändert er sich, ist die neue Cart schon geladen.
+    const std::string code = emu ? pokehub::gameCodeFor(emu) : std::string();
+    if (!code.empty() && QString::fromLatin1(code.data(), int(code.size())) != loaded.value("code").toString())
+        refreshLoadedGame();
+
     nuzlocke::Session* session = emu ? pokehub::sessionFor(emu) : nullptr;
     const bool liveDirty = refreshLive(session);
     // Run (Tote, Protokoll): neu, wenn die Session einen neuen Stand hat oder die Daten wechseln
@@ -220,7 +228,7 @@ bool PokeHubBridge::refreshLive(nuzlocke::Session* session)
     QString state;
     if (!running)
         state = "none";
-    else if (loaded.contains("code") && loaded.value("key").toString() != QLatin1String("platinum"))
+    else if (loaded.contains("code") && !loaded.value("supported").toBool())
         state = "other";
     else
         state = l.status.state == nuzlocke::LiveState::Live ? "live"
@@ -236,7 +244,7 @@ bool PokeHubBridge::refreshLive(nuzlocke::Session* session)
         liveSave = l.save;
         liveContents = liveSave && d
             ? std::shared_ptr<const nuzlocke::SaveContents>(std::make_shared<nuzlocke::SaveContents>(
-                  nuzlocke::readSaveBlocks(*d, liveSave->general.data(), liveSave->storage.data())))
+                  nuzlocke::readLive(*d, *liveSave)))
             : nullptr;
     }
     liveDataRev = rev;
@@ -324,6 +332,8 @@ void PokeHubBridge::refreshLoadedGame()
             {"key", qs(game.key)},
             {"name", game.key.empty() ? QStringLiteral("kein Pokémon-Spiel") : qs(game.nameDe)},
             {"hasData", hasData},
+            // PokéHub kann das Spiel live lesen (es gibt ein Spielmodul)
+            {"supported", nuzlocke::moduleForCode(code.toStdString()) != nullptr},
         };
         // Daten aus der ROM gibt es (noch) nur für Platin
         if (hasData)

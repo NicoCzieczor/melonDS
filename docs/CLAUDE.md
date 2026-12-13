@@ -66,6 +66,8 @@
 - **Testen macht Nico auf seinem PC** (Windows 11, RTX 3070, 1440p/144 Hz). **Am Ende jedes Schritts** eine nummerierte
   Testanleitung geben – auch wenn sich in der App kaum etwas ändert (dann prüfen, dass nichts kaputt ist): „1. Starte … 2. Fang ein Pokémon auf Route 202 … 3. Erwartet: …“. Danach auf sein Ergebnis warten, nicht raten.
 - **Ein Punkt nach dem anderen:** einen Schritt umsetzen, berichten, auf Nicos OK warten, dann erst der nächste.
+- **Fortschritt anzeigen (Nico, 13.12.2026):** größere Vorhaben in nummerierte Phasen teilen und in jeder Antwort
+  sagen, wo wir stehen („S2/W2 – Phase 1 von 8“, bei mehreren Teilen „Teil 2 von 3“).
 - **Nach jedem fertigen Aufgabenteil (Nico, 06.12.2026, sehr wichtig):** diese .md **selbst und ungefragt** aktualisieren
   (Abschnitt 15 + betroffene Fachabschnitte) – z. B. Recherche fertig, Schritt gebaut + Testanleitung gegeben, Test
   ausgewertet, Commit gemacht. Die .md muss jederzeit für einen neuen Chat reichen.
@@ -145,6 +147,7 @@
 | `type_calc`, `catch_calc`, `damage_calc`, `pokedex` ✓ | Rechner-/Seiten-Logik einmal in C++ → Windows direkt, Android per JNI. Nur die Oberfläche doppelt |
 | `game_data`, `games`, `nds_rom`, `rom_data` ✓ | Spieldaten (eingebaut oder aus der ROM), Spielerkennung am ROM-Code |
 | `battle` ✓, `encounters` ✓ | Kampf im RAM erkennen (Art, Karte, Gegner, Ergebnis) · Wildkampf → Begegnung im Run · Erstbegegnung je Ort + gesperrte Familien nach 10.1 (Phase 8) |
+| `game_module` ✓, `game_platinum` ✓ | Alles Spielabhängige hinter `GameModule` (S2/W2 Phase 1): Team-Suche, Spielstand ausschneiden/lesen, Fingerabdruck, Kampf-Suche, Datendatei. `moduleForCode("CPUD")`, `nullptr` = nicht unterstützt. Neues Spiel = neues Modul in `allModules()` + Daten |
 
 **Threading**
 - Das Modul läuft im **Emulations-Thread direkt nach `RunFrame()`**. Dann steht die emulierte CPU, der RAM ist in sich konsistent
@@ -914,14 +917,40 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   Team (EP), `0xE46` (`VAR_TOTAL_TURNS_LAST_BATTLE`), **`0x10C3` Bit 0 = Flag 1720 = Trainer 360**, Pokédex (gesehen),
   `0x5738`/`0x61B4` (unbekannt, vermutlich Rekorde/Kampfbericht). → Flag-Feld `0xFEC`, Variablen `0xDAC` (Details 8.4).
   Speichern zwischen den Dumps ist egal (RAM = Live-Stand).
+- 13.12.2026, Nicos Test S2/W2 Phase 1 (Testspiel, Stadt, unten Pokétch „Team“): ≈ 25 s lang bei fast jedem Lesen
+  „Inhalt geändert: Team-Platz 2“ (Mamutel), dazwischen „Kampfwerte unplausibel (Lv 57, KP 200/200)“ = Level und KP
+  schon entschlüsselt, Werte dahinter noch nicht. Das Spiel ver-/entschlüsselt die Kampfwerte (100 Byte, Startwert PID)
+  **Wort für Wort**; endet `RunFrame()` mittendrin, ist der Anfang offen, der Rest verschlüsselt (bzw. umgekehrt beim
+  Verlassen: Flags schon 0, Box-Teil noch offen, Kampfwerte vorn schon wieder verschlüsselt). Ab ≥ 10 Wörtern sind
+  Status/Level/KP/Werte (bis 0x9B) richtig und glaubhaft, Brief/Sticker (0x9C–0xEB) aber Zufall → jeder Lesevorgang
+  „anders“, nie „zweimal gleich“. Liest das Spiel ein Pokémon ständig (Pokétch-Team, Team-Menü), passiert das oft.
+  Lösung: Brief/Sticker im Locator immer leer (PokéHub braucht sie nicht).
 
 ---
 
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **ÜBERGABE 13.12.2026, spät – neuer Chat.** Block „App-Symbol + falsch entwickelt“ fertig (committet, gepusht,
-  Android 0.8.4). **Als Nächstes: S2/W2** (Nico wollte es nach „falsch entwickelt“; Plan unter „Mehrere Spiele“).
+- **Stand 13.12.2026, spätabends – S2/W2 Phase 1 von 8 FERTIG.** Nicos Nachtest bestanden („Jo hat genauso
+  geklappt“): ROM-Wechsel bei offenem PokéHub ohne Klick, Pokétch-Team + Box live, zurück zu Weiß 2. Committet +
+  gepusht (Desktop + Android, kein Release – nichts Sichtbares). **Als Nächstes: Phase 2 von 8 (Daten)** – Generator
+  für `b2w2-original.json` (649 Pokémon, Gen-5-Typen/Attacken, Fundorte Hub `Karte/unova-b2w2.json`, Level-Caps
+  `schwarz2-weiss2`), Sprite-Adresse aus dem Kern → Nachschlage-Seiten mit S2/W2. Vorher Quellen prüfen (kein Decomp
+  wie pokeplatinum → PokeAPI-CSV + Hub) und kurz Plan zeigen. Weiß-2-Testspiel: `testspiel\w2\Weiss2-DE.nds`; alter
+  Run (Juni 2025, frei zum Testen) im OneDrive-Ordner, nur als Kopie benutzen.
+- **(Vorher) S2/W2 Phase 1: Nicos 1. Test fand 2 Fehler (Team blieb nach ROM-Wechsel
+  bis zum Klick auf „Nur Platin“; „Inhalt geändert: Team-Platz 2“ im Log) – beide behoben.** Details „Was gebaut ist (S2/W2)“ → „Nach Nicos 1. Test“.
+- **(Vorher) S2/W2 Phase 1 von 8 (Kern modular) GEBAUT, wartet auf Nicos Test** (Testanleitung
+  „S2/W2 Phase 1“, Details „Was gebaut ist (S2/W2)“). Nichts committet. Nach OK: Desktop committen (inkl.
+  `docs/CLAUDE.md`), Kern nochmal syncen, Android committen (kein Release – nichts sichtbar), pushen; dann Phase 2
+  (Daten). Phasen-Liste unter „Mehrere Spiele“. Plan-Datei
+  `C:\Users\Cziec\.claude\plans\compressed-popping-goblet.md`. Kurz: abstrakte Klasse `GameModule` + Verzeichnis
+  (`moduleForCode`), Platin-Modul ruft nur Vorhandenes auf; Locator/BattleWatch generisch (Modul im Konstruktor,
+  `SaveRegions` als Liste); Session `setGameCode` + `setDataProvider` (kein Modul → keine Suche); `LiveSave::game` +
+  `readLive`; Run-Dateiname anderer Spiele mit Präfix (Platin unverändert); Frontends/duo_host ohne `"platinum"`.
+  PK5, Sprites, Duo-Grenze 493 bewusst später. Noch nichts gebaut. Nach OK: bauen, Tests, Sync, Testanleitung.
+- **ÜBERGABE 13.12.2026, spät – neuer Chat.** Block „App-Symbol + falsch entwickelt“ fertig (committet, gepusht:
+  Desktop `eccf8fae`, Android `674a284a` = 0.8.4; 0.8.3-CI grün, 0.8.4-CI lief an). **Als Nächstes: S2/W2** (Nico wollte es nach „falsch entwickelt“; Plan unter „Mehrere Spiele“).
   Erster Schritt: **Kern modular machen** (Platin-Feste trennen: Datendatei, Spielstand-Layout `pt::`, Story-Kämpfe/
   Marker, Level-Caps, Locator-Prüfungen – Platin muss danach genau so laufen, alle Kern-Tests grün). Braucht noch
   nichts von Nico → vorher kurz Plan zeigen (Plan-Modus), dann bauen. Später von Nico: Kopie des S2/W2-Spielstands
@@ -1391,10 +1420,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano). `master` auf GitHub = `54f61267` Release 0.8.3 (falsch entwickelt, 13.12.; davor `9d26afe4` 0.8.2 Symbol „Spielkarte“; davor 0.8.1 `b2cfda7b`, 0.8.0 `f179d876`), lokal ausgecheckt: `master`. Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano). `master` auf GitHub = `674a284a` Release 0.8.4 (Erklärung falsch entwickelt, 13.12.; davor `54f61267` 0.8.3; `9d26afe4` 0.8.2 Symbol „Spielkarte“; davor 0.8.1 `b2cfda7b`, 0.8.0 `f179d876`), lokal ausgecheckt: `master`. Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `a7aabe9b` falsch entwickelt (13.12.2026; davor `7c9af8f7` Symbol „Spielkarte“; davor `28808f69` DLL-Skript, 11.12.2026; davor `6fdd915e` App-Symbol, `48e9103b` 8h). **Commit + Push ohne Rückfrage**
+  Auf GitHub bis `eccf8fae` Erklärung falsch entwickelt (13.12.2026; davor `a7aabe9b` falsch entwickelt; `7c9af8f7` Symbol „Spielkarte“; davor `28808f69` DLL-Skript, 11.12.2026; davor `6fdd915e` App-Symbol, `48e9103b` 8h). **Commit + Push ohne Rückfrage**
   (Abschnitt 2, außer Zerstörerischem).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
@@ -1590,6 +1619,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 - `qmllint` (`/c/msys64/ucrt64/bin/qmllint.exe`): Meldungen `import`/`unqualified` (Hub kommt aus C++) und `comma` (bewusst, s. u.) ignorieren.
 - **Umgebungsvariablen kommen aus Git Bash nicht in MSYS2 an** (nur `MSYSTEM`) → direkt in den `-lc`-Befehl schreiben.
 - Lange Heredocs mit Anführungszeichen scheitern im Bash-Tool → Text per Write in eine Datei schreiben.
+- Weiß 2: saubere DE-ROM als Kopie `C:\dev\pokehub\testspiel\w2\Weiss2-DE.nds` (Code `IRDD`, ohne Spielstand; Original
+  `OneDrive\Desktop\Neuer Ordner\Pokemon\Pokemon Weiß 2\` – dort auch `main.nds` (288 MB, vermutlich Random) +
+  `main.sav`/`main.ml1` vom **Juni 2025** = alter, 2025 abgebrochener Run von Nico und Freund (Nico 13.12.2026) →
+  **frei zum Testen** (trotzdem nur Kopien nach `testspiel\w2\` nehmen), Fixture für S2/W2 Phase 3).
 - Testspiel: nur Kopien in `C:\dev\pokehub\testspiel\` (`Platin-Random-2026-10-27-0054.nds/.sav`). Originale in
   `C:\Users\Cziec\OneDrive\Desktop\Neuer Ordner\Pokemon\Pokemon Platin\` (DE-ROM + Random-ROM + aktueller Run, 8 Orden **und Champ-Titel**, 56:41 – geprüft 06.12.) nie anfassen.
 - `.sav` schnell prüfen: Node lädt Hub `data-pt.js` per `vm` (`window.PT_DATA`) und `pt-save.js` per `require` → `PtSave.parse(buf, D)`.
@@ -1600,7 +1633,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   (General-Block der Live-Kopie byteweise vergleichen, Adresse per `nuzlocke_check … ram <dump>`).
 - Alle Kern-Prüfungen auf einmal: `build/nuzlocke_check.exe src/nuzlocke/data/pt-original.json <test> …` mit
   `locator-test fixtures/test-phase1.bin`, `battle-test fixtures`, `tracker-test fixtures`, `run-test fixtures`,
-  `fights-test ../testspiel/Platin-Random-2026-10-27-0054.sav fixtures`, `duo-test ../testspiel/…sav`, `duoclient-test`;
+  `fights-test ../testspiel/Platin-Random-2026-10-27-0054.sav fixtures`, `duo-test ../testspiel/…sav`, `duoclient-test`,
+  `games-test fixtures/test-phase1.bin`;
   Hub-Gegenproben `node tools/pokehub/check-save.mjs --hub … <.sav> [--ram …] [--random 40 <vorlage.sav>]`,
   `node tools/pokehub/check-soullink.mjs --hub … [anzahl] [seed]` und die alten
   `check-types/-catch/-damage.mjs`. Seiten-JSON ansehen: `nuzlocke_check … view speciesDetail '{"id":479,"form":0}'`.
@@ -1663,7 +1697,9 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   modular machen (auch für HG/SS), dann Daten-Generator, PK5 + Spielstand, RAM-Forschung (Dumps von Nico), Locator,
   Run-Seite, ROM-Daten (Random-ROM), Rechner-Unterschiede. Oberflächen (Android/Windows) brauchen nichts Neues.
   HG/SS zum Vergleich ≈ 4–6 Schritte (gleiches PK4).
-- **S2/W2 geplant (Nico, 11.12.2026): ab nächster Woche.** Nico und Freund spielen S2/W2 schon (Run vor der 2. Arena),
+- **S2/W2 geplant (Nico, 11.12.2026): ab nächster Woche.** ~~Nico und Freund spielen S2/W2 schon (Run vor der 2. Arena)~~
+  → **richtiggestellt 13.12.2026:** Der S2/W2-Run (`main.sav`, Juni 2025) ist abgebrochen; **aktiv ist gerade ORAS**,
+  S2/W2 kommt **wahrscheinlich danach** als neuer Run. Gespielt wird S2/W2 dann
   beide mit melonDS (Freund Android). Nico hat ROM, Spielstand und kann Dumps machen. Plan: erst **abgespeckte
   Version** (≈ 7–8 Schritte: Kern modular, Daten, PK5 + Spielstand, RAM-Forschung + Locator, Run mit Caps über Orden,
   ROM-Daten), Begegnungen + genaue Story-Marker danach. Erst Windows testen, dann Kern-Sync + Release für Android
@@ -1671,6 +1707,18 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   PokéHub Emu spielen, im Spiel speichern (keine Savestates aus anderem melonDS mitnehmen). Kein Gen-5-Decomp →
   Story-Kämpfe anfangs nur über Orden. Bereits mitten im Run: Grundstand + Tote von Hand; verpasste Erstbegegnungen
   von vor der App müssten nachgetragen werden (beim Bauen klären).
+- **S2/W2-Phasen (Nico OK 13.12.2026, „Phase X von 8“ immer mit angeben):**
+  1. **Kern modular** – Platin hinter `GameModule`, nichts sichtbar (Plan `…\plans\compressed-popping-goblet.md`)
+  2. **Daten** – Generator `b2w2-original.json` (649 Pokémon, Attacken, Typen Gen 5, Fundorte Hub
+     `Karte/unova-b2w2.json`, Level-Caps `schwarz2-weiss2`), Sprite-Adresse aus dem Kern → Nachschlage-Seiten mit S2/W2
+  3. **PK5 + Spielstand** – Pokémon-Format Gen 5 + S2/W2-.sav lesen (PKHeX `PK5`, `SAV5B2W2`), braucht Kopie von
+     Nicos .sav als Fixture
+  4. **RAM-Forschung** – Nico macht Dumps (Anleitung dann), wo liegt der Spielstand, Kampf-Kopien
+  5. **Live** – S2/W2-Modul im Locator: Team/Boxen live, Fänge, Tode, Verlauf
+  6. **Run-Seite** – Orden, Level-Caps, Story-Kämpfe über Orden
+  7. **ROM-Daten** – Random-ROM lesen (Fundorte, Entwicklungen …), Schalter Original | Aus dem Spiel
+  8. **Android** – Sync, Release, Abnahme beim Freund
+  Danach (nicht mitgezählt): Begegnungen/Kampf-Erkennung, genaue Story-Marker.
 - **3DS / Azahar (Nicos Frage 13.12.2026, nur Einschätzung, nicht geplant):** machbar. Kern + Seiten wiederverwendbar;
   Azahar ist aufgebaut wie melonDS (C++-Kern, Qt am PC, Kotlin + C++ auf Android) → gleiche Andockstellen. Neu: zwei
   Forks + Build-Umgebung, Gen-6/7-Format (PK6/PK7, Spielstände – PKHeX; Hub-SaveViewer kann schon ORAS), RAM-Forschung.
@@ -1682,6 +1730,51 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   title\00040000\0011c400` ist ein **Link** auf `OneDrive\Desktop\Neuer Ordner\Pokemon\Pokemon Omega Rubin\Spielstand`
   (`data/00000001/main`, 0x76000 Byte; Original nie anfassen). Frühe Kopie als Fixture:
   `C:\dev\pokehub\testspiel\oras\OR-nach-arena2-2026-12-11.main` (2 Orden, 5:08, mit Hub `oras-save.js` gelesen).
+
+### Was gebaut ist (S2/W2)
+- **Phase 1 von 8 – Kern modular (13.12.2026, gebaut, von Nico getestet + nachgetestet, committet + gepusht):**
+  - Neu `core/game_module.{h,cpp}`: abstrakte Klasse `GameModule` (key, dataFile, handles(code); findParties,
+    saveBlocksFrom, explainSaveBlock, cutSave, partyOffset, partyMonSize, putPartyMon, saveRegions, watchedBytes;
+    readSave; findBattles), `moduleForCode`/`moduleByKey`/`allModules`, `readLive(data, LiveSave)`.
+  - Neu `core/game_platinum.{h,cpp}`: `platinumModule()` + die umgezogenen Platin-Suchen als `pt::findParties`,
+    `pt::findSaveBlocks`, `pt::saveBlocksFrom`, `pt::explainSaveBlock`, `pt::saveRegions`, `pt::findBattles`,
+    `pt::DTO_*` (vorher locator.cpp/battle.cpp, Inhalt unverändert).
+  - `Locator(const GameModule&)`, `BattleWatch(const GameModule&)`; `SaveRegions` = Liste `{kind, index, hash}`
+    (Texte von `describeChanges` gleich); `fingerprint()` (FNV) öffentlich in locator.h; `LiveSave::game`.
+  - `Session::setGame(module)` (atomar; Desktop aus `onFrame` beim Wechsel des Spielcodes, Android in
+    `onRomLoaded`), `setDataProvider(fn)` statt `setGameData` (Worker holt die Daten beim Spielwechsel bzw. solange
+    keine da sind). Worker ohne Modul: keine Suche. Spielwechsel → Run sichern, Locator/Kampf/Live-Stand neu, Log
+    „Spielmodul: platinum – suche den Spielstand“ bzw. „Spiel wird nicht unterstützt – keine Suche“.
+  - `SaveContents::game` (readSaveBlocks setzt „platinum“) → `RunSnapshot::game`, `duo::Side::game`.
+    `RunState::fileStem()`: anderes Spiel → `black2-Nico-…`, Platin unverändert.
+  - Desktop: `originalData(file)` (Mutex, je Datei einmal), Bridge `loaded.supported` → Zustand „other“,
+    `readLive` in Bridge/Live-Fenster. Android: Provider auf `g_data`, „other“ = kein Modul. `duo_host`: eigene Seite
+    nur, wenn Modul + Stand + Daten zum Spielcode passen.
+  - Geprüft: alle Kern-Tests mit derselben Ausgabe wie vorher (nur Suchzeit rauscht), neu `games-test` (15 ok, u. a.
+    Session ohne Spiel → Platin → kein Modul → wieder Platin), Hub-Gegenproben 0 Abweichungen, NDK-clang ok,
+    Windows + Android (x86_64) bauen, Fotos: Testspiel live wie immer, Weiß 2 → „Geladen ist Weiß 2 …“/„Nur Platin“,
+    keine Run-Datei. AVD lief nicht → Android nur gebaut.
+  - Bewusst noch Platin: QML-Text „Team und Boxen gibt es bisher nur für Platin“, Sprite-Adresse, Duo-Grenze 493,
+    PK4 in `encounters`/`LiveBattle::enemies`.
+  - **Nach Nicos 1. Test (13.12., abends), zwei Fehler, beide behoben (Nachtest bestanden):**
+    (1) Weiß 2 → Platin bei offenem PokéHub: Team blieb auf „Nur Platin“, bis er ins Fenster klickte – das geladene
+    Spiel (`Bridge::loaded`, daran hängt „other“) wurde nur beim Aktivieren des Fensters gelesen (schon seit 2g so,
+    fiel erst beim ROM-Wechsel auf). Jetzt vergleicht `pollLive` alle 250 ms `pokehub::gameCodeFor(emu)` mit
+    `loaded.code` → bei Wechsel `refreshLoadedGame()`. (2) Log voller „Kein neuer Stand seit 2.0 s – Inhalt geändert:
+    Team-Platz 2“ (≈ 25 s lang, Testspiel in einer Stadt, Pokétch „Team“ an): Zwischenstand der Kampfwerte, siehe
+    Forschungsnotiz 14 (13.12.). Platin-Modul (`decodePartyMon`) leert jetzt Brief + Sticker (0x9C–0xEB) jedes
+    Team-Eintrags. `locator-test` +2 (halb entschlüsselt in beide Richtungen, 10–50 Wörter) – schlug vorher fehl.
+    Alle anderen Tests gleiche Ausgabe, check-save 0 Abweichungen, NDK-clang ok, Kern gesynct.
+
+### Testanleitung S2/W2 Phase 1 (für Nico, Windows, ≈ 5 min)
+1. `C:\dev\pokehub\melonDS\scripts\start-pokehub-test.cmd` (Test-Starter) → Testspiel → „Weiter“ → Strg+P.
+2. Team: 6 Kacheln, „Live“. Ein Pokémon in die Box legen → nach 1–2 s neuer Stand. Run, Verlauf, Begegnungen kurz
+   öffnen → wie vorher.
+3. Datei → ROM öffnen → `C:\dev\pokehub\testspiel\w2\Weiss2-DE.nds`. Erwartet: Spiel läuft, PokéHub-Startseite
+   „Geladen ist Weiß 2 …“, Team „Nur Platin“, kein Absturz.
+4. Wieder das Testspiel laden → „Weiter“ → Team nach ein paar Sekunden wieder „Live“.
+5. PokéHub → Entwickler → Log: „Spielmodul: platinum – suche den Spielstand“, dazwischen „Spiel wird nicht
+   unterstützt – keine Suche“.
 
 ### Was gebaut ist (Phase 8) – 10.12.2026, allein gebaut (Nico war weg), danach von Nico getestet (8g/8h), Release 0.8.0
 - **8a Karte:** `pt::PLAYER_LOCATION` 0x1280, `readPlayerLocation`, `SaveContents::map`, `watchedGeneralBytes`
