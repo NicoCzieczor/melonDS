@@ -410,8 +410,9 @@ Page {
                                                         + "</b> – gestorben mit Lv " + deathBox.death.level
                                                         + (deathBox.death.place ? " auf " + deathBox.death.place : "")
                                                         + " (Spielzeit " + deathBox.death.time + ")"
-                                                        + (deathBox.death.wrongEvo ? "<br>Neue Art gesperrt – "
-                                                           + deathBox.death.wrongEvo.replace(/&/g, "&amp;").replace(/</g, "&lt;") : "") : ""
+                                                        + (deathBox.death.wrongEvo ? "<br>" + (deathBox.death.wrongEvoText
+                                                           || "Neue Art gesperrt – " + deathBox.death.wrongEvo)
+                                                           .replace(/&/g, "&amp;").replace(/</g, "&lt;") : "") : ""
                             font.pixelSize: 13
                             color: Theme.text
                         }

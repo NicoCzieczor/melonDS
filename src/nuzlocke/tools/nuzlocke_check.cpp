@@ -991,10 +991,33 @@ static int checkRun(const GameData& data, const char* dir)
                "Evoli → Flamara (schon da): sofort tot, Staravia lebt (" + types(ev) + ", " + (dead ? dead->wrongEvo : "") + ")");
         expect(!ev.empty() && describeEntry(ev.back(), data).find("falsch entwickelt") != std::string::npos,
                "Log: " + (ev.empty() ? std::string() : describeEntry(ev.back(), data)));
+        expect(dead && !ev.empty() && ev.back().note == dead->wrongEvoText
+                   && dead->wrongEvoText.rfind("Evoli hat sich zu Flamara entwickelt – Flamara war schon gesperrt. Dupe – du hast schon Flamara", 0) == 0,
+               "Erklärung am Pokémon und im Protokoll: " + (dead ? dead->wrongEvoText : std::string()));
+        {
+            const views::json log = views::runLog(data, t.state());
+            expect(!log.empty() && log.back().value("detail", "") == dead->wrongEvoText, "Verlauf zeigt die Erklärung (detail)");
+        }
         {
             RunState back;
             const bool ok = runFromJson(runToJson(*t.state()), back);
-            expect(ok && back.mons.at(evoli.key()).wrongEvo == dead->wrongEvo, "Grund übersteht Speichern/Laden");
+            expect(ok && back.mons.at(evoli.key()).wrongEvo == dead->wrongEvo && back.mons.at(evoli.key()).wrongEvoText == dead->wrongEvoText,
+                   "Grund und Erklärung überstehen Speichern/Laden");
+        }
+        {
+            // Protokoll-Zeile (…events.jsonl) mit Erklärung hin und zurück – über einen gespeicherten Run
+            RunTracker saved;
+            const fs::path dir2 = tmp / "wrongevo";
+            saved.setStorageDir(dir2.u8string());
+            saved.update(snap({starter, flamara, evoli}, {}, 7200), now, &data);
+            saved.update(snap({starter, flamara, evoFlamara}, {}, 7300), now, &data);
+            saved.flush();
+            RunTracker again;
+            again.setStorageDir(dir2.u8string());
+            again.update(snap({starter, flamara, evoFlamara}, {}, 7300), now, &data);
+            const RunState* rs = again.state();
+            expect(rs && !rs->log.empty() && rs->log.back().type == "death" && rs->log.back().from == 3 && !rs->log.back().note.empty(),
+                   "Erklärung im Protokoll übersteht Neustart (" + (rs && !rs->log.empty() ? rs->log.back().note : std::string()) + ")");
         }
         const views::json sum = views::runSummary(data, t.state(), nullptr);
         expect(sum["dead"][evoli.key()]["wrongEvo"] == dead->wrongEvo, "Team-Seite bekommt den Grund (runSummary.dead.wrongEvo)");
@@ -1192,21 +1215,35 @@ static int checkEncounterRules(const GameData& data, const char* dir)
             if (!ev.blocked.count(e)) { openEvo = e; break; }
         const int wheelEvo = ev.wheel.empty() ? 0 : ev.wheel.begin()->first;
         const std::string giftEvoli = id(0x5001);
-        const RunState r = withMon(giftEvoli, 133, 136, MonOrigin::Gift);
-        const std::string w1 = wrongEvolution(data, r, giftEvoli, 133, 136);
-        expect(w1.rfind("Dupe", 0) == 0, "Evoli → Flamara (Flamara schon da): falsch entwickelt – " + w1);
-        const std::string w2 = wheelEvo ? wrongEvolution(data, r, giftEvoli, 133, wheelEvo) : std::string();
-        expect(w2.rfind("Glücksrad", 0) == 0, "Evoli → vom Glücksrad gesperrte Entwicklung: falsch entwickelt – " + w2);
-        expect(openEvo && wrongEvolution(data, r, giftEvoli, 133, openEvo).empty(), "Evoli → offene Entwicklung: in Ordnung");
+        RunState r = withMon(giftEvoli, 133, 136, MonOrigin::Gift);
+        r.mons[flamara].nick = "FLAMMY";
+        r.mons[flamara].met = 24;   // Route 209
+        const WrongEvolution w1 = wrongEvolution(data, r, giftEvoli, 133, 136);
+        expect(w1.why.rfind("Dupe", 0) == 0 && w1.text == "Evoli hat sich zu Flamara entwickelt – Flamara war schon gesperrt. "
+                                                          "Dupe – du hast schon Flamara „FLAMMY“ (gefangen auf Route 209).",
+               "Evoli → Flamara (Flamara schon da): " + w1.text);
+        const WrongEvolution w2 = wheelEvo ? wrongEvolution(data, r, giftEvoli, 133, wheelEvo) : WrongEvolution();
+        expect(w2.why.rfind("Glücksrad", 0) == 0 && w2.text.find("Vom Glücksrad gesperrt – Erstbegegnung Evoli auf Route 208 verpasst.") != std::string::npos,
+               "Evoli → vom Glücksrad gesperrte Entwicklung: " + w2.text);
+        expect(openEvo && wrongEvolution(data, r, giftEvoli, 133, openEvo).why.empty(), "Evoli → offene Entwicklung: in Ordnung");
+        {
+            RunState rd = r;   // Flamara ist gestorben → Evoli → Flamara: falsch, wegen des Todes
+            RunMon& fm = rd.mons[flamara];
+            fm.fate = MonFate::Dead; fm.deathPlayTime = t + 40; fm.deathSpecies = 136; fm.deathLevel = 30;
+            const WrongEvolution w = wrongEvolution(data, rd, giftEvoli, 133, 136);
+            expect(w.text.find("Gesperrt, weil Flamara „FLAMMY“ (gefangen auf Route 209) gestorben ist.") != std::string::npos,
+                   "Evoli → Flamara (Flamara tot): " + w.text);
+        }
         const std::string eggStar = id(0x5002);
-        expect(wrongEvolution(data, withMon(eggStar, 396, 397, MonOrigin::Egg), eggStar, 396, 397).empty(),
+        expect(wrongEvolution(data, withMon(eggStar, 396, 397, MonOrigin::Egg), eggStar, 396, 397).why.empty(),
                "Ei-Staralili aus verpasster Familie → Staravia: in Ordnung (alte Art aus demselben Grund gesperrt)");
         const std::string eggRabauz = id(0x5003);
         const RunState rr = withMon(eggRabauz, 236, 237, MonOrigin::Egg);
-        const std::string w3 = wrongEvolution(data, rr, eggRabauz, 236, 237);
-        expect(w3.find("Kapoera") != std::string::npos, "Ei-Rabauz → Kapoera (Endstufe schon genommen): falsch entwickelt – " + w3);
-        expect(wrongEvolution(data, rr, eggRabauz, 236, 106).empty(), "Ei-Rabauz → Kicklee (noch frei): in Ordnung");
-        expect(wrongEvolution(data, run, bidiza, 399, 400).empty(), "Bidiza → Bidifas: in Ordnung");
+        const WrongEvolution w3 = wrongEvolution(data, rr, eggRabauz, 236, 237);
+        expect(w3.why.find("Kapoera") != std::string::npos && w3.text.find("Endstufe schon genommen: Kapoera") != std::string::npos,
+               "Ei-Rabauz → Kapoera (Endstufe schon genommen): " + w3.text);
+        expect(wrongEvolution(data, rr, eggRabauz, 236, 106).why.empty(), "Ei-Rabauz → Kicklee (noch frei): in Ordnung");
+        expect(wrongEvolution(data, run, bidiza, 399, 400).why.empty(), "Bidiza → Bidifas: in Ordnung");
     }
     // Gleiches Ergebnis bei gleicher Eingabe (Glücksrad fest)
     const EncounterEval again = evaluateEncounters(data, run);

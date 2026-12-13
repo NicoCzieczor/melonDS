@@ -148,6 +148,15 @@ Page {
                         color: Theme.muted
                         wrapMode: Text.WordWrap
                     }
+                    // Erklärung (falsch entwickelt: woraus, wozu, wer die Sperre auslöst)
+                    Label {
+                        Layout.fillWidth: true
+                        text: card.e.detail || ""
+                        visible: text !== ""
+                        font.pixelSize: 12
+                        color: Theme.text
+                        wrapMode: Text.WordWrap
+                    }
                 }
             }
         }
