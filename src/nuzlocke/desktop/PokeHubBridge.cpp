@@ -317,7 +317,7 @@ void PokeHubBridge::setEmuInstance(EmuInstance* inst)
 void PokeHubBridge::refreshLoadedGame()
 {
     QVariantMap now;
-    const nuzlocke::GameData* original = pokehub::originalData();
+    const nuzlocke::GameData* original = nullptr;
     const nuzlocke::GameData* romNow = nullptr;
     std::string summary;
     melonDS::NDS* nds = emu ? emu->getNDS() : nullptr;
@@ -326,7 +326,9 @@ void PokeHubBridge::refreshLoadedGame()
     {
         const QString code = QString::fromLatin1(cart->GetHeader().GameCode, 4);
         const nuzlocke::GameId game = nuzlocke::identifyGame(code.toStdString());
-        const bool hasData = original && !game.key.empty() && original->game == game.key;
+        // Originaldaten des Spiels (S2/W2: eine Datei, die Edition wählt die wilden Pokémon)
+        original = game.dataFile.empty() ? nullptr : pokehub::originalData(game.dataFile, game.key);
+        const bool hasData = original != nullptr;
         now = {
             {"code", code},
             {"key", qs(game.key)},
@@ -336,8 +338,15 @@ void PokeHubBridge::refreshLoadedGame()
             {"supported", nuzlocke::moduleForCode(code.toStdString()) != nullptr},
         };
         // Daten aus der ROM gibt es (noch) nur für Platin
-        if (hasData)
+        if (hasData && game.key == "platinum")
             romNow = pokehub::romData(emu, &summary);
+    }
+    // Ohne geladenes Spiel bleiben die Daten des zuletzt geladenen stehen (Spiel nur beendet, nicht gewechselt)
+    if (cart && original != gameData)
+    {
+        gameData = original;
+        rev++;
+        emit dataChanged();
     }
     if (now != loaded)
     {
@@ -390,7 +399,26 @@ const nuzlocke::GameData* PokeHubBridge::data() const
 {
     if (useRom && rom)
         return rom;
-    return pokehub::originalData();
+    // Spiel ohne eigene Daten (Diamant …) oder keins geladen: Platin
+    return gameData ? gameData : pokehub::originalData();
+}
+
+int PokeHubBridge::generation() const
+{
+    const nuzlocke::GameData* d = data();
+    return d ? d->generation : 4;
+}
+
+int PokeHubBridge::speciesCount() const
+{
+    const nuzlocke::GameData* d = data();
+    return d ? d->speciesCount() : 0;
+}
+
+QString PokeHubBridge::spriteBase() const
+{
+    const nuzlocke::GameData* d = data();
+    return d ? qs(d->spriteBase) : QString();
 }
 
 bool PokeHubBridge::dataReady() const

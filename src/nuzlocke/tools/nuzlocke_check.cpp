@@ -35,6 +35,8 @@
 #include "nuzlocke/core/game_data.h"
 #include "nuzlocke/core/game_module.h"
 #include "nuzlocke/core/game_platinum.h"
+#include "nuzlocke/core/games.h"
+#include "nuzlocke/core/pokedex.h"
 #include "nuzlocke/core/hub_views.h"
 #include "nuzlocke/core/locator.h"
 #include "nuzlocke/core/pk4.h"
@@ -2725,6 +2727,105 @@ static int checkGames(const GameData& data, const char* dump)
     return fails ? 1 : 0;
 }
 
+// S2/W2-Daten (S2/W2 Phase 2): Laden je Edition, Formen, Gen-5-Fundorte (Methoden, Jahreszeiten, Editionen),
+// versteckte Fähigkeit, Entwicklungstexte, Fangorte ab 30001. file = b2w2-original.json (all = ohne Edition geladen)
+static int checkB2w2(const GameData& all, const std::string& file)
+{
+    int fails = 0;
+    auto expect = [&](bool ok, const std::string& what) {
+        std::cout << (ok ? "  ok      " : "  FEHLER  ") << what << "\n";
+        fails += !ok;
+    };
+    std::ifstream in(file, std::ios::binary);
+    std::stringstream buf;
+    buf << in.rdbuf();
+    std::string error;
+    const auto b2 = GameData::fromJson(buf.str(), &error, "black2");
+    const auto w2 = GameData::fromJson(buf.str(), &error, "white2");
+    if (!b2 || !w2)
+    {
+        expect(false, "Daten je Edition lesbar: " + error);
+        return 1;
+    }
+
+    const GameId idW = identifyGame("IRDD"), idB = identifyGame("IREO");
+    expect(idW.key == "white2" && idB.key == "black2" && idW.dataFile == "b2w2-original.json" && idB.dataFile == idW.dataFile
+               && identifyGame("CPUD").dataFile == "pt-original.json" && identifyGame("IRAD").dataFile.empty(),
+           "Spielcode → Datendatei (S2/W2 eine Datei, S/W noch keine)");
+    expect(all.game == "b2w2" && all.generation == 5 && w2->gameName == "Weiß 2" && b2->gameName == "Schwarz 2"
+               && all.gameName == "Schwarz 2 / Weiß 2" && w2->variant == "white2",
+           "Spiel, Generation, Name je Edition (" + w2->gameName + ", " + b2->gameName + ")");
+    expect(all.speciesCount() == 649 && all.moveCount() == 559 && all.abilities.size() == 165 && all.types.size() == 17
+               && all.typeChart.size() == 17 && all.natures.size() == 25 && all.machines.size() == 101,
+           "649 Pokémon, 559 Attacken, 164 Fähigkeiten, 17 Typen, 25 Wesen, 101 TM/VM");
+    expect(all.spriteBase.find("generation-v/black-white/") != std::string::npos, "Sprites aus Schwarz/Weiß: " + all.spriteBase);
+    expect(all.species[1].de == "Bisasam" && all.species[494].de == "Victini" && all.species[29].de == "Nidoran♀"
+               && all.species[649].categoryDe == "Paläozoikum" && all.moves[53].de == "Flammenwurf"
+               && all.types[15].de == "Drachen" && all.items[576].de == "Traumball",
+           "deutsche Namen aus der ROM (Victini, Nidoran♀, Drachen, Traumball, Kategorie Genesect „" + all.species[649].categoryDe + "“)");
+    expect(all.moves[174].type == 7 && all.moves[237].varPower && all.moves[129].accuracy == 0,
+           "Fluch ist Geist, Kraftreserve variabel, Sternschauer trifft immer");
+    expect(all.species[1].hiddenAbility == 34 && all.abilities[34].de == "Chlorophyll",
+           "versteckte Fähigkeit: Bisasam → Chlorophyll");
+
+    // Formen in Spiel-Reihenfolge: Kyurem 1 = Weiß, 2 = Schwarz (eigene Werte); Arceus 17 Formen ohne „???“
+    const SpeciesInfo& ky = all.species[646];
+    expect(ky.forms.size() == 2 && ky.forms[0].key == "white" && ky.forms[1].key == "black" && !ky.forms[0].look
+               && ky.forms[0].stats[3] == 170 && ky.forms[1].stats[1] == 170 && ky.forms[0].sprite == "10023",
+           "Kyurem: Form 1 Weiß (SpAng 170), 2 Schwarz (Ang 170)");
+    expect(all.species[493].forms.size() == 16 && all.formIndex(493, 9) == 8 && all.species[493].forms[8].key == "fire"
+               && all.species[493].forms[8].types == std::vector<int>{9},
+           "Arceus: 16 Formen, Form 9 = Feuer (kein „???“ mehr)");
+    expect(all.species[585].forms.size() == 3 && all.species[585].forms[0].look && all.species[585].formDe == "Frühlingsform",
+           "Sesokitz: Jahreszeiten als Aussehen-Formen");
+
+    // Fundorte: Picochilla auf Route 4 nur in Weiß 2; Dusselgurr auf Route 20 je Jahreszeit
+    auto places = [](const GameData& d, int sp) {
+        std::string s;
+        for (const EncounterPlace& p : encounterPlaces(d, sp))
+        {
+            s += p.location + ":";
+            for (const EncounterRow& r : p.rows)
+                s += " " + r.label + " " + r.detail + " " + r.levels + ";";
+            s += "\n";
+        }
+        return s;
+    };
+    const std::string minW = places(*w2, 572), minB = places(*b2, 572);
+    expect(minW.find("Route 4: Gras 25 % Lv. 14–17;") != std::string::npos && minB.find("Route 4") == std::string::npos,
+           "Picochilla: Route 4 nur in Weiß 2");
+    expect(places(*w2, 519).find("Route 20: Gras Frühling 25 % · Sommer 5 % · Herbst 25 % · Winter 25 % Lv. 2–4;") != std::string::npos,
+           "Dusselgurr Route 20: Jahreszeiten");
+    expect(places(*w2, 462).find("P2-Labor: Raschelndes Gras 5 % Lv. 59;") != std::string::npos, "Magnezone: raschelndes Gras im P2-Labor");
+    expect(places(*w2, 550).find("Superangel (Blasen)") != std::string::npos, "Barschuft: Superangel (Blasen)");
+
+    // Entwicklungstexte: Orte aus den Daten, Tausch gegen Art
+    expect(describeEvolution(all, all.species[133].evolutions[0]) == "Lv.-Up am Moosfelsen (Ewigenwald)"
+               && describeEvolution(all, all.species[82].evolutions[0]) == "Lv.-Up in der Elektrolithhöhle"
+               && describeEvolution(all, all.species[588].evolutions[0]) == "Tausch gegen Schnuthelm"
+               && describeEvolution(all, all.species[616].evolutions[0]) == "Tausch gegen Laukaps",
+           "Entwicklungen: Moosfelsen (Ewigenwald), Elektrolithhöhle, Laukaps ↔ Schnuthelm");
+
+    // Fangorte: 0–153, 30001+ (Linktausch), 40001+, 60001+
+    const NamePair* l30 = all.metLocation(30002);
+    const NamePair* l60 = all.metLocation(60002);
+    expect(all.metLocation(17) && all.metLocation(17)->de == "Route 4" && l30 && l30->de == "Linktausch" && l60
+               && l60->de == "Betreuerpärchen" && !all.metLocation(154) && !all.metLocation(3),
+           "Fangorte: 17 Route 4, 30002 Linktausch, 60002 Betreuerpärchen, 154/3 unbekannt");
+    expect(all.levelCaps.size() == 13 && all.levelCaps[1].de == "Mica" && all.levelCaps[12].de == "Champion Lilia"
+               && all.levelCaps[7].cap == 51,
+           "Level-Caps mit deutschen Namen (Mica, Benson … Champion Lilia)");
+
+    // Seiten-Logik läuft auf den Daten (Pokédex, Typen)
+    const nlohmann::json det = views::speciesDetail(*w2, 572, -1);
+    expect(det["abilities"].size() == 3 && det["abilities"][2]["hidden"] == true && det["heldItems"] == "Maronbeere (50 %)",
+           "Seite: versteckte Fähigkeit + Item mit Chance");
+    expect(views::types(*w2).size() == 17 && views::searchSpecies(*w2, "victini").size() == 1, "Typen-Seite, Suche „victini“");
+
+    std::cout << (fails ? std::to_string(fails) + " Fehler" : std::string("Alles ok")) << "\n";
+    return fails ? 1 : 0;
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 3)
@@ -2732,17 +2833,24 @@ int main(int argc, char** argv)
         std::cerr << "Aufruf: nuzlocke_check <daten.json> types\n";
         return 2;
     }
-    std::ifstream in(argv[1], std::ios::binary);
+    // <daten.json>#<edition> lädt nur die wilden Pokémon einer Edition (S2/W2: b2w2-original.json#white2)
+    std::string dataFile = argv[1], variant;
+    if (const size_t hash = dataFile.rfind('#'); hash != std::string::npos)
+    {
+        variant = dataFile.substr(hash + 1);
+        dataFile.resize(hash);
+    }
+    std::ifstream in(dataFile, std::ios::binary);
     if (!in)
     {
-        std::cerr << "Datei nicht lesbar: " << argv[1] << "\n";
+        std::cerr << "Datei nicht lesbar: " << dataFile << "\n";
         return 2;
     }
     std::stringstream buf;
     buf << in.rdbuf();
 
     std::string error;
-    auto data = GameData::fromJson(buf.str(), &error);
+    auto data = GameData::fromJson(buf.str(), &error, variant);
     if (!data)
     {
         std::cerr << "Daten fehlerhaft: " << error << "\n";
@@ -2784,6 +2892,8 @@ int main(int argc, char** argv)
         return checkDuo(*data, argc >= 4 ? argv[3] : nullptr);
     if (what == "duoclient-test")
         return checkDuoClient();
+    if (what == "b2w2-test")
+        return checkB2w2(*data, dataFile);
     if (what == "games-test" && argc >= 4)
         return checkGames(*data, argv[3]);
     if (what == "duo-pipe" && argc >= 4)

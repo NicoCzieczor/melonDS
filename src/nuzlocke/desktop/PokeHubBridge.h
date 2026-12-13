@@ -20,10 +20,16 @@ class PokeHubBridge : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool dataReady READ dataReady CONSTANT)
-    // [{ id, key, de, en }] – nur echte Typen (ohne „???“)
-    Q_PROPERTY(QVariantList types READ types CONSTANT)
-    // Spiel, aus dem die angezeigten Daten stammen („Platin“)
+    // [{ id, key, de, en }] – nur echte Typen (ohne „???“); je Spiel (Gen 5: „Drachen“ statt „Drache“)
+    Q_PROPERTY(QVariantList types READ types NOTIFY dataChanged)
+    // Spiel, aus dem die angezeigten Daten stammen („Platin“, „Weiß 2“)
     Q_PROPERTY(QString gameName READ gameName NOTIFY dataChanged)
+    // Generation der angezeigten Daten (4 Platin, 5 S2/W2) – die Rechner rechnen bisher nur nach Gen 4
+    Q_PROPERTY(int generation READ generation NOTIFY dataChanged)
+    // Anzahl Pokémon in den angezeigten Daten (493, 649)
+    Q_PROPERTY(int speciesCount READ speciesCount NOTIFY dataChanged)
+    // PokeAPI-Ordner der Sprites des angezeigten Spiels (endet auf „/“) – Theme.spriteUrl
+    Q_PROPERTY(QString spriteBase READ spriteBase NOTIFY dataChanged)
     // Im Emulator geladenes Spiel: { code: "CPUD", key, name, hasData } – leer, wenn keins geladen ist
     Q_PROPERTY(QVariantMap loadedGame READ loadedGame NOTIFY loadedGameChanged)
 
@@ -81,6 +87,9 @@ public:
     bool dataReady() const;
     QVariantList types() const;
     QString gameName() const;
+    int generation() const;
+    int speciesCount() const;
+    QString spriteBase() const;
     QVariantMap loadedGame() const { return loaded; }
 
     QString dataSource() const { return useRom ? QStringLiteral("rom") : QStringLiteral("original"); }
@@ -204,6 +213,7 @@ private:
 
     EmuInstance* emu = nullptr;
     QVariantMap loaded;
+    const nuzlocke::GameData* gameData = nullptr; // Originaldaten des geladenen Spiels (nullptr = keins/keine → Platin)
     const nuzlocke::GameData* rom = nullptr;    // gehört pokehub::romData (Zwischenspeicher)
     QString romText;
     bool useRom = true;                         // Standard: Daten aus dem Spiel, sobald es welche gibt

@@ -21,16 +21,17 @@
 
 namespace pokehub {
 
-const nuzlocke::GameData* originalData(const std::string& name)
+const nuzlocke::GameData* originalData(const std::string& name, const std::string& variant)
 {
-    // Je Datei einmal laden (auch ein Fehlschlag wird gemerkt). Die Daten bleiben bis zum Programmende liegen –
-    // Zeiger darauf dürfen also überall hin (Seiten, Run-Worker, Duo).
+    // Je Datei und Edition einmal laden (auch ein Fehlschlag wird gemerkt). Die Daten bleiben bis zum Programmende
+    // liegen – Zeiger darauf dürfen also überall hin (Seiten, Run-Worker, Duo).
     static std::mutex mutex;
     static std::map<std::string, std::unique_ptr<nuzlocke::GameData>> loaded;
     std::lock_guard<std::mutex> lock(mutex);
-    if (auto it = loaded.find(name); it != loaded.end())
+    const std::string key = name + "#" + variant;
+    if (auto it = loaded.find(key); it != loaded.end())
         return it->second.get();
-    std::unique_ptr<nuzlocke::GameData>& data = loaded[name];
+    std::unique_ptr<nuzlocke::GameData>& data = loaded[key];
 
     QElapsedTimer timer;
     timer.start();
@@ -44,14 +45,15 @@ const nuzlocke::GameData* originalData(const std::string& name)
     const QByteArray bytes = file.readAll();
 
     std::string error;
-    data = nuzlocke::GameData::fromJson(bytes.toStdString(), &error);
+    data = nuzlocke::GameData::fromJson(bytes.toStdString(), &error, variant);
     if (!data)
     {
         nuzlocke::Log::write("Spieldaten konnten nicht gelesen werden (" + name + "): " + error);
         return nullptr;
     }
 
-    nuzlocke::Log::write("Spieldaten geladen (" + name + "): " + std::to_string(data->speciesCount()) + " Pokémon, "
+    nuzlocke::Log::write("Spieldaten geladen (" + name + (variant.empty() ? "" : ", " + data->gameName) + "): "
+                         + std::to_string(data->speciesCount()) + " Pokémon, "
                          + std::to_string(data->moveCount()) + " Attacken, "
                          + std::to_string(data->types.size()) + " Typen ("
                          + std::to_string(timer.elapsed()) + " ms)");

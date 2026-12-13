@@ -143,7 +143,7 @@
 | `soul_link` ✓ | Paarbildung (Port von Hub `SaveViewer/soul-link.js`) – Phase 7a |
 | `duo_state` ✓, `duo_client` ✓ | geteilter Duo-Stand (Seite, prüfen, zusammenführen) · Supabase-Protokoll als Zustandsautomat ohne Netz (7b) |
 | `duo_host` ✓ | Duo für eine App (7e): eigene Seite aus der Session, Soul-Link-Tod, Ansichten mit Zwischenspeicher, Aktionen – Android + Windows, nur das Netz ist Plattform |
-| Daten (`data/pt-original.json`) ✓ | Namen, Orte, Typen, Zeichentabelle, Level-Caps – **generiert** (`tools/pokehub/gen-data-pt.mjs`), nie von Hand |
+| Daten (`data/pt-original.json`, `data/b2w2-original.json`) ✓ | Namen, Orte, Typen, Zeichentabelle, Level-Caps – **generiert** (`tools/pokehub/gen-data-pt.mjs`, `gen-data-b2w2.mjs`), nie von Hand |
 | `type_calc`, `catch_calc`, `damage_calc`, `pokedex` ✓ | Rechner-/Seiten-Logik einmal in C++ → Windows direkt, Android per JNI. Nur die Oberfläche doppelt |
 | `game_data`, `games`, `nds_rom`, `rom_data` ✓ | Spieldaten (eingebaut oder aus der ROM), Spielerkennung am ROM-Code |
 | `battle` ✓, `encounters` ✓ | Kampf im RAM erkennen (Art, Karte, Gegner, Ergebnis) · Wildkampf → Begegnung im Run · Erstbegegnung je Ort + gesperrte Familien nach 10.1 (Phase 8) |
@@ -931,8 +931,21 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
+- **Stand 14.12.2026 – S2/W2 Phase 2 von 8, Teil 1 von 2 (Daten + Nachschlagen) FERTIG.** Nicos Test bestanden
+  („passt“), committet + gepusht (Desktop + Android-Kern-Kopie, kein Release). **Als Nächstes: Teil 2 von 2 –
+  Rechner Gen 5** (siehe unten), in einem neuen Chat.
+- (Vorher) S2/W2 Phase 2 Teil 1 gebaut, wartete auf Nicos Test (Testanleitung „S2/W2 Phase 2 Teil 1“, Details
+  „Was gebaut ist (S2/W2)“ → Phase 2).
+  Nico: „.md lesen und weitermachen, kein Plan erstellen“ → ohne Plan gebaut. **Quelle geändert:** Es GIBT einen
+  Decomp – `fuddlesworth/pokebw2` (Teil-Klon `C:\dev\pokehub\cache\pokebw2`) – plus deutsche Texte aus der DE-ROM;
+  Fundorte von dort (alle Methoden, Jahreszeiten, beide Editionen) statt aus Hub `unova-b2w2.json` (nur Gras/Surfen).
+  Nach Nicos OK: Desktop committen (Generator, Daten, Kern, QML, Tests, `docs/CLAUDE.md`), Kern syncen, Android
+  committen (kein Release – Android zeigt weiter Platin-Daten, kommt in Phase 8), pushen. **Danach Teil 2 von 2:
+  Rechner Gen 5** (Fangrate: Gen-5-Formel mit 3 Wacklern + Kritischer Fang, Bälle Gen 5 inkl. Traumball; Schaden:
+  Gen-5-Formel, Juwelen, neue Fähigkeiten/Items – Vorlage Hub `Catchrate/`, `DamageCalc/mechanics.js`, gegen den
+  Hub prüfen wie `check-catch/-damage.mjs`). Bis dahin zeigen beide Rechner bei S2/W2 einen Hinweis.
 - **Stand 13.12.2026, spätabends – S2/W2 Phase 1 von 8 FERTIG.** Nicos Nachtest bestanden („Jo hat genauso
-  geklappt“): ROM-Wechsel bei offenem PokéHub ohne Klick, Pokétch-Team + Box live, zurück zu Weiß 2. Committet +
+  geklappt“): ROM-Wechsel bei offenem PokéHub ohne Klick, Pokétch-Team + Box live, zurück zu Weiß 2. Committet (Desktop `1edb57a6`, Android `a0d7d22b`) +
   gepusht (Desktop + Android, kein Release – nichts Sichtbares). **Als Nächstes: Phase 2 von 8 (Daten)** – Generator
   für `b2w2-original.json` (649 Pokémon, Gen-5-Typen/Attacken, Fundorte Hub `Karte/unova-b2w2.json`, Level-Caps
   `schwarz2-weiss2`), Sprite-Adresse aus dem Kern → Nachschlage-Seiten mit S2/W2. Vorher Quellen prüfen (kein Decomp
@@ -1420,10 +1433,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano). `master` auf GitHub = `674a284a` Release 0.8.4 (Erklärung falsch entwickelt, 13.12.; davor `54f61267` 0.8.3; `9d26afe4` 0.8.2 Symbol „Spielkarte“; davor 0.8.1 `b2cfda7b`, 0.8.0 `f179d876`), lokal ausgecheckt: `master`. Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano). `master` auf GitHub = `a0d7d22b` S2/W2 Phase 1 (Kern-Kopie, kein Release, 13.12.; davor `674a284a` Release 0.8.4 Erklärung falsch entwickelt; `54f61267` 0.8.3; `9d26afe4` 0.8.2 Symbol „Spielkarte“; davor 0.8.1 `b2cfda7b`, 0.8.0 `f179d876`), lokal ausgecheckt: `master`. Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `eccf8fae` Erklärung falsch entwickelt (13.12.2026; davor `a7aabe9b` falsch entwickelt; `7c9af8f7` Symbol „Spielkarte“; davor `28808f69` DLL-Skript, 11.12.2026; davor `6fdd915e` App-Symbol, `48e9103b` 8h). **Commit + Push ohne Rückfrage**
+  Auf GitHub bis `1edb57a6` S2/W2 Phase 1 Kern modular (13.12.2026; davor `eccf8fae` Erklärung falsch entwickelt; `a7aabe9b` falsch entwickelt; `7c9af8f7` Symbol „Spielkarte“; davor `28808f69` DLL-Skript, 11.12.2026; davor `6fdd915e` App-Symbol, `48e9103b` 8h). **Commit + Push ohne Rückfrage**
   (Abschnitt 2, außer Zerstörerischem).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
@@ -1634,7 +1647,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 - Alle Kern-Prüfungen auf einmal: `build/nuzlocke_check.exe src/nuzlocke/data/pt-original.json <test> …` mit
   `locator-test fixtures/test-phase1.bin`, `battle-test fixtures`, `tracker-test fixtures`, `run-test fixtures`,
   `fights-test ../testspiel/Platin-Random-2026-10-27-0054.sav fixtures`, `duo-test ../testspiel/…sav`, `duoclient-test`,
-  `games-test fixtures/test-phase1.bin`;
+  `games-test fixtures/test-phase1.bin`, dazu `encounter-test`, `map-test fixtures`, `kampf-test fixtures` und mit
+  `src/nuzlocke/data/b2w2-original.json` statt Platin `b2w2-test`;
   Hub-Gegenproben `node tools/pokehub/check-save.mjs --hub … <.sav> [--ram …] [--random 40 <vorlage.sav>]`,
   `node tools/pokehub/check-soullink.mjs --hub … [anzahl] [seed]` und die alten
   `check-types/-catch/-damage.mjs`. Seiten-JSON ansehen: `nuzlocke_check … view speciesDetail '{"id":479,"form":0}'`.
@@ -1693,7 +1707,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   Karten/Fundorte `Karte/unova.json`/`unova-b2w2.json`, Fangrate mit Gen-5-Teilen (`Catchrate/encounter.js`: 3 statt 4
   Wackler), Schaden nach Generation (`DamageCalc/mechanics.js`). Fehlt im Hub: Gen-5-Spielstand-Parser (SaveViewer nur
   Platin + ORAS) → Referenz PKHeX (`PK5`, `SAV5BW`, `SAV5B2W2`); Story-Kämpfe für Einall (`Bosse/` nur Pt, ORAS, RB,
-  Gelb); keine vollständige Decomp wie pokeplatinum → Story-Marker evtl. nur über Orden. Reihenfolge: zuerst Kern
+  Gelb); ~~keine vollständige Decomp~~ → **doch: `fuddlesworth/pokebw2`** (13.12.2026 gefunden, Decomp von S2/W2 mit
+  `generated/vars.txt`, `flags.txt`, Trainern, Skripten) → Story-Marker wie bei Platin vermutlich möglich. Reihenfolge: zuerst Kern
   modular machen (auch für HG/SS), dann Daten-Generator, PK5 + Spielstand, RAM-Forschung (Dumps von Nico), Locator,
   Run-Seite, ROM-Daten (Random-ROM), Rechner-Unterschiede. Oberflächen (Android/Windows) brauchen nichts Neues.
   HG/SS zum Vergleich ≈ 4–6 Schritte (gleiches PK4).
@@ -1704,13 +1719,14 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   Version** (≈ 7–8 Schritte: Kern modular, Daten, PK5 + Spielstand, RAM-Forschung + Locator, Run mit Caps über Orden,
   ROM-Daten), Begegnungen + genaue Story-Marker danach. Erst Windows testen, dann Kern-Sync + Release für Android
   (≈ 1 Schritt). Vorher: frühen Spielstand als Fixture kopieren (fehlte bei Platin). Tipp an beide: schon jetzt in
-  PokéHub Emu spielen, im Spiel speichern (keine Savestates aus anderem melonDS mitnehmen). Kein Gen-5-Decomp →
-  Story-Kämpfe anfangs nur über Orden. Bereits mitten im Run: Grundstand + Tote von Hand; verpasste Erstbegegnungen
+  PokéHub Emu spielen, im Spiel speichern (keine Savestates aus anderem melonDS mitnehmen). ~~Kein Gen-5-Decomp~~
+  (pokebw2, s. o.) → Story-Kämpfe anfangs über Orden, Marker später aus pokebw2. Bereits mitten im Run: Grundstand + Tote von Hand; verpasste Erstbegegnungen
   von vor der App müssten nachgetragen werden (beim Bauen klären).
 - **S2/W2-Phasen (Nico OK 13.12.2026, „Phase X von 8“ immer mit angeben):**
   1. **Kern modular** – Platin hinter `GameModule`, nichts sichtbar (Plan `…\plans\compressed-popping-goblet.md`)
-  2. **Daten** – Generator `b2w2-original.json` (649 Pokémon, Attacken, Typen Gen 5, Fundorte Hub
-     `Karte/unova-b2w2.json`, Level-Caps `schwarz2-weiss2`), Sprite-Adresse aus dem Kern → Nachschlage-Seiten mit S2/W2
+  2. **Daten** – Generator `b2w2-original.json` (649 Pokémon, Attacken, Typen Gen 5, Fundorte, Level-Caps
+     `schwarz2-weiss2`), Sprite-Adresse aus dem Kern → Nachschlage-Seiten mit S2/W2 (**Teil 1** ✓ gebaut 13.12.),
+     **Teil 2** Rechner (Fangrate, Schaden) nach Gen-5-Regeln
   3. **PK5 + Spielstand** – Pokémon-Format Gen 5 + S2/W2-.sav lesen (PKHeX `PK5`, `SAV5B2W2`), braucht Kopie von
      Nicos .sav als Fixture
   4. **RAM-Forschung** – Nico macht Dumps (Anleitung dann), wo liegt der Spielstand, Kampf-Kopien
@@ -1765,6 +1781,61 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     Forschungsnotiz 14 (13.12.). Platin-Modul (`decodePartyMon`) leert jetzt Brief + Sticker (0x9C–0xEB) jedes
     Team-Eintrags. `locator-test` +2 (halb entschlüsselt in beide Richtungen, 10–50 Wörter) – schlug vorher fehl.
     Alle anderen Tests gleiche Ausgabe, check-save 0 Abweichungen, NDK-clang ok, Kern gesynct.
+- **Phase 2 von 8, Teil 1 von 2 – Daten + Nachschlagen (13.12.2026, nachts, gebaut, wartet auf Nicos Test):**
+  - **Quellen:** `fuddlesworth/pokebw2` (Decomp S2/W2, US) im Cache `C:\dev\pokehub\cache\pokebw2` (Teil-Klon,
+    Muster in `tools/pokehub/README.md`): Werte, Formen (`<art>/form_<n>.json`, Liste `res/pokemon/forms.json`),
+    versteckte Fähigkeit, Learnsets, Entwicklungen, Attacken, TM-Liste (`src/pml/pml_item.c` `TM_MOVE_LIST`: TM01–92,
+    VM01–06, TM93–95), Begegnungstabellen (`res/field/encounters`, je Methode/Edition/Jahreszeit), Zonen → Ort
+    (`res/field/zones`: `encounters` + `place`), Trainer. **Deutsche Texte aus der DE-ROM** (`testspiel\w2\
+    Weiss2-DE.nds`, Textarchiv `a/0/0/2`, Banknummern = Zeile − 2 in `generated/text_banks.txt`: 90 Arten, 403/402
+    Attacken + Beschreibung, 374/375 Fähigkeiten, 64 Items, 27 Wesen, 398 Typen, 109 Orte, 382 Trainernamen
+    (komprimiert: `0xF100`, dann 9 Bit je Zeichen über 16-Bit-Wörter), 464 Kategorien; ♂/♀ = `0x246D`/`0x246E`).
+    Fangorte (pokebw2 `pml_met_data.c`): 0–153 Bank 0x6d, 30001+ Bank 0x70, 40001+ 0x6e, 60001+ 0x6f.
+    pokebw2 hat deutsche Namen/Kategorien nur für 1–493 → aus der ROM.
+  - **Generator** `tools/pokehub/gen-data-b2w2.mjs` → `src/nuzlocke/data/b2w2-original.json` (876 KB, eine Datei
+    für beide Editionen): 649 Arten (26 mit Formen; Kyurem 1 = Weiß, 2 = Schwarz; Arceus 16 Formen ohne „???“),
+    559 Attacken, 164 Fähigkeiten, 639 Items, 17 Typen (kein „???“, Fluch = Geist, „Drachen“), Typentabelle Hub
+    `chartFor(5)`, 101 TM/VM (TM01–95, dann VM), 63 Orte mit wilden Pokémon (nach Name zusammengefasst – Siegesstraße
+    hat 2 Ortsnummern; Routen nach Nummer, dann Ortsnummer), Methoden grass/darkGrass/shakingGrass/surf/surfRipple/
+    superRod/superRodRipple (Gewichte Gras 20,20,10,10,10,10,5,5,4,4,1,1 / Wasser 60,30,5,4,1), `v` black2/white2 nur
+    wo verschieden, `s` Jahreszeit nur wo verschieden (13 Tabellen), Weibchen-Sprites aus pokebw2
+    (`front_female.png`, 96), Level-Caps Hub + deutsche Namen aus der ROM (Roxie = **Mica**, Marlon = **Benson**,
+    Iris = **Champion Lilia**, Top Vier Anissa/Astor/Kattlea/Eugen), `variants`, `generation: 5`, `sprites`
+    (PokeAPI `generation-v/black-white/`), `evoPlaces` (Elektrolithhöhle, Moosfelsen Ewigenwald, Eisfelsen Wendelberg).
+    Tausch-Partner Laukaps ↔ Schnuthelm abgeleitet (Spiel sagt `SPECIES_NONE`). Gegenproben im Skript: Namen pokebw2
+    ↔ ROM, Werte/Typen 1–493 = Platin (493/493), Formen ↔ PokeAPI – keine Hinweise. Noch nicht drin: fights, maps,
+    routes (Phase 5/6/8).
+  - **Kern:** `GameData::fromJson(text, error, variant)` (behält nur wilde Pokémon der Edition, `gameName` =
+    Editionsname), neu `variant`, `generation`, `spriteBase` (fehlt → Platin-Ordner), `evoPlaces`,
+    `BattleData::hiddenAbility` (JSON `hidden`), `WildEncounter::season`, `LocationInfo::locs`. `GameId::dataFile`
+    (games.cpp: Platin `pt-original.json`, S2/W2 `b2w2-original.json`). `pokedex`: neue Methoden + Jahreszeiten
+    („Frühling 25 % · Sommer 5 % …“), Tageszeit nur noch bei morning/day/night, `trade_with_species` („Tausch gegen
+    Schnuthelm“), Orte aus `evoPlaces`. `hub_views`: versteckte Fähigkeit („(versteckt)“, auch im Schadensrechner),
+    Items mit Chance bei Gen 5 („Maronbeere (50 %)“).
+  - **Desktop:** `originalData(file, variant)` (je Datei + Edition), Bridge `gameData` = Daten des geladenen Spiels
+    (Diamant o. ä. ohne Daten → weiter Platin), ROM-Daten nur bei Platin, neue Eigenschaften `Hub.generation`,
+    `Hub.speciesCount`, `Hub.spriteBase`; `Hub.types` jetzt NOTIFY (war CONSTANT). QML: `Theme.spriteUrl` nimmt
+    `Hub.spriteBase`, Pokédex „N Pokémon“ statt fest 493, Formen: Umschalter nur, wenn kein Name abgeschnitten wird
+    (`Segmented.elides`, sonst Liste – Kyurem), Fangrate/Schaden: Hinweis „Rechnet vorerst nach den Regeln von
+    Platin (Gen 4) …“ bei `Hub.generation >= 5`. `pokehub.qrc` + `b2w2-original.json`.
+  - **Geprüft:** neu `nuzlocke_check …/b2w2-original.json b2w2-test` (19 ok), alle alten Kern-Tests + Hub-Gegenproben
+    gleich (0 Abweichungen), NDK-clang ok, Windows baut, Fotos mit Weiß 2 (Startseite „Weiß 2 · Originaldaten“,
+    649 Pokémon, Picochilla mit B/W-Sprite, Fundorten nur Weiß 2, Kyurem-Liste, Typen 17, Fangrate-Hinweis) und
+    Platin (Rotom mit Platin-Sprite, Burmadame/Giratina-Umschalter wie vorher). `nuzlocke_check` nimmt
+    `<daten.json>#<edition>`.
+  - Android noch unverändert (Kern noch nicht gesynct; zeigt bei S2/W2 weiter Platin-Daten) → Phase 8.
+
+### Testanleitung S2/W2 Phase 2 Teil 1 (für Nico, Windows, ≈ 10 min)
+1. `scripts\start-pokehub-test.cmd` → Datei → ROM öffnen → `C:\dev\pokehub\testspiel\w2\Weiss2-DE.nds` → Strg+P.
+2. Startseite oben: „Weiß 2 · Originaldaten“.
+3. Pokédex: „649 Pokémon“, unten Victini bis Genesect mit Sprites im Schwarz/Weiß-Stil.
+4. „picochilla“ → Seite: Fähigkeiten mit „Wertelink (versteckt)“, Fundorte „in Weiß 2“: Route 4, 5, 9, 16 (Gras /
+   Dunkles Gras), unten „Trägt (wild): Maronbeere (50 %)“, Attacken-Reiter Level/TM/Tutor/Ei.
+5. „dusselgurr“ → Fundorte Route 20 mit „Frühling … Sommer … Herbst … Winter“. „kyurem“ → Formen als Liste
+   (Weißes/Schwarzes Kyurem, andere Werte). „evoli“ → Folipurba „am Moosfelsen (Ewigenwald)“.
+6. Typen: 17 Typen, „Drachen“. Fangrate/Schaden: oben grauer Hinweis „Rechnet vorerst nach den Regeln von Platin“.
+7. Wieder das Platin-Testspiel laden → Startseite „Platin · Daten aus dem Spiel“, Pokédex „493 Pokémon“ mit
+   Platin-Sprites, kein Hinweis bei den Rechnern, Team live wie immer.
 
 ### Testanleitung S2/W2 Phase 1 (für Nico, Windows, ≈ 5 min)
 1. `C:\dev\pokehub\melonDS\scripts\start-pokehub-test.cmd` (Test-Starter) → Testspiel → „Weiter“ → Strg+P.

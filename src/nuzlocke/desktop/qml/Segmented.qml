@@ -22,6 +22,8 @@ Rectangle {
     function naturalPart(text) { return Math.max(partMinWidth, Math.ceil(metrics.advanceWidth(text)) + 28) }
     readonly property real naturalWidth: options.reduce((sum, o) => sum + naturalPart(o.text), 0) + 8
     readonly property bool squeeze: !fill && maxWidth > 0 && naturalWidth > maxWidth
+    // Auch gleich breit noch zu eng – ein Text würde abgeschnitten (Kyurem: „Schwarzes Kyurem“) → Seite nimmt eine Liste
+    readonly property bool elides: squeeze && options.some(o => Math.ceil(metrics.advanceWidth(o.text)) + 8 > (maxWidth - 8) / options.length)
 
     implicitHeight: 38
     implicitWidth: fill ? 0 : squeeze ? maxWidth : naturalWidth

@@ -44,6 +44,48 @@ node tools/pokehub/gen-data-pt.mjs --pret ../cache/pokeplatinum --pokeapi ../cac
 Das Skript vergleicht Werte, Typen und Attacken mit `SaveViewer/data-pt.js` aus dem Hub und meldet Abweichungen.
 Bekannte, geprüfte Abweichungen (pret = Platin gewinnt) stehen in `KNOWN_DIFF` im Skript.
 
+## `gen-data-b2w2.mjs` – Originaldaten Schwarz 2 / Weiß 2 erzeugen
+
+Erzeugt `src/nuzlocke/data/b2w2-original.json` (eine Datei für beide Editionen; die App lädt sie mit der Edition des
+Spiels und behält nur deren wilde Pokémon). Quellen: fuddlesworth/pokebw2 (Quellcode-Nachbau von S2/W2) für alle Werte,
+die **deutsche Weiß-2-ROM** (nur lokal, nie ins Repo) für deutsche Namen und Beschreibungen, PokeAPI-CSV für
+Schlüssel und Formen, Hub für Level-Caps und Typentabelle, `pt-original.json` für Tabellen, die in Gen 4 und 5 gleich
+sind (Eigruppen, Wachstum, EP).
+
+```bash
+cd /c/dev/pokehub/cache
+git clone --depth 1 --filter=blob:none --no-checkout https://github.com/fuddlesworth/pokebw2.git
+cd pokebw2
+git sparse-checkout init --no-cone
+cat > .git/info/sparse-checkout <<'EOF'
+/res/pokemon/*/data.json
+/res/pokemon/*/form_*.json
+/res/pokemon/*.json
+/res/moves/*/data.json
+/res/abilities/*.json
+/res/items/*/data.json
+/res/types/*.json
+/res/natures/*.json
+/res/field/encounters/*.json
+/res/field/zones/*.json
+/res/field/places/*.json
+/res/trainers/data/*.json
+/res/trainers/classes/*.json
+/src/pml/pml_item.c
+/src/pml/pml_met_data.c
+/include/pml/pml_met_data.h
+/generated/*.txt
+EOF
+git checkout main
+cd /c/dev/pokehub/melonDS
+node tools/pokehub/gen-data-b2w2.mjs --pokebw2 ../cache/pokebw2 --pokeapi ../cache/pokeapi \
+     --hub /c/Users/Cziec/Dateien/PokemonHub-PWA --rom ../testspiel/w2/Weiss2-DE.nds
+```
+
+Gegenproben im Skript: deutsche Pokémon-Namen pokebw2 ↔ ROM, Basiswerte/Typen 1–493 gleich wie Platin, Formen gegen
+PokeAPI. Danach `build/nuzlocke_check.exe src/nuzlocke/data/b2w2-original.json b2w2-test`. Eine Edition einzeln
+ansehen: `nuzlocke_check "src/nuzlocke/data/b2w2-original.json#white2" view speciesDetail '{"id":572,"form":-1}'`.
+
 ## `duo-partner.mjs` – Duo-Testpartner (echter Client gegen Supabase)
 
 Lässt den Duo-Client aus `core/duo_client` (über `nuzlocke_check … duo-pipe`) echt gegen das Supabase des Hubs laufen.

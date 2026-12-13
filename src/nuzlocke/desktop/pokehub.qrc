@@ -54,5 +54,6 @@
         <file>icons/damage.svg</file>
         <file>icons/duo.svg</file>
         <file alias="data/pt-original.json">../data/pt-original.json</file>
+        <file alias="data/b2w2-original.json">../data/b2w2-original.json</file>
     </qresource>
 </RCC>

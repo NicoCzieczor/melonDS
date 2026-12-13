@@ -1,4 +1,4 @@
-// PokéHub Emu – Pokédex: Liste aller 493 Pokémon mit Suche (Name oder Nummer). Antippen öffnet die Detailseite.
+// PokéHub Emu – Pokédex: Liste aller Pokémon des Spiels (Platin 493, S2/W2 649) mit Suche (Name oder Nummer). Antippen öffnet die Detailseite.
 import QtQuick
 import QtQuick.Controls.Material
 import QtQuick.Layouts
@@ -32,7 +32,7 @@ Page {
         Label {
             Layout.leftMargin: Theme.pad + 4
             Layout.bottomMargin: 6
-            text: page.results.length === 493 ? "493 Pokémon" : page.results.length + " Treffer"
+            text: search.text.trim() === "" ? page.results.length + " Pokémon" : page.results.length + " Treffer"
             font.pixelSize: 12
             color: Theme.muted
         }

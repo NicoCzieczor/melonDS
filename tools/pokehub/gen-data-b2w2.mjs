@@ -1,0 +1,669 @@
+#!/usr/bin/env node
+/*
+ * PokéHub Emu – erzeugt die eingebauten Originaldaten von Schwarz 2 / Weiß 2 (src/nuzlocke/data/b2w2-original.json).
+ * Gegenstück zu gen-data-pt.mjs (Platin). Wird nur von Hand ausgeführt; das Ergebnis liegt im Repo.
+ *
+ * Quellen (nichts davon von Hand abgetippt):
+ *  - fuddlesworth/pokebw2 (Quellcode-Nachbau von Schwarz 2 / Weiß 2, US-ROM): Basiswerte, Typen, Fähigkeiten (auch die
+ *    versteckte), Fangrate, Eigruppen, Wachstum, getragene Items, Entwicklungen, Learnsets (Level, TM/VM, Tutor, Ei),
+ *    Formen mit eigenen Werten, Attacken (Typ, Klasse, Stärke, Genauigkeit, AP, Priorität, Effekt), TM-Liste
+ *    (src/pml/pml_item.c), wilde Pokémon je Begegnungstabelle (beide Editionen, Jahreszeiten), Zonen → Ort,
+ *    englische Namen und Beschreibungen, deutsche Pokémon-Namen/Kategorien, Trainer (für die Level-Caps).
+ *  - Deutsche Weiß-2-ROM (IRDD, nur lokal, nie ins Repo): deutsche Namen von Attacken, Fähigkeiten, Items, Typen, Wesen,
+ *    Orten, Arenaleitern/Top Vier, deutsche Beschreibungen von Attacken und Fähigkeiten (Textarchiv a/0/0/2, Nummern
+ *    der Textbanken aus pokebw2 generated/text_banks.txt).
+ *  - Pokémon Hub: Duo/level-caps.js („schwarz2-weiss2“: Caps, Typen, Top Vier), DamageCalc/mechanics.js (Typentabelle
+ *    Gen 5), Karte/unova-b2w2.json (Ortsart route/town/city/place).
+ *  - PokeAPI-CSV: Schlüssel von Attacken/Fähigkeiten („dragon-rage“ wie im Hub), Formen (Schlüssel, Reihenfolge,
+ *    deutsche/englische Formnamen, Sprite-Nummern).
+ *  - pt-original.json (Platin, gleiche Tabellen in Gen 4 und 5): Eigruppen- und Wachstumsnamen, EP-Tabellen.
+ *  Bewusst NICHT übernommen: Pokédex-Einträge (Fließtext aus dem Spiel).
+ *
+ * Aufruf (Node 18+, aus dem Repo-Ordner):
+ *   node tools/pokehub/gen-data-b2w2.mjs --pokebw2 <pokebw2> --pokeapi <csv-ordner> --hub <PokemonHub-PWA> --rom <Weiss2-DE.nds>
+ * Vorbereitung siehe tools/pokehub/README.md.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+
+// ── Argumente ────────────────────────────────────────────────────────────────
+const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => {
+  if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1]]);
+  return acc;
+}, []));
+for (const k of ['pokebw2', 'pokeapi', 'hub', 'rom']) {
+  if (!args[k]) { console.error(`Fehlt: --${k} <pfad>`); process.exit(1); }
+}
+const BW2 = path.resolve(args.pokebw2);
+const CSV_DIR = path.resolve(args.pokeapi);
+const HUB = path.resolve(args.hub);
+const ROM = path.resolve(args.rom);
+const OUT = path.resolve(args.out || 'src/nuzlocke/data/b2w2-original.json');
+const PT_FILE = path.resolve(args.pt || 'src/nuzlocke/data/pt-original.json');
+
+const warnings = [];
+const warn = (msg) => warnings.push(msg);
+
+// ── Hilfen ───────────────────────────────────────────────────────────────────
+const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+const lines = (file) => fs.readFileSync(file, 'utf8').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+
+// CSV mit Anführungszeichen, Kommas und Zeilenumbrüchen in Feldern
+function parseCsv(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  const rows = [];
+  let row = [], field = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); field = '';
+      if (row.length > 1 || row[0] !== '') rows.push(row);
+      row = [];
+    } else field += c;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  const head = rows.shift();
+  return rows.map(r => Object.fromEntries(head.map((h, i) => [h, r[i]])));
+}
+
+// Spieltext aufräumen: Zeilenumbrüche, doppelte Leerzeichen
+const cleanText = (s) => String(s || '').replace(/­\s*/g, '').replace(/-\n(?=[a-zäöü])/g, '')
+  .replace(/[\n\f\r]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+
+// pokebw2 generated/*.txt: Aufzählung wie ein C-enum – jede Zeile = vorige + 1, „X = Y“ setzt auf Y; „#“ = Kommentar.
+// Liefert Name → Nummer und (ohne Aliasse wie ITEM_LAST) Nummer → Name.
+function enumList(name) {
+  const id = {}, list = [];
+  let n = -1;
+  for (const l of lines(path.join(BW2, 'generated', name))) {
+    if (l.startsWith('#')) continue;
+    const [k, v] = l.split(/\s*=\s*/);
+    if (v === undefined) n++;
+    else if (/^(0x[0-9a-f]+|\d+)$/i.test(v)) n = Number(v);
+    else if (v in id) n = id[v];
+    else { warn(`${name}: ${k} = ${v} – unbekannter Name`); n++; }
+    id[k] = n;
+    if (list[n] === undefined) list[n] = k;
+  }
+  return { id, list };
+}
+const lower = (constName, prefix) => constName.slice(prefix.length).toLowerCase();
+
+// ── Deutsche Texte aus der ROM (Gen 5: Textarchiv a/0/0/2, UTF-16, rückwärts mit rollendem Schlüssel verschlüsselt) ─
+function openRom(file) {
+  const rom = fs.readFileSync(file);
+  const u16 = o => rom.readUInt16LE(o), u32 = o => rom.readUInt32LE(o);
+  const fntOff = u32(0x40), fatOff = u32(0x48), ids = new Map();
+  (function walk(dir, prefix, depth) {
+    if (depth > 16) return;
+    const e = fntOff + (dir & 0xFFF) * 8;
+    let o = fntOff + u32(e), fid = u16(e + 4);
+    for (;;) {
+      const len = rom[o++];
+      if (!len) break;
+      const name = rom.toString('latin1', o, o + (len & 0x7F)); o += len & 0x7F;
+      if (len & 0x80) { const sub = u16(o); o += 2; walk(sub, prefix + name + '/', depth + 1); }
+      else ids.set(prefix + name, fid++);
+    }
+  })(0xF000, '', 0);
+  return {
+    code: rom.toString('latin1', 0xC, 0x10),
+    file(p) {
+      const id = ids.get(p);
+      if (id == null) throw new Error('Datei fehlt in der ROM: ' + p);
+      return rom.subarray(u32(fatOff + id * 8), u32(fatOff + id * 8 + 4));
+    },
+  };
+}
+function narc(b) {
+  if (b.toString('latin1', 0, 4) !== 'NARC') throw new Error('kein NARC');
+  let off = 16;
+  const btaf = b.readUInt32LE(off + 4), n = b.readUInt16LE(off + 8), list = [];
+  for (let i = 0; i < n; i++) list.push([b.readUInt32LE(off + 12 + i * 8), b.readUInt32LE(off + 16 + i * 8)]);
+  off += btaf; off += b.readUInt32LE(off + 4);
+  const data = off + 8;
+  return list.map(([s, e]) => b.subarray(data + s, data + e));
+}
+// Sonderzeichen der Gen-5-Schrift: ♂/♀ liegen auf eigenen Codes
+const GEN5_CHARS = { 0x246D: '♂', 0x246E: '♀' };
+function decodeBank(buf) {
+  const entries = buf.readUInt16LE(2), sec = buf.readUInt32LE(12), out = [];
+  for (let i = 0; i < entries; i++) {
+    const at = sec + 4 + i * 8, off = sec + buf.readUInt32LE(at), len = buf.readUInt16LE(at + 4);
+    const dec = new Array(len);
+    let key = buf.readUInt16LE(off + (len - 1) * 2) ^ 0xFFFF;
+    for (let k = len - 1; k >= 0; k--) { dec[k] = buf.readUInt16LE(off + k * 2) ^ key; key = ((key >> 3) | (key << 13)) & 0xFFFF; }
+    let s = '';
+    if (dec[0] === 0xF100) {
+      // komprimiert (Trainernamen): 9 Bit je Zeichen, über 16-Bit-Wörter fortlaufend, Ende = 0x1FF
+      let cont = 0, bit = 0;
+      outer: for (let q = 1; q < len; q++) {
+        cont |= dec[q] << bit; bit += 16;
+        while (bit >= 9) { const v = cont & 0x1FF; cont >>>= 9; bit -= 9; if (v === 0x1FF) break outer; s += String.fromCharCode(v); }
+      }
+    } else {
+      for (let k = 0; k < len; k++) {
+        const c = dec[k];
+        if (c === 0xFFFF) break;
+        if (c === 0xFFFE) { s += '\n'; continue; }
+        if (c === 0xF000) { s += '{}'; k += 2 + (dec[k + 2] || 0); continue; }   // Befehl (Name einsetzen …): Art, Anzahl, Argumente
+        s += GEN5_CHARS[c] || String.fromCharCode(c);
+      }
+    }
+    out.push(s);
+  }
+  return out;
+}
+const rom = openRom(ROM);
+if (rom.code !== 'IRDD' && rom.code !== 'IRED') warn(`ROM ${rom.code}: erwartet wird eine deutsche Schwarz-2-/Weiß-2-ROM (IRDD/IRED)`);
+const TEXT_BANKS = enumList('text_banks.txt').id;
+const textArchive = narc(rom.file('a/0/0/2'));
+const bankCache = new Map();
+function bank(name) {
+  if (!(name in TEXT_BANKS)) throw new Error('Textbank fehlt in text_banks.txt: ' + name);
+  if (!bankCache.has(name)) bankCache.set(name, decodeBank(textArchive[TEXT_BANKS[name]]));
+  return bankCache.get(name);
+}
+
+// ── Konstanten ───────────────────────────────────────────────────────────────
+const SPECIES = enumList('species.txt');
+const MOVES = enumList('moves.txt');
+const ITEMS = enumList('items.txt');
+const ABILITIES = enumList('abilities.txt');
+const NATURES = enumList('natures.txt');
+const TYPES = enumList('types.txt');
+const PLACES = enumList('places.txt');
+const ZONES = enumList('zones.txt');
+const ENCOUNTERS = enumList('encounters.txt');
+const TRAINERS = enumList('trainers.txt');
+const LAST_SPECIES = SPECIES.id.SPECIES_GENESECT;
+if (LAST_SPECIES !== 649) warn(`SPECIES_GENESECT = ${LAST_SPECIES}, erwartet 649`);
+
+// Typen in Spiel-Reihenfolge (0 Normal … 16 Unlicht). Gen 5 hat kein „???“ mehr (Fluch ist Geist).
+const TYPE_KEYS = TYPES.list.slice(0, 17).map(k => lower(k, 'TYPE_'));
+const typeIndex = (t) => {
+  const i = TYPE_KEYS.indexOf(lower(t, 'TYPE_'));
+  if (i < 0) throw new Error('Unbekannter Typ ' + t);
+  return i;
+};
+const typeDe = bank('TEXT_BANK_TYPE_NAMES');
+const types = TYPE_KEYS.map((key, i) => ({ key, de: typeDe[i], en: readJson(path.join(BW2, 'res', 'types', key + '.json')).name }));
+const DMG = require(path.join(HUB, 'DamageCalc', 'mechanics.js'));
+const chart5 = DMG.chartFor(5);
+const typeChart = TYPE_KEYS.map(atk => TYPE_KEYS.map(def => (chart5[atk] && chart5[atk][def] !== undefined) ? chart5[atk][def] : 1));
+for (const k of Object.keys(chart5)) if (!TYPE_KEYS.includes(k)) warn(`Typentabelle Hub: unbekannter Typ ${k}`);
+
+// ── PokeAPI ──────────────────────────────────────────────────────────────────
+const LANG_DE = '6', LANG_EN = '9';
+const VG_B2W2 = 14;
+const pokeapiPokemon = parseCsv(path.join(CSV_DIR, 'pokemon.csv'));
+const pokeapiForms = parseCsv(path.join(CSV_DIR, 'pokemon_forms.csv'));
+const formNames = parseCsv(path.join(CSV_DIR, 'pokemon_form_names.csv'));
+const formNamesDe = new Map(formNames.filter(r => r.local_language_id === LANG_DE).map(r => [r.pokemon_form_id, r.form_name]));
+const formNamesEn = new Map(formNames.filter(r => r.local_language_id === LANG_EN).map(r => [r.pokemon_form_id, r.form_name]));
+const apiMoveKey = new Map(parseCsv(path.join(CSV_DIR, 'moves.csv')).map(r => [Number(r.id), r.identifier]));
+const apiAbilityKey = new Map(parseCsv(path.join(CSV_DIR, 'abilities.csv')).map(r => [Number(r.id), r.identifier]));
+const apiTypeKey = new Map(parseCsv(path.join(CSV_DIR, 'types.csv')).map(r => [r.id, r.identifier]));
+const typesByPokemon = new Map(), typesByForm = new Map();
+for (const r of parseCsv(path.join(CSV_DIR, 'pokemon_types.csv'))) (typesByPokemon.get(r.pokemon_id) || typesByPokemon.set(r.pokemon_id, []).get(r.pokemon_id)).push(r);
+for (const r of parseCsv(path.join(CSV_DIR, 'pokemon_form_types.csv'))) (typesByForm.get(r.pokemon_form_id) || typesByForm.set(r.pokemon_form_id, []).get(r.pokemon_form_id)).push(r);
+const apiTypes = (rows) => [...rows].sort((a, b) => a.slot - b.slot).map(r => TYPE_KEYS.indexOf(apiTypeKey.get(r.type_id))).filter(t => t >= 0);
+
+// ── Platin-Daten: Tabellen, die in Gen 4 und 5 gleich sind ───────────────────
+const PT = readJson(PT_FILE);
+const eggGroups = PT.eggGroups;
+const growthRates = PT.growthRates;
+const expTables = PT.expTables;
+const EGG_ALIAS = { humanshape: 'human_like' };
+const eggIndex = (g) => {
+  const key = lower(g, 'EGG_GROUP_');
+  const i = eggGroups.findIndex(e => e.key === (EGG_ALIAS[key] || key));
+  if (i < 0) warn(`Eigruppe ${g} unbekannt`);
+  return i;
+};
+const growthIndex = (g) => {
+  const i = growthRates.findIndex(e => e.key === lower(g, 'GROWTH_'));
+  if (i < 0) warn(`Wachstum ${g} unbekannt`);
+  return Math.max(i, 0);
+};
+
+// ── TM/VM → Attacke (pokebw2 src/pml/pml_item.c: TM01–TM92, VM01–VM06, TM93–TM95) ─
+const itemSrc = fs.readFileSync(path.join(BW2, 'src', 'pml', 'pml_item.c'), 'utf8');
+const tmList = itemSrc.match(/TM_MOVE_LIST\[\]\s*=\s*\{([^}]*)\}/);
+if (!tmList) throw new Error('TM_MOVE_LIST in pml_item.c nicht gefunden');
+const tmMoves = tmList[1].split(',').map(s => s.trim()).filter(Boolean).filter(m => m !== 'MOVE_NONE');
+if (tmMoves.length !== 101) warn(`TM_MOVE_LIST: ${tmMoves.length} Einträge statt 101`);
+const gameTm = (i) => i < 92 ? `TM${String(i + 1).padStart(2, '0')}` : i < 98 ? `HM${String(i - 91).padStart(2, '0')}` : `TM${i - 98 + 93}`;
+// In der App: erst TM01–TM95, dann VM01–VM06
+const machines = tmMoves.map((m, i) => ({ name: gameTm(i), move: MOVES.id[m] }))
+  .sort((a, b) => (a.name[0] === 'H') - (b.name[0] === 'H') || a.name.localeCompare(b.name));
+const machineIndex = Object.fromEntries(machines.map((m, i) => [m.name, i]));
+
+// ── Attacken ─────────────────────────────────────────────────────────────────
+const CAT = { MOVE_CATEGORY_STATUS: 'status', MOVE_CATEGORY_PHYSICAL: 'phys', MOVE_CATEGORY_SPECIAL: 'spec' };
+const moveDe = bank('TEXT_BANK_MOVE_NAMES'), moveDescDe = bank('TEXT_BANK_MOVE_DESCRIPTIONS');
+const moves = [null];
+for (let id = 1; id <= MOVES.id.MOVE_FUSION_BOLT; id++) {
+  const key = MOVES.list[id];
+  const d = readJson(path.join(BW2, 'res', 'moves', lower(key, 'MOVE_'), 'data.json'));
+  // Stärke 1 bei Schadensattacken = im Spiel „variabel“ (Rückkehr, Fußkick, Kraftreserve …) → 0 + varPower
+  const varPower = d.category !== 'MOVE_CATEGORY_STATUS' && d.power === 1;
+  const chance = Math.max(d.inflicts?.chance || 0, d.flinch_chance || 0, ...(d.stat_changes || []).map(s => s.chance || 0));
+  moves.push({
+    id,
+    key: apiMoveKey.get(id) || lower(key, 'MOVE_').replace(/_/g, '-'),
+    de: moveDe[id],
+    en: d.name,
+    type: typeIndex(d.type),
+    cat: CAT[d.category],
+    power: varPower ? 0 : d.power,
+    ...(varPower ? { varPower: true } : {}),
+    acc: d.accuracy > 100 ? 0 : d.accuracy,   // 101 = trifft immer
+    pp: d.pp,
+    prio: d.priority,
+    effect: String(d.effect).replace(/^BATTLE_EFFECT_/, ''),
+    chance,
+    contact: (d.flags || []).includes('MOVE_FLAG_CONTACT'),
+    descDe: cleanText(moveDescDe[id]),
+    descEn: cleanText(d.description),
+  });
+  if (!CAT[d.category]) warn(`Attacke ${id} ${d.name}: Klasse ${d.category} unbekannt`);
+  if (!moveDe[id]) warn(`Attacke ${id} ${d.name}: kein deutscher Name`);
+}
+if (moves.length - 1 !== 559) warn(`${moves.length - 1} Attacken statt 559`);
+
+// ── Fähigkeiten ──────────────────────────────────────────────────────────────
+const abilityDe = bank('TEXT_BANK_ABILITY_NAMES'), abilityDescDe = bank('TEXT_BANK_ABILITY_DESCRIPTIONS');
+const abilities = [null];
+for (let id = 1; id < ABILITIES.list.length; id++) {
+  const d = readJson(path.join(BW2, 'res', 'abilities', lower(ABILITIES.list[id], 'ABILITY_') + '.json'));
+  abilities.push({
+    id,
+    key: apiAbilityKey.get(id) || lower(ABILITIES.list[id], 'ABILITY_').replace(/_/g, '-'),
+    de: abilityDe[id],
+    en: d.name,
+    descDe: cleanText(abilityDescDe[id]),
+    descEn: cleanText(d.description),
+  });
+}
+
+// ── Items, Wesen ─────────────────────────────────────────────────────────────
+const itemDe = bank('TEXT_BANK_ITEM_NAMES');
+const items = [];
+for (let id = 0; id <= ITEMS.id.ITEM_LAST; id++) {
+  const k = ITEMS.list[id];
+  const file = k ? path.join(BW2, 'res', 'items', lower(k, 'ITEM_'), 'data.json') : '';
+  const en = file && fs.existsSync(file) ? readJson(file).name : '';
+  items.push({ de: itemDe[id] || '', en: id === 0 ? 'None' : en });
+}
+const natureDe = bank('TEXT_BANK_NATURES');
+const natures = NATURES.list.map((k, i) => ({ de: natureDe[i], en: readJson(path.join(BW2, 'res', 'natures', lower(k, 'NATURE_') + '.json')).name }));
+if (natures.length !== 25) warn(`${natures.length} Wesen statt 25`);
+
+// ── Pokémon ──────────────────────────────────────────────────────────────────
+const STAT_ORDER = ['hp', 'attack', 'defense', 'special_attack', 'special_defense', 'speed'];   // KP, Ang, Vert, SpAng, SpVert, Init
+const GENDER = { GENDER_RATIO_MALE_ONLY: 0, GENDER_RATIO_FEMALE_ONLY: 254, GENDER_RATIO_GENDERLESS: 255 };
+const EVO = {
+  EVO_METHOD_LEVEL: 'level', EVO_METHOD_FRIENDSHIP: 'level_happiness', EVO_METHOD_FRIENDSHIP_DAY: 'level_happiness_day',
+  EVO_METHOD_FRIENDSHIP_NIGHT: 'level_happiness_night', EVO_METHOD_TRADE: 'trade', EVO_METHOD_TRADE_WITH_ITEM: 'trade_with_held_item',
+  EVO_METHOD_TRADE_WITH_SPECIES: 'trade_with_species', EVO_METHOD_ITEM: 'use_item', EVO_METHOD_ITEM_MALE: 'use_item_male',
+  EVO_METHOD_ITEM_FEMALE: 'use_item_female', EVO_METHOD_LEVEL_ATK_GT_DEF: 'level_atk_gt_def',
+  EVO_METHOD_LEVEL_ATK_EQ_DEF: 'level_atk_eq_def', EVO_METHOD_LEVEL_ATK_LT_DEF: 'level_atk_lt_def',
+  EVO_METHOD_LEVEL_PERSONALITY_LOW: 'level_pid_low', EVO_METHOD_LEVEL_PERSONALITY_HIGH: 'level_pid_high',
+  EVO_METHOD_SHEDINJA: 'level_ninjask', EVO_METHOD_SHEDINJA_MADE: 'level_shedinja', EVO_METHOD_BEAUTY: 'level_beauty',
+  EVO_METHOD_HELD_ITEM_DAY: 'level_with_held_item_day', EVO_METHOD_HELD_ITEM_NIGHT: 'level_with_held_item_night',
+  EVO_METHOD_KNOWS_MOVE: 'level_know_move', EVO_METHOD_SPECIES_IN_PARTY: 'level_species_in_party',
+  EVO_METHOD_LEVEL_MALE: 'level_male', EVO_METHOD_LEVEL_FEMALE: 'level_female',
+  EVO_METHOD_LEVEL_MAGNETIC_FIELD: 'level_magnetic_field', EVO_METHOD_LEVEL_MOSS_ROCK: 'level_moss_rock',
+  EVO_METHOD_LEVEL_ICE_ROCK: 'level_ice_rock',
+};
+
+function evolution(e) {
+  const out = { to: SPECIES.id[e.species], method: EVO[e.method] || lower(e.method, 'EVO_METHOD_') };
+  if (!EVO[e.method]) warn(`Entwicklungsart ${e.method} unbekannt`);
+  const p = e.param;
+  if (typeof p === 'number') { if (p) out.level = p; }
+  else if (p.startsWith('ITEM_')) out.item = ITEMS.id[p];
+  else if (p.startsWith('MOVE_')) out.move = MOVES.id[p];
+  else if (p.startsWith('SPECIES_')) { if (p !== 'SPECIES_NONE') out.species = SPECIES.id[p]; }
+  else warn(`Unbekannter Entwicklungs-Parameter ${p}`);
+  // Schönheit und Level teilen sich das Zahlenfeld
+  if (out.method === 'level_beauty') { out.beauty = out.level; delete out.level; }
+  return out;
+}
+
+function speciesEntry(d, name) {
+  const gender = typeof d.gender_ratio === 'number' ? d.gender_ratio : GENDER[d.gender_ratio];
+  if (gender === undefined) warn(`${name}: Geschlecht ${d.gender_ratio} unbekannt`);
+  const ability = (a) => ABILITIES.id[a];
+  const hidden = d.hidden_ability && d.hidden_ability !== 'ABILITY_NONE' ? ability(d.hidden_ability) : 0;
+  return {
+    types: [...new Set(d.types.map(typeIndex))],
+    stats: STAT_ORDER.map(k => d.base_stats[k]),
+    // gleiche Fähigkeit doppelt nur einmal – so steht es auch in der ROM
+    abilities: [...new Set(d.abilities.filter(a => a !== 'ABILITY_NONE').map(ability))],
+    ...(hidden ? { hidden } : {}),
+    catchRate: d.catch_rate,
+    baseExp: d.base_exp,
+    evYield: STAT_ORDER.map(k => d.ev_yields[k]),
+    gender: gender ?? 127,
+    growth: growthIndex(d.growth_rate),
+    eggGroups: [...new Set(d.egg_groups.filter(g => g !== 'EGG_GROUP_NONE').map(eggIndex))].filter(i => i >= 0),
+    hatchCycles: d.hatch_cycles,
+    friendship: d.base_friendship,
+    // 50 % · 5 % · 1 % (leere Plätze als 0, damit die Stelle stimmt; hinten abgeschnitten)
+    heldItems: trimZeros([d.held_items.common, d.held_items.rare, d.held_items.very_rare].map(i => ITEMS.id[i] || 0)),
+    heightDm: d.height,
+    weightHg: d.weight,
+    learnset: {
+      level: d.learnset.by_level.map(([lvl, m]) => [lvl, MOVES.id[m]]),
+      tm: (d.learnset.by_tm || []).map(t => machineIndex[t]).filter(i => i !== undefined),
+      tutor: (d.learnset.by_tutor || []).map(m => MOVES.id[m]),
+      egg: (d.learnset.egg_moves || []).map(m => MOVES.id[m]),
+    },
+  };
+}
+function trimZeros(a) { while (a.length && !a[a.length - 1]) a.pop(); return a; }
+
+// Formen in Spiel-Reihenfolge aus PokeAPI (Grundform = form_order 1 → forms[i].game = form_order − 1), nur was es in
+// S2/W2 gibt (eingeführt bis Version-Group 14). Arceus „???“ gibt es in Gen 5 nicht mehr. Formen mit eigenen Werten
+// stehen bei pokebw2 als <art>/form_<n>.json (n = Form-Nummer im Spiel); der Rest übernimmt die Werte der Grundform.
+const defaultPokemon = new Map(pokeapiPokemon.filter(r => r.is_default === '1').map(r => [r.species_id, r]));
+const pokemonById = new Map(pokeapiPokemon.map(r => [r.id, r]));
+const formsOf = new Map();
+for (const f of pokeapiForms) {
+  const p = pokemonById.get(f.pokemon_id);
+  if (!p || +p.species_id > LAST_SPECIES || +f.introduced_in_version_group_id > VG_B2W2 || f.identifier === 'arceus-unknown') continue;
+  (formsOf.get(p.species_id) || formsOf.set(p.species_id, []).get(p.species_id)).push({ f, p });
+}
+// Weibchen sieht anders aus: pokebw2 hat dafür front_female.png (der Ordner liegt bei einem Teil-Klon nicht vor →
+// git ls-tree statt Dateisystem)
+const femaleSprites = new Set();
+try {
+  const { execFileSync } = require('node:child_process');
+  const tree = execFileSync('git', ['-C', BW2, 'ls-tree', '-r', '--name-only', 'HEAD', 'res/pokemon'], { encoding: 'utf8', maxBuffer: 64 << 20 });
+  for (const m of tree.matchAll(/^res\/pokemon\/([a-z0-9_]+)\/front_female\.png$/gm)) femaleSprites.add(m[1]);
+} catch (e) { warn('Weibchen-Sprites: git ls-tree fehlgeschlagen – ' + e.message); }
+if (femaleSprites.size < 90) warn(`nur ${femaleSprites.size} Pokémon mit Weibchen-Sprite`);
+
+const speciesDeRom = bank('TEXT_BANK_SPECIES_NAMES'), categoryDeRom = bank('TEXT_BANK_SPECIES_CATEGORIES');
+const species = [null];
+for (let id = 1; id <= LAST_SPECIES; id++) {
+  const folder = lower(SPECIES.list[id], 'SPECIES_');
+  const dir = path.join(BW2, 'res', 'pokemon', folder);
+  const d = readJson(path.join(dir, 'data.json'));
+  const lang = d.pokedex?.languages || {};
+  // Deutsche Namen/Kategorien aus der ROM; pokebw2 hat sie nur für 1–493 (Gegenprobe, ♂/♀ dort als Sondercodes)
+  const de = speciesDeRom[id];
+  const bw2De = (lang.de?.name || '').replace(/⑮/g, '♀').replace(/⑭/g, '♂');
+  if (bw2De && bw2De !== de) warn(`${id}: deutscher Name pokebw2 „${bw2De}“ ≠ ROM „${de}“`);
+  const entry = {
+    id,
+    de,
+    en: lang.en?.name || d.name,
+    categoryDe: categoryDeRom[id] || '',
+    categoryEn: (lang.en?.category || d.pokedex?.category || '').replace(/ Pokémon$/, ''),
+    ...(femaleSprites.has(folder) ? { femaleSprite: true } : {}),
+    ...speciesEntry(d, `${id} ${de}`),
+    evolutions: (d.evolutions || []).map(evolution),
+  };
+
+  const all = (formsOf.get(String(id)) || []).sort((a, b) => +a.f.form_order - +b.f.form_order);
+  const base = all.find(x => x.f.form_order === '1');
+  const others = all.filter(x => x !== base);
+  if (others.length) {
+    entry.formDe = base ? formNamesDe.get(base.f.id) || '' : '';
+    entry.formEn = base ? formNamesEn.get(base.f.id) || '' : '';
+    entry.forms = others.map(({ f, p }) => {
+      const game = +f.form_order - 1;
+      const own = path.join(dir, `form_${game}.json`);
+      const ownPokemon = p.is_default === '0';       // eigener PokeAPI-Eintrag (Deoxys-Angriff, Kyurem-Weiß …)
+      const form = {
+        game,
+        key: f.form_identifier,
+        de: formNamesDe.get(f.id) || f.form_identifier,
+        en: formNamesEn.get(f.id) || f.form_identifier,
+        sprite: ownPokemon ? p.id : `${id}-${f.form_identifier}`,
+        ...(f.is_battle_only === '1' ? { battleOnly: true } : {}),
+      };
+      if (fs.existsSync(own)) {
+        const fd = readJson(own);
+        Object.assign(form, speciesEntry(fd, `${id}-${f.form_identifier}`));
+        // Formen haben bei pokebw2 keine Entwicklungen und meist dieselbe Größe; eigene Werte stehen trotzdem drin
+      } else {
+        form.look = true;                             // keine eigenen Werte → Werte der Grundform, evtl. andere Typen
+        const t = apiTypes(typesByForm.get(f.id) || (ownPokemon ? typesByPokemon.get(p.id) : null) || []);
+        if (t.length && t.join() !== entry.types.join()) form.types = t;
+      }
+      return form;
+    });
+    entry.forms.forEach((f, i) => { if (f.game !== i + 1) warn(`Form ${id}-${f.key}: Spiel-Nr. ${f.game} ≠ Position ${i + 1}`); });
+  }
+  // Formen mit eigenen Werten, die PokeAPI nicht kennt?
+  for (let n = 1; fs.existsSync(path.join(dir, `form_${n}.json`)); n++)
+    if (!entry.forms || !entry.forms.some(f => f.game === n && !f.look)) warn(`${id} ${de}: form_${n}.json ohne PokeAPI-Form`);
+  species.push(entry);
+}
+
+// Tausch gegen eine bestimmte Art (Laukaps ↔ Schnuthelm): Das Spiel nennt den Partner nicht (SPECIES_NONE) – es ist
+// die jeweils andere Art mit dieser Entwicklungsart
+{
+  const traders = species.filter(s => s && s.evolutions.some(e => e.method === 'trade_with_species'));
+  if (traders.length === 2)
+    for (const [a, b] of [[traders[0], traders[1]], [traders[1], traders[0]]])
+      for (const e of a.evolutions) if (e.method === 'trade_with_species' && !e.species) e.species = b.id;
+  else if (traders.length) warn(`Tausch gegen Art: ${traders.length} Arten statt 2 – Partner bleibt offen`);
+}
+
+// Gegenprobe mit Platin: Basiswerte und Typen der Pokémon 1–493 sind in Gen 4 und 5 gleich (Gen 6 hat erst geändert).
+// Ausnahme Typen: Fluch-„???“ gibt es nicht mehr; Werte von Formen werden nicht verglichen.
+let ptSame = 0;
+for (let id = 1; id <= 493; id++) {
+  const a = species[id], b = PT.species[id];
+  if (a.stats.join() !== b.stats.join()) warn(`${id} ${a.de}: Werte S2/W2 ${a.stats} ≠ Platin ${b.stats}`);
+  else if (a.types.join() !== b.types.join()) warn(`${id} ${a.de}: Typen S2/W2 ${a.types} ≠ Platin ${b.types}`);
+  else ptSame++;
+}
+
+// ── Orte (Fangort-Nummern) ───────────────────────────────────────────────────
+// Fang-/Ei-Orte im Pokémon-Datensatz (pokebw2 src/pml/pml_met_data.c): 0–153 Einall (TEXT_BANK_PLACE_NAMES = Ortsnamen
+// der Zonen), 30001–30015 besondere (Link-Tausch …), 40001–40109 Ereignisse, 60001–60003 ferne Orte. Die drei Banken
+// liegen direkt hinter den Ortsnamen (PLACE_FILE_UNOVA 0x6d, EVENT 0x6e, EXTERNAL 0x6f, SPECIAL 0x70).
+const placeBank = TEXT_BANKS.TEXT_BANK_PLACE_NAMES;
+if (placeBank !== 0x6d) warn(`TEXT_BANK_PLACE_NAMES = ${placeBank}, erwartet 0x6d (pml_met_data.h PLACE_FILE_UNOVA)`);
+const bankByNumber = (n) => decodeBank(textArchive[n]);
+const placeDe = bankByNumber(0x6d);
+const placeEn = PLACES.list.map(k => {
+  const file = k && path.join(BW2, 'res', 'field', 'places', lower(k, 'PLACE_') + '.json');
+  return file && fs.existsSync(file) ? readJson(file).name : '';
+});
+// Platzhalter ohne echten Namen (Befehle wie „<Name> von <Name>“, „－“) → leer
+const clean = (s) => /[\u0000-\u001f{]/.test(s || '') || (s || '').startsWith('－') ? '' : (s || '');
+const metLocations = {
+  '0': placeDe.map((de, i) => ({ de: clean(de), en: clean(placeEn[i]) })),
+  '30001': bankByNumber(0x70).map(de => ({ de: clean(de), en: '' })),
+  '40001': bankByNumber(0x6e).map(de => ({ de: clean(de), en: '' })),
+  '60001': bankByNumber(0x6f).map(de => ({ de: clean(de), en: '' })),
+};
+for (const [b, n] of [['0', 154], ['30001', 15], ['40001', 109], ['60001', 3]])
+  if (metLocations[b].length < n) warn(`Fangorte ${b}: ${metLocations[b].length} Namen, erwartet ≥ ${n}`);
+
+// ── Wilde Pokémon (pokebw2 res/field/encounters) ─────────────────────────────
+// Jede Begegnungstabelle gehört zu den Zonen, die sie nennen; der Ort ist der Ortsname dieser Zonen (= Fangort-Nummer).
+// Methoden: grass, darkGrass (dunkles Gras, Doppelkämpfe), shakingGrass (raschelndes Gras), surf, surfRipple (Wasser
+// mit Blasen), superRod, superRodRipple. Plätze wie im Spiel gewichtet (Gras 12 Plätze, Wasser 5 Plätze).
+// Editionen: unterscheiden sich die Einträge, bekommt jeder ein „v“ (black2/white2) – die App behält beim Laden nur die
+// der geladenen Edition. Jahreszeiten: Tabellen ohne „all_year“ bekommen „s“ (spring … winter), wenn sich der Eintrag
+// über das Jahr ändert.
+const GRASS_WEIGHTS = [20, 20, 10, 10, 10, 10, 5, 5, 4, 4, 1, 1];
+const WATER_WEIGHTS = [60, 30, 5, 4, 1];
+const METHODS = [
+  ['grass', 'grass', GRASS_WEIGHTS], ['dark_grass', 'darkGrass', GRASS_WEIGHTS], ['shaking_grass', 'shakingGrass', GRASS_WEIGHTS],
+  ['surf', 'surf', WATER_WEIGHTS], ['rippling_surf', 'surfRipple', WATER_WEIGHTS],
+  ['fishing', 'superRod', WATER_WEIGHTS], ['rippling_fishing', 'superRodRipple', WATER_WEIGHTS],
+];
+const VERSIONS = ['black2', 'white2'];
+const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+const hubKarte = readJson(path.join(HUB, 'Karte', 'unova-b2w2.json'));
+const hubType = new Map(hubKarte.locations.map(l => [l.de, l.type]));
+
+const placesOfTable = new Map();   // Tabellen-Nr. → Ort-Nummern
+for (let z = 0; z < ZONES.list.length; z++) {
+  const k = ZONES.list[z];
+  if (!k) continue;
+  const file = path.join(BW2, 'res', 'field', 'zones', lower(k, 'ZONE_') + '.json');
+  if (!fs.existsSync(file)) { warn(`Zone ${k}: Datei fehlt`); continue; }
+  const zone = readJson(file);
+  if (!zone.encounters || zone.encounters === 'ENCOUNTERS_NONE') continue;
+  const t = ENCOUNTERS.id[zone.encounters], place = PLACES.id[zone.place];
+  if (t === undefined || place === undefined) { warn(`Zone ${k}: ${zone.encounters} / ${zone.place} unbekannt`); continue; }
+  const list = placesOfTable.get(t) || placesOfTable.set(t, []).get(t);
+  if (!list.includes(place)) list.push(place);
+}
+
+function aggregate(slots, weights) {
+  const result = new Map();
+  (slots || []).forEach((slot, index) => {
+    const id = SPECIES.id[slot[0]];
+    if (!id || id > LAST_SPECIES) { if (slot[0] !== 'SPECIES_NONE') warn(`Begegnung: ${slot[0]} unbekannt`); return; }
+    const old = result.get(id) || { id, p: 0, min: slot[1], max: slot[2] };
+    old.p += weights[index] || 0;
+    old.min = Math.min(old.min, slot[1]);
+    old.max = Math.max(old.max, slot[2]);
+    result.set(id, old);
+  });
+  return result;
+}
+const forVersion = (value, v) => (value && !Array.isArray(value) ? value[v] : value) || [];
+
+const locations = [];
+const locIndex = new Map();   // deutscher Ortsname → Index in locations (Siegesstraße hat zwei Ortsnummern)
+let wildCount = 0;
+const tablesUsed = new Set();
+for (let t = 0; t < ENCOUNTERS.list.length; t++) {
+  const name = ENCOUNTERS.list[t];
+  if (!name) continue;
+  const file = path.join(BW2, 'res', 'field', 'encounters', lower(name, 'ENCOUNTERS_') + '.json');
+  if (!fs.existsSync(file)) { warn(`Begegnungstabelle ${name}: Datei fehlt`); continue; }
+  const table = readJson(file);
+  const places = placesOfTable.get(t) || [];
+  if (!places.length) { warn(`Begegnungstabelle ${name}: keine Zone benutzt sie`); continue; }
+  tablesUsed.add(t);
+  const seasons = table.all_year ? [['', table.all_year]] : SEASONS.map(s => [s, table[s]]);
+  for (const place of places) {
+    const de = metLocations['0'][place].de, en = metLocations['0'][place].en;
+    if (!locIndex.has(de)) {
+      locIndex.set(de, locations.length);
+      locations.push({ de, en, type: /^Route \d+$/.test(de) ? 'route' : hubType.get(de) || 'place', locs: [] });
+    }
+    const l = locIndex.get(de);
+    if (!locations[l].locs.includes(place)) locations[l].locs.push(place);
+    for (const [src, m, weights] of METHODS) {
+      // je Pokémon: Ergebnis je (Jahreszeit, Edition) als Text → gleiche zusammenfassen
+      const per = new Map();   // Art → Map("s|v" → Eintrag)
+      for (const [s, data] of seasons)
+        for (const v of VERSIONS)
+          for (const e of aggregate(forVersion(data?.[src], v), weights).values())
+            (per.get(e.id) || per.set(e.id, new Map()).get(e.id)).set(`${s}|${v}`, e);
+      for (const [id, byKey] of per) {
+        const sig = (e) => e ? `${e.p}/${e.min}/${e.max}` : '-';
+        const seasonKeys = seasons.map(([s]) => s);
+        // Gleich in beiden Editionen? Gleich über das Jahr?
+        const sameVersions = seasonKeys.every(s => sig(byKey.get(`${s}|black2`)) === sig(byKey.get(`${s}|white2`)));
+        const sameSeasons = seasonKeys.every(s => VERSIONS.every(v => sig(byKey.get(`${s}|${v}`)) === sig(byKey.get(`${seasonKeys[0]}|${v}`))));
+        for (const v of sameVersions ? [''] : VERSIONS)
+          for (const s of sameSeasons ? [seasonKeys[0]] : seasonKeys) {
+            const e = byKey.get(`${s}|${v || 'black2'}`);
+            if (!e) continue;
+            const entry = { l, a: '', t, m, p: e.p, min: e.min, max: e.max };
+            if (v) entry.v = v;
+            if (s && !sameSeasons) entry.s = s;
+            (species[id].wild ||= []).push(entry);
+            wildCount++;
+          }
+      }
+    }
+    for (const [s, data] of seasons)
+      for (const k of Object.keys(data || {}))
+        if (k !== 'rates' && !METHODS.some(([src]) => src === k)) warn(`Begegnungstabelle ${name} ${s}: unbekannte Methode ${k}`);
+  }
+}
+
+// Reihenfolge: Routen nach Nummer, dann die übrigen Orte nach Ortsnummer (Städte, dann Höhlen/Gebiete)
+{
+  const rank = (l) => /^Route (\d+)$/.test(l.de) ? Number(l.de.slice(6)) : 1000 + l.locs[0];
+  const order = locations.map((l, i) => i).sort((a, b) => rank(locations[a]) - rank(locations[b]));
+  const newIndex = new Map(order.map((old, i) => [old, i]));
+  const sorted = order.map(i => locations[i]);
+  locations.length = 0;
+  locations.push(...sorted);
+  for (const s of species) if (s && s.wild) {
+    for (const w of s.wild) w.l = newIndex.get(w.l);
+    s.wild.sort((a, b) => a.l - b.l || a.t - b.t);   // stabil: Methoden/Editionen/Jahreszeiten bleiben in ihrer Reihenfolge
+  }
+}
+for (const m of moves) if (m && m.descDe.includes('{}')) warn(`Attacke ${m.id}: Beschreibung mit Platzhalter`);
+for (const a of abilities) if (a && a.descDe.includes('{}')) warn(`Fähigkeit ${a.id}: Beschreibung mit Platzhalter`);
+
+// ── Level-Caps (Hub Duo/level-caps.js „schwarz2-weiss2“), deutsche Namen aus der ROM (Trainernamen) ───────────────
+// Nächster Cap im Spiel = Eintrag Nr. „Anzahl Orden“ (die Arenen in S2/W2 sind fest in dieser Reihenfolge).
+const capCtx = { document: { addEventListener() {}, getElementById() { return null; } }, window: {},
+  localStorage: { getItem() { return null; }, setItem() {} } };
+vm.createContext(capCtx);
+vm.runInContext(fs.readFileSync(path.join(HUB, 'Duo', 'level-caps.js'), 'utf8') + '\nthis.LEVEL_CAPS = LEVEL_CAPS;', capCtx);
+const trainerNames = bank('TEXT_BANK_TRAINER_NAMES');
+const levelCaps = capCtx.LEVEL_CAPS['schwarz2-weiss2'].entries.map((e, i) => {
+  const champion = /^Champion /.test(e.name);
+  const en = e.name.replace(/^Champion /, '');
+  const k = champion ? `TRAINER_CHAMPION_${en.toUpperCase()}` : e.isE4 ? `TRAINER_ELITE_FOUR_${en.toUpperCase()}` : `TRAINER_LEADER_${en.toUpperCase()}`;
+  const de = trainerNames[TRAINERS.id[k]];
+  if (!de) warn(`Level-Cap ${i} ${e.name}: Trainer ${k} nicht gefunden`);
+  return { cap: e.cap, de: de ? (champion ? 'Champion ' : '') + de : e.name, en: e.name, type: e.type || '', final: !!e.isE4 };
+});
+if (levelCaps.length !== 13) warn(`${levelCaps.length} Level-Caps statt 13`);
+
+// ── Schreiben (ein Eintrag pro Zeile, damit Änderungen in Git lesbar bleiben) ─
+const data = {
+  format: 1,
+  game: 'b2w2',              // gilt für beide Editionen; welche geladen ist, sagt „variants“ (Spielschlüssel in core/games.cpp)
+  gameName: 'Schwarz 2 / Weiß 2',
+  variants: { black2: 'Schwarz 2', white2: 'Weiß 2' },
+  generation: 5,
+  sprites: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/',
+  // Entwicklung an einem Ort (Magnezone, Folipurba, Glaziola): Ort in S2/W2 – Elektrolithhöhle, Ewigenwald, Wendelberg
+  evoPlaces: { level_magnetic_field: 'Lv.-Up in der Elektrolithhöhle', level_moss_rock: 'Lv.-Up am Moosfelsen (Ewigenwald)',
+    level_ice_rock: 'Lv.-Up am Eisfelsen (Wendelberg)' },
+  generatedBy: 'tools/pokehub/gen-data-b2w2.mjs',
+  types, typeChart, eggGroups, growthRates, expTables, natures, machines, items, abilities, moves, locations,
+  metLocations, levelCaps, species,
+};
+const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'items', 'abilities', 'moves', 'locations', 'levelCaps', 'species']);
+const list = (v, indent) => `[\n${v.map(x => indent + JSON.stringify(x)).join(',\n')}\n${indent.slice(2)}]`;
+const body = Object.entries(data).map(([k, v]) => {
+  if (listKeys.has(k)) return `  ${JSON.stringify(k)}: ${list(v, '    ')}`;
+  if (k === 'metLocations')
+    return `  ${JSON.stringify(k)}: {\n${Object.entries(v).map(([b, l]) => `    ${JSON.stringify(b)}: ${list(l, '      ')}`).join(',\n')}\n  }`;
+  return `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`;
+}).join(',\n');
+fs.mkdirSync(path.dirname(OUT), { recursive: true });
+fs.writeFileSync(OUT, `{\n${body}\n}\n`);
+
+console.log(`Geschrieben: ${OUT} (${(fs.statSync(OUT).size / 1024).toFixed(0)} KB)`);
+console.log(`  ${species.length - 1} Pokémon (${species.filter(s => s && s.forms).length} mit Formen), ${moves.length - 1} Attacken, ${abilities.length - 1} Fähigkeiten, ${machines.length} TM/VM, ${types.length} Typen, ${items.length} Items`);
+console.log(`  ${locations.length} Orte mit wilden Pokémon (${tablesUsed.size} Tabellen), ${wildCount} Fundort-Einträge, ${species.filter(s => s && s.wild).length} Pokémon wild anzutreffen`);
+console.log(`  ${femaleSprites.size} mit Weibchen-Sprite, ${levelCaps.length} Level-Caps, Platin-Gegenprobe ${ptSame}/493 gleich`);
+if (warnings.length) {
+  console.log(`\n${warnings.length} Hinweise:`);
+  for (const w of warnings) console.log('  - ' + w);
+}

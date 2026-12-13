@@ -96,12 +96,13 @@ Page {
                     }
                 }
 
-                // Formen (Giratina, Shaymin …): bis 3 als Umschalter aus einem Stück, mehr (Rotom, Deoxys) als Auswahlliste –
-                // beides mittig
+                // Formen (Giratina, Shaymin …): bis 3 als Umschalter aus einem Stück, mehr (Rotom, Deoxys) oder zu lange
+                // Namen (Kyurem) als Auswahlliste – beides mittig
                 Segmented {
+                    id: formSeg
                     Layout.alignment: Qt.AlignHCenter
                     maxWidth: parent ? parent.width : 0
-                    visible: forms.length > 0 && forms.length <= 3
+                    visible: forms.length > 0 && forms.length <= 3 && !elides
                     readonly property var forms: page.info.forms || []
                     options: forms.map(f => ({ value: f.index, text: f.name }))
                     current: page.form
@@ -111,7 +112,7 @@ Page {
                     id: formBox
                     Layout.alignment: Qt.AlignHCenter
                     Layout.preferredWidth: 220
-                    visible: forms.length > 3
+                    visible: forms.length > 3 || (forms.length > 0 && formSeg.elides)
                     readonly property var forms: page.info.forms || []
                     model: forms.map(f => f.name)
                     currentIndex: Math.max(0, forms.findIndex(f => f.index === page.form))

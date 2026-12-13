@@ -1,8 +1,8 @@
 // PokéHub Emu – Teil des melonDS-Forks, GPL-3.0
 //
 // Zugriff auf die Spieldaten in der Desktop-App:
-//  - Originaldaten je Spiel, in die .exe eingebaut (qrc:/pokehub/data/<GameModule::dataFile>, z. B. pt-original.json),
-//    beim ersten Zugriff einmal geladen und dann bis zum Programmende im Speicher
+//  - Originaldaten je Spiel, in die .exe eingebaut (qrc:/pokehub/data/<datei>, z. B. pt-original.json,
+//    b2w2-original.json), beim ersten Zugriff einmal geladen und dann bis zum Programmende im Speicher
 //  - Daten aus der im Emulator geladenen ROM (Platin, auch randomisiert), bei Bedarf gelesen und zwischengespeichert
 
 #pragma once
@@ -14,9 +14,11 @@ namespace nuzlocke { class GameData; }
 
 namespace pokehub {
 
-// Originaldaten aus der Datei file (GameModule::dataFile). nullptr, falls das Laden fehlgeschlagen ist (Grund steht
-// im Log; versucht wird es nur einmal). Threadsicher – der Run-Worker holt sich darüber die Daten seines Spiels.
-const nuzlocke::GameData* originalData(const std::string& file);
+// Originaldaten aus der Datei file (GameModule::dataFile, GameId::dataFile). variant: Edition, wenn die Datei für zwei
+// gilt (S2/W2: GameId::key „black2“/„white2“ – dann nur deren wilde Pokémon). nullptr, falls das Laden fehlgeschlagen
+// ist (Grund steht im Log; versucht wird es nur einmal). Threadsicher – der Run-Worker holt sich darüber die Daten
+// seines Spiels.
+const nuzlocke::GameData* originalData(const std::string& file, const std::string& variant = std::string());
 // Platin-Originaldaten (Standard der Seiten, solange es keine anderen gibt)
 const nuzlocke::GameData* originalData();
 

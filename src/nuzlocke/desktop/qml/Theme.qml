@@ -2,6 +2,7 @@
 // Gleiche Werte später in Jetpack Compose übernehmen, damit Windows-Vorschau und Android gleich aussehen.
 pragma Singleton
 import QtQuick
+import PokeHub
 
 QtObject {
     // Flächen (dunkles Navy wie die Hub-Handyseite)
@@ -59,15 +60,15 @@ QtObject {
         [4, 3, 104, 96]       // ??? (Mitte geschätzt)
     ]
 
-    // Pokémon-Sprites aus Platin (PokeAPI, wie im Hub online geladen und zwischengespeichert). Formen haben eigene
+    // Pokémon-Sprites des angezeigten Spiels (PokeAPI, wie im Hub online geladen und zwischengespeichert; Ordner kommt
+    // aus den Spieldaten: Platin generation-iv/platinum, S2/W2 generation-v/black-white). Formen haben eigene
     // PokeAPI-Nummern (z. B. 10007 = Giratina-Urform).
-    // id: Zahl oder Name („392“, „10007“, „493-flying“, „201-b“). female: weibliches Sprite (nur Grundform, 93 Pokémon)
+    // id: Zahl oder Name („392“, „10007“, „493-flying“, „201-b“). female: weibliches Sprite (nur Grundform)
     function spriteUrl(id, female) {
         const name = String(id ?? "")
-        if (name === "" || name === "0" || name === "undefined")
+        if (name === "" || name === "0" || name === "undefined" || !Hub.spriteBase)
             return ""
-        return "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iv/platinum/"
-             + (female ? "female/" : "") + name + ".png"
+        return Hub.spriteBase + (female ? "female/" : "") + name + ".png"
     }
     // Kleine Pokémon-Symbole wie im Team-Menü (PokeAPI generation-vii/icons, wie Hub SaveViewer ICON_SPR).
     // 40 × 30 Pixel – nur in ganzen Vielfachen zeigen (smooth: false), sonst verschwimmen die Pixel

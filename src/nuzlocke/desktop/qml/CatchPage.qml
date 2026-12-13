@@ -62,6 +62,16 @@ Page {
             width: parent.width - 2 * Theme.pad
             spacing: Theme.gap
 
+            // Gen 5 (S2/W2): Daten stimmen schon, die Formel ist noch die aus Gen 4 – ehrlich sagen
+            Label {
+                Layout.fillWidth: true
+                visible: Hub.generation >= 5
+                text: "Rechnet vorerst nach den Regeln von Platin (Gen 4). Die Regeln von " + Hub.gameName + " kommen als Nächstes."
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                color: Theme.muted
+            }
+
             // ── Pokémon ──
             Card {
                 kicker: "Pokémon"
