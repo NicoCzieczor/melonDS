@@ -72,17 +72,20 @@ Ohne Netz geprüft wird derselbe Client mit `nuzlocke_check <daten.json> duoclie
 
 ## `gen-icon.mjs` – App-Symbol erzeugen
 
-Eine Quelle für das Symbol (Entwurf „4d“, 11.12.2026: Emulator-Fenster mit Hub-Ball, Verlauf in den Farben des
-GTA-VI-Logos). Maße und Farben stehen oben im Skript – dort ändern, nie die erzeugten Dateien.
+Eine Quelle für das Symbol (Entwurf „7 Spielkarte“, 13.12.2026: DS-Modul mit Hub-Ball, Neon-Linien im Verlauf des
+Hub-Logos mit Leuchten auf dunklem Blau). Maße und Farben stehen oben im Skript – dort ändern, nie die erzeugten Dateien.
 
 ```bash
 node tools/pokehub/gen-icon.mjs --android ../melonDS-android
+node tools/pokehub/gen-icon.mjs --preview <ordner>     # nur ansehen, schreibt nichts ins Repo
 ```
 
 - Windows: `src/nuzlocke/desktop/icons/app/` – `pokehub-emu.svg` (Vorlage), `pokehub-emu.ico` (über
-  `res/melon.rc.in` in der `.exe`), `app-*.png` (Fenster-Symbol, `PokeHub.cpp`). Bis 24 px bzw. 48 px
-  werden die Linien dicker gezeichnet, sonst verschwimmen sie.
-- Android (nur mit `--android`): `drawable/pokehub_launcher_{background,foreground,monochrome}.xml`,
+  `res/melon.rc.in` in der `.exe`), `app-*.png` (Fenster-Symbol, `PokeHub.cpp`; 384 = Startbild). Bis 24 px nur Modul
+  + Ball, bis 48 px dickere Linien, sonst verschwimmen sie. CMake merkt eine neue `.ico` nicht → vor dem Bauen
+  `build/src/frontend/qt_sdl/CMakeFiles/melonDS.dir/__/__/__/res/melon.rc.obj` löschen.
+- Android (nur mit `--android`): `drawable/pokehub_launcher_{background,monochrome}.xml` (Vektoren),
+  `mipmap-*/pokehub_launcher_foreground.png` (Vordergrund als Bild – Vektoren können kein Leuchten),
   `mipmap-anydpi-v26/pokehub_launcher.xml` (adaptives Symbol), `mipmap-*/pokehub_launcher.png` (rund, Android 7).
-  Der Entwurf wird so verkleinert, dass die Fensterecken im sicheren Kreis (r 33 dp) bleiben.
+  Der Entwurf wird so verkleinert, dass die Ecke des Moduls im sicheren Kreis (r 33 dp) bleibt.
 - Braucht `rsvg-convert` aus MSYS2 (`C:\msys64\ucrt64\bin`).
