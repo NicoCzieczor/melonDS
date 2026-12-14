@@ -12,9 +12,34 @@ Page {
     property string moveTab: "level"
     property bool female: false      // weibliches Sprite zeigen (nur bei Pokémon mit Geschlechtsunterschied)
 
-    readonly property var info: (Hub.revision, Hub.speciesDetail(speciesId, form))
+    readonly property var detail: (Hub.revision, Hub.speciesDetail(speciesId, form))
+    // Angezeigter Stand: bleibt beim letzten gültigen, wenn es die Art nach einem Spielwechsel nicht gibt (Victini →
+    // Platin; die Seite schließt sich dann, onDataChanged) – sonst liefen alle Bindungen auf ein leeres Objekt
+    property var info: detail
+    property string shownGame          // Spiel, für das die Form gewählt wurde
+    Component.onCompleted: { info = detail; shownGame = Hub.gameName }   // ab hier ohne Bindung
+    onDetailChanged: if (detail.id) info = detail
     title: info.name || ""
     background: Rectangle { color: Theme.bg }
+
+    Connections {
+        target: Hub
+        function onDataChanged() {
+            if (page.speciesId <= Hub.speciesCount) {
+                // Form-Nummern zählt jedes Spiel anders (Arceus: Platin hat „???“ mittendrin)
+                if (Hub.gameName !== page.shownGame) {
+                    page.shownGame = Hub.gameName
+                    page.form = -1
+                }
+                return
+            }
+            // Art gibt es im geladenen Spiel nicht → Seite (und alles darüber) schließen
+            const view = page.StackView.view
+            const i = page.StackView.index
+            if (view && i > 0 && view.get(i) === page)
+                view.pop(view.get(i - 1))
+        }
+    }
 
     function openSpecies(id) {
         if (id !== speciesId)

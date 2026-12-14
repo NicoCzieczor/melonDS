@@ -14,8 +14,11 @@ ColumnLayout {
     signal chosen(int id)
     signal formChosen(int form)
 
-    readonly property var info: speciesId > 0 ? (Hub.revision, Hub.speciesDetail(speciesId, form)) : null
-    readonly property var matches: picking ? (Hub.revision, Hub.searchSpecies(search.text)).slice(0, 6) : []
+    // null, wenn nichts gewählt ist oder es das Pokémon im geladenen Spiel nicht gibt (z. B. Victini in Platin) → Suche
+    readonly property var info: speciesId > 0 && speciesId <= Hub.speciesCount
+                                ? (Hub.revision, Hub.speciesDetail(speciesId, form)) : null
+    readonly property bool searching: picking || info === null
+    readonly property var matches: searching ? (Hub.revision, Hub.searchSpecies(search.text)).slice(0, 6) : []
 
     Layout.fillWidth: true
     spacing: 8
@@ -29,7 +32,7 @@ ColumnLayout {
     // gewählt
     RowLayout {
         Layout.fillWidth: true
-        visible: !picker.picking && picker.info !== null
+        visible: !picker.searching
         spacing: 12
         Image {
             Layout.preferredWidth: 64
@@ -87,7 +90,7 @@ ColumnLayout {
 
     Picker {
         Layout.fillWidth: true
-        visible: !picker.picking && picker.info !== null && picker.info.forms.length > 0
+        visible: !picker.searching && picker.info.forms.length > 0
         label: "Form"
         options: picker.info ? picker.info.forms.map(f => ({ value: f.index, text: f.name })) : []
         current: picker.form
@@ -97,9 +100,9 @@ ColumnLayout {
     // suchen
     SearchBox {
         id: search
-        visible: picker.picking
+        visible: picker.searching
         placeholder: picker.placeholder
-        actionText: picker.speciesId > 0 ? "Abbrechen" : ""
+        actionText: picker.info !== null ? "Abbrechen" : ""
         onAccepted: if (picker.matches.length > 0) picker.choose(picker.matches[0].id)
         onAction: { picker.picking = false; search.clear() }
     }

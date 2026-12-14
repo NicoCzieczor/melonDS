@@ -27,12 +27,15 @@ ComboBox {
         color: box.hovered || box.popup.visible ? Theme.surfaceHover : Theme.surface
         border.color: box.popup.visible ? Theme.accent : Theme.surface
     }
-    contentItem: Column {
-        leftPadding: 14
-        rightPadding: 30
-        topPadding: box.label ? 5 : 0
-        spacing: 0
+    // Item statt Column: Die Breite des Inhalts darf nicht von box.width abhängen – sonst wächst die Auswahl im Kreis
+    // (Textbreite = box.width − 44 → implizite Breite der Auswahl größer → box.width größer …), sobald kein Layout die
+    // Breite festhält (z. B. gerade sichtbar geworden). Ergebnis war eine endlose Polish-Schleife (Fangrate Gen 5).
+    contentItem: Item {
+        implicitHeight: box.label ? 5 + caption.implicitHeight + shown.implicitHeight : shown.implicitHeight
         Label {
+            id: caption
+            x: 14
+            y: 5
             visible: box.label !== ""
             text: box.label
             font.pixelSize: 10
@@ -42,6 +45,9 @@ ComboBox {
             color: Theme.muted
         }
         Label {
+            id: shown
+            x: 14
+            y: box.label ? 5 + caption.implicitHeight : 0
             width: box.width - 44
             height: box.label ? implicitHeight : box.height
             text: box.displayText

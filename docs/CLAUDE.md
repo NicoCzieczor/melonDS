@@ -144,7 +144,7 @@
 | `duo_state` ✓, `duo_client` ✓ | geteilter Duo-Stand (Seite, prüfen, zusammenführen) · Supabase-Protokoll als Zustandsautomat ohne Netz (7b) |
 | `duo_host` ✓ | Duo für eine App (7e): eigene Seite aus der Session, Soul-Link-Tod, Ansichten mit Zwischenspeicher, Aktionen – Android + Windows, nur das Netz ist Plattform |
 | Daten (`data/pt-original.json`, `data/b2w2-original.json`) ✓ | Namen, Orte, Typen, Zeichentabelle, Level-Caps – **generiert** (`tools/pokehub/gen-data-pt.mjs`, `gen-data-b2w2.mjs`), nie von Hand |
-| `type_calc`, `catch_calc`, `damage_calc`, `pokedex` ✓ | Rechner-/Seiten-Logik einmal in C++ → Windows direkt, Android per JNI. Nur die Oberfläche doppelt |
+| `type_calc`, `catch_calc`, `damage_calc`, `pokedex` ✓ | Rechner-/Seiten-Logik einmal in C++ → Windows direkt, Android per JNI. Nur die Oberfläche doppelt. Fang/Schaden rechnen nach `GameData::generation` (Gen 4 Platin, Gen 5 S2/W2) |
 | `game_data`, `games`, `nds_rom`, `rom_data` ✓ | Spieldaten (eingebaut oder aus der ROM), Spielerkennung am ROM-Code |
 | `battle` ✓, `encounters` ✓ | Kampf im RAM erkennen (Art, Karte, Gegner, Ergebnis) · Wildkampf → Begegnung im Run · Erstbegegnung je Ort + gesperrte Familien nach 10.1 (Phase 8) |
 | `game_module` ✓, `game_platinum` ✓ | Alles Spielabhängige hinter `GameModule` (S2/W2 Phase 1): Team-Suche, Spielstand ausschneiden/lesen, Fingerabdruck, Kampf-Suche, Datendatei. `moduleForCode("CPUD")`, `nullptr` = nicht unterstützt. Neues Spiel = neues Modul in `allModules()` + Daten |
@@ -931,8 +931,34 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
+- **Stand 15.12.2026 – S2/W2 Phase 2 von 8 FERTIG** (Teil 2 Rechner Gen 5: Nachtest bestanden, „passt“, Log ohne
+  QML-/polish-Meldungen). Committet + gepusht (Desktop + Android-Kern-Kopie, kein Release; Hashes unter „Git“).
+  **Als Nächstes: Phase 3 von 8 – PK5 + S2/W2-Spielstand** (Gen-5-Pokémon-Format und .sav lesen nach PKHeX `PK5`,
+  `SAV5B2W2`; Fixture = Kopie von Nicos Weiß-2-`main.sav` vom Juni 2025 nach `testspiel\w2\`, frei zum Testen),
+  in einem neuen Chat. Vorher kurz Plan zeigen.
+- **(Vorher) Stand 15.12.2026, später – Nicos 1. Test Phase 2 Teil 2: Fangrate kaputt + FPS weg, behoben, wartet auf
+  Nachtest** (Testanleitung „S2/W2 Phase 2 Teil 2 – Nachtest“). Nico: „Ja die Fangrate sieht so aus und die FPS
+  sagen balla ciao aber ansonsten gehts“ (Bild: alle Teile der Seite oben übereinander). Ursache: Polish-Schleife im
+  `Picker` (QML-Fallen) – kam durch die neue Auswahl „Gefangene Arten“, sobald man ein Pokémon über die Suche wählt.
+  Dazu die ganze Fehlerklasse „Seite hält ein Pokémon/eine Attacke/ein Item aus dem anderen Spiel“ (Log beim
+  Wechsel Weiß 2 → Platin: MonPicker-Fehler) und ein alter Fehler beim Wählen einer Attacke (Schaden Z. 258) behoben,
+  Details unter „Was gebaut ist (S2/W2)“ → Phase 2 Teil 2 → „Nach Nicos 1. Test“. Nur QML + Foto-Haken, Kern
+  unverändert. Nach Nicos OK weiter wie im Eintrag darunter (committen, syncen, pushen, Phase 2 fertig).
+- **Stand 15.12.2026, nachts – S2/W2 Phase 2 von 8, Teil 2 von 2 (Rechner Gen 5) GEBAUT, wartet auf Nicos Test**
+  (Testanleitung „S2/W2 Phase 2 Teil 2“, Details „Was gebaut ist (S2/W2)“ → Phase 2 Teil 2). Nico: „.md lesen und
+  weitermachen, kein Plan erstellen“ → ohne Plan gebaut. Kurz: Fangrate Gen 5 **exakt nach dem Decomp** (pokebw2
+  `CheckBallCapture`: Festkomma wie die DS-Hardware, dunkles Gras, 3 Wackler, Kritischer Fang nach gefangenen Arten –
+  der Hub rechnet Gen 5 nur vereinfacht P = a/255 und **unterschätzt** die Chancen, Hub nicht geändert), Schaden Gen 5
+  wie Hub (`state.gen = 5`, Smogon-Aufbau, im Decomp bestätigt) plus Juwelen, Evolith nur bei Entwicklungsfähigen,
+  Muskelband/Schlauglas 4505, Psychoschock/Schmarotzer. Prüfungen: `check-catch.mjs --gen5` (79 086 Chancen gegen eigene
+  Decomp-Übertragung + Monte Carlo) und `check-damage.mjs --gen5` (12 000 Fälle gegen den Hub) – 0 Abweichungen, Gen 4
+  unverändert 0. Nichts committet. **Nach Nicos OK:** Desktop committen (Kern, QML, Tests, Skripte, `docs/CLAUDE.md`),
+  Kern nochmal syncen (Android-Kopie ist schon gesynct, Hinweisdatei nennt dann den Commit), Android committen (kein
+  Release), pushen → **Phase 2 fertig**, neuen Chat vorschlagen. **Danach Phase 3 von 8** (PK5 + S2/W2-Spielstand,
+  braucht eine Kopie von Nicos .sav – Weiß-2-`main.sav` vom Juni 2025 ist frei zum Testen).
 - **Stand 14.12.2026 – S2/W2 Phase 2 von 8, Teil 1 von 2 (Daten + Nachschlagen) FERTIG.** Nicos Test bestanden
-  („passt“), committet + gepusht (Desktop + Android-Kern-Kopie, kein Release). **Als Nächstes: Teil 2 von 2 –
+  („passt“), committet + gepusht (Desktop `32484ca9`, Android `a3560573` Kern-Kopie, kein Release; Android-CI
+  baut nur). **Als Nächstes: Teil 2 von 2 –
   Rechner Gen 5** (siehe unten), in einem neuen Chat.
 - (Vorher) S2/W2 Phase 2 Teil 1 gebaut, wartete auf Nicos Test (Testanleitung „S2/W2 Phase 2 Teil 1“, Details
   „Was gebaut ist (S2/W2)“ → Phase 2).
@@ -1433,10 +1459,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano). `master` auf GitHub = `a0d7d22b` S2/W2 Phase 1 (Kern-Kopie, kein Release, 13.12.; davor `674a284a` Release 0.8.4 Erklärung falsch entwickelt; `54f61267` 0.8.3; `9d26afe4` 0.8.2 Symbol „Spielkarte“; davor 0.8.1 `b2cfda7b`, 0.8.0 `f179d876`), lokal ausgecheckt: `master`. Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano). `master` auf GitHub = `a3560573` S2/W2 Phase 2 Teil 1 (Kern-Kopie mit b2w2-Daten, kein Release, 14.12.; davor `a0d7d22b` S2/W2 Phase 1; `674a284a` Release 0.8.4 Erklärung falsch entwickelt; `54f61267` 0.8.3; `9d26afe4` 0.8.2 Symbol „Spielkarte“; davor 0.8.1 `b2cfda7b`, 0.8.0 `f179d876`), lokal ausgecheckt: `master`. Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `1edb57a6` S2/W2 Phase 1 Kern modular (13.12.2026; davor `eccf8fae` Erklärung falsch entwickelt; `a7aabe9b` falsch entwickelt; `7c9af8f7` Symbol „Spielkarte“; davor `28808f69` DLL-Skript, 11.12.2026; davor `6fdd915e` App-Symbol, `48e9103b` 8h). **Commit + Push ohne Rückfrage**
+  Auf GitHub bis `32484ca9` S2/W2 Phase 2 Teil 1 Daten + Nachschlagen (14.12.2026; davor `1edb57a6` S2/W2 Phase 1; `eccf8fae` Erklärung falsch entwickelt; `a7aabe9b` falsch entwickelt; `7c9af8f7` Symbol „Spielkarte“; davor `28808f69` DLL-Skript, 11.12.2026; davor `6fdd915e` App-Symbol, `48e9103b` 8h). **Commit + Push ohne Rückfrage**
   (Abschnitt 2, außer Zerstörerischem).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
@@ -1627,7 +1653,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 - `shot.sh` löscht vor dem Start `build/pokehub.log` (sonst fand die Warteschleife „Bildschirmfoto“ vom letzten Lauf und
   beendete die App zu früh – passierte beim ersten Start nach einem Build).
 - `scripts/shot.sh <png> [seite] [props-json] [scroll]` – startet die App kurz, fotografiert PokéHub (z. B. `pokemon '{"speciesId":1}' 2400`).
-  Optional `SHOT_ROM=../testspiel/<…>.nds` (mit Spiel starten) und `SHOT_SOURCE=original|rom`. Bricht ab, wenn PokeHubEmu läuft.
+  Optional `SHOT_ROM=../testspiel/<…>.nds` (mit Spiel starten) und `SHOT_SOURCE=original|rom`. Spielwechsel bei offener
+  Seite: `SHOT_SWITCH='pt-original.json#platinum@6000'`. Bricht ab, wenn PokeHubEmu läuft.
   Bilder in den Scratchpad, nicht ins Repo. Sprites/Symbole kommen übers Netz – im Bild fehlen manchmal noch welche (Ladezeit).
 - `qmllint` (`/c/msys64/ucrt64/bin/qmllint.exe`): Meldungen `import`/`unqualified` (Hub kommt aus C++) und `comma` (bewusst, s. u.) ignorieren.
 - **Umgebungsvariablen kommen aus Git Bash nicht in MSYS2 an** (nur `MSYSTEM`) → direkt in den `-lc`-Befehl schreiben.
@@ -1651,7 +1678,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   `src/nuzlocke/data/b2w2-original.json` statt Platin `b2w2-test`;
   Hub-Gegenproben `node tools/pokehub/check-save.mjs --hub … <.sav> [--ram …] [--random 40 <vorlage.sav>]`,
   `node tools/pokehub/check-soullink.mjs --hub … [anzahl] [seed]` und die alten
-  `check-types/-catch/-damage.mjs`. Seiten-JSON ansehen: `nuzlocke_check … view speciesDetail '{"id":479,"form":0}'`.
+  `check-types/-catch/-damage.mjs` (Gen 5: `check-catch.mjs --gen5` – gegen den Decomp, ohne Hub –,
+  `check-damage.mjs --hub … --gen5`). Seiten-JSON ansehen: `nuzlocke_check … view speciesDetail '{"id":479,"form":0}'`.
 
 ### Gestaltungsregeln (Nico, gelten für alle Seiten)
 - Handy-Vorschau zuerst (Hochformat, große Tippflächen); **Hub-CSS als Vorlage**, nicht frei erfinden. Nicht überladen.
@@ -1676,6 +1704,12 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   ins PokéHub-Log. Echte QML-Fehler landen ohnehin dort (`QQmlEngine::warnings`).
 - Popups/`Drawer` nicht an der Overlay-Ebene ausrichten: Im Foto-Modus ist das Fenster unsichtbar und die Ebene 0 × 0
   (Drawer landete oben rechts verschoben). Popup in der Seite mit `width: page.width`, `y: page.height - height * slide`.
+- **`contentItem` eines Controls nie so breit wie das Control selbst** (Nicos Fehler 15.12.2026: Fangrate zerfallen,
+  FPS weg): `Column` mit Kind `width: box.width - 44` → implizite Breite folgt der Breite → Control wird breiter → …
+  endlose Polish-Schleife („possible QQuickItem::polish() loop“ im Log). Als Inhalt `Item` nehmen (implizite Breite 0).
+  Log nach jedem Foto auf „QML“/„polish“ prüfen – das Bild allein zeigt es nicht immer (vorgewählt war alles gut).
+- **Handler in Listen-Zeilen:** Ändert der Klick das Modell (Liste verschwindet), stirbt die Zeile mitten im Handler →
+  „page is not defined“. Alles in eine Funktion der Seite legen (`page.chooseMove(modelData)`).
 - **Popup-`enter`/`exit` nie auf `x`/`y` animieren** (Nicos Fehler 03.12.2026: nach einmal Öffnen/Schließen ging nichts
   mehr): Die Animation überschreibt die Bindung, beim zweiten Öffnen stand die Schublade bei y = Seitenhöhe (unsichtbar),
   war aber offen und modal → schluckte jeden Klick. Stattdessen Hilfswert animieren (`slide` 0 → 1) und y daraus binden.
@@ -1704,8 +1738,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   - Mehr Spiele = mehr Updates → In-App-Update (6h) vorher fertig.
 - **Aufwand S/W + S2/W2 geschätzt (07.12.2026, auf Nicos Frage):** ≈ 9–12 Schritte (etwa so viel wie Phase 3–5 für
   Platin), S2/W2 danach ≈ +2–3. Hub hat schon: Level-Caps `schwarz-weiss`/`schwarz2-weiss2` (`Duo/level-caps.js`),
-  Karten/Fundorte `Karte/unova.json`/`unova-b2w2.json`, Fangrate mit Gen-5-Teilen (`Catchrate/encounter.js`: 3 statt 4
-  Wackler), Schaden nach Generation (`DamageCalc/mechanics.js`). Fehlt im Hub: Gen-5-Spielstand-Parser (SaveViewer nur
+  Karten/Fundorte `Karte/unova.json`/`unova-b2w2.json`, Schaden nach Generation (`DamageCalc/mechanics.js`, Gen 5 im
+  Decomp bestätigt). ~~Fangrate mit Gen-5-Teilen~~ → **Hub-Fangrate Gen 5 ist nur vereinfacht** (`Catchrate/main.js`
+  `computeProb`: P = a ÷ 255, ohne Wackler/Kritischen Fang, Nestball bis Lv 30) – die App rechnet nach dem Decomp
+  (15.12.2026, S2/W2 Phase 2 Teil 2). Fehlt im Hub: Gen-5-Spielstand-Parser (SaveViewer nur
   Platin + ORAS) → Referenz PKHeX (`PK5`, `SAV5BW`, `SAV5B2W2`); Story-Kämpfe für Einall (`Bosse/` nur Pt, ORAS, RB,
   Gelb); ~~keine vollständige Decomp~~ → **doch: `fuddlesworth/pokebw2`** (13.12.2026 gefunden, Decomp von S2/W2 mit
   `generated/vars.txt`, `flags.txt`, Trainern, Skripten) → Story-Marker wie bei Platin vermutlich möglich. Reihenfolge: zuerst Kern
@@ -1725,8 +1761,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 - **S2/W2-Phasen (Nico OK 13.12.2026, „Phase X von 8“ immer mit angeben):**
   1. **Kern modular** – Platin hinter `GameModule`, nichts sichtbar (Plan `…\plans\compressed-popping-goblet.md`)
   2. **Daten** – Generator `b2w2-original.json` (649 Pokémon, Attacken, Typen Gen 5, Fundorte, Level-Caps
-     `schwarz2-weiss2`), Sprite-Adresse aus dem Kern → Nachschlage-Seiten mit S2/W2 (**Teil 1** ✓ gebaut 13.12.),
-     **Teil 2** Rechner (Fangrate, Schaden) nach Gen-5-Regeln
+     `schwarz2-weiss2`), Sprite-Adresse aus dem Kern → Nachschlage-Seiten mit S2/W2 (**Teil 1** ✓ 13./14.12.),
+     **Teil 2** ✓ Rechner (Fangrate, Schaden) nach Gen-5-Regeln (15.12., getestet)
   3. **PK5 + Spielstand** – Pokémon-Format Gen 5 + S2/W2-.sav lesen (PKHeX `PK5`, `SAV5B2W2`), braucht Kopie von
      Nicos .sav als Fixture
   4. **RAM-Forschung** – Nico macht Dumps (Anleitung dann), wo liegt der Spielstand, Kampf-Kopien
@@ -1781,7 +1817,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     Forschungsnotiz 14 (13.12.). Platin-Modul (`decodePartyMon`) leert jetzt Brief + Sticker (0x9C–0xEB) jedes
     Team-Eintrags. `locator-test` +2 (halb entschlüsselt in beide Richtungen, 10–50 Wörter) – schlug vorher fehl.
     Alle anderen Tests gleiche Ausgabe, check-save 0 Abweichungen, NDK-clang ok, Kern gesynct.
-- **Phase 2 von 8, Teil 1 von 2 – Daten + Nachschlagen (13.12.2026, nachts, gebaut, wartet auf Nicos Test):**
+- **Phase 2 von 8, Teil 1 von 2 – Daten + Nachschlagen (13.12.2026, nachts, gebaut; 14.12. von Nico getestet, committet `32484ca9`/`a3560573`, gepusht):**
   - **Quellen:** `fuddlesworth/pokebw2` (Decomp S2/W2, US) im Cache `C:\dev\pokehub\cache\pokebw2` (Teil-Klon,
     Muster in `tools/pokehub/README.md`): Werte, Formen (`<art>/form_<n>.json`, Liste `res/pokemon/forms.json`),
     versteckte Fähigkeit, Learnsets, Entwicklungen, Attacken, TM-Liste (`src/pml/pml_item.c` `TM_MOVE_LIST`: TM01–92,
@@ -1823,7 +1859,82 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     649 Pokémon, Picochilla mit B/W-Sprite, Fundorten nur Weiß 2, Kyurem-Liste, Typen 17, Fangrate-Hinweis) und
     Platin (Rotom mit Platin-Sprite, Burmadame/Giratina-Umschalter wie vorher). `nuzlocke_check` nimmt
     `<daten.json>#<edition>`.
-  - Android noch unverändert (Kern noch nicht gesynct; zeigt bei S2/W2 weiter Platin-Daten) → Phase 8.
+  - Android: Kern-Kopie gesynct (enthält `b2w2-original.json` als Asset), zeigt bei S2/W2 aber weiter Platin-Daten → Phase 8.
+- **Phase 2 von 8, Teil 2 von 2 – Rechner Gen 5 (15.12.2026, nachts, gebaut, wartet auf Nicos Test):**
+  - **Fangrate** (`core/catch_calc`): Generation aus `GameData::generation`. Gen 5 = wörtlich pokebw2
+    `src/battle/server/server_flow_sub.c` `CheckBallCapture`: Wert = (3·maxKP − 2·KP)·4096 [× dunkles Gras] × Fangrate
+    × Ball ÷ (3·maxKP) × Status (Schlaf/Eis 2,5, sonst 1,5) in NitroSDK-Festkomma (`FX_MUL` +0x800 >> 12, `FX_Div`
+    64/32 + 0x80000 >> 20, `FX_Sqrt` (√(x<<32) + 0x200) >> 10, `FX32_CONST` +0,5 abgeschnitten – Quellen
+    `lib/nitro/…/fx_cp.c`, `fx.h`); ≥ 255 → sicher; sonst Wackel-Schwelle 65536 ÷ √√(255 ÷ Wert); **Kritischer Fang**
+    (Zufall 0…255 < min(Wert,255) × Faktor ÷ 6, Faktor nach gefangenen Arten: ≤ 30 keiner, > 30 ×0,5, > 150 ×1, > 300
+    ×1,5, > 450 ×2, > 600 ×2,5) → 1 Wackler statt 3. Dunkles Gras ×0,3/0,5/0,7/0,8/0,9/1 nach denselben Stufen. Bälle
+    Gen 5 (`GetBallCaptureMod`): Netz 3, Tauch 3,5 (Angeln/Surfen), Nest (41 − Lv)/10 nur **unter Lv 30** (max 4), Wieder
+    3, Timer 1 + 0,3/Runde (max 4), Finster 3,5, Flott **5**; ohne Safari-/Sport-/Park-/Traumball (Traumball nur im Wald
+    der Träume, fängt dort immer). Pass-Kraft „Fangen“ nicht berücksichtigt. Neu: `CatchInput::darkGrass/dexCaught`,
+    `catchProbabilityGen5`, `catchConditions(d)` (Schalter mit Texten, Ballnamen aus den Daten), `catchDexSteps(d)`.
+    Ansicht `catchChances` liefert zusätzlich `conditions`, `conditionsTitle`, `dexSteps`.
+  - **Schaden** (`core/damage_calc`): Gen 5 wie Hub `app.js calculate()` mit `g = 5` + `mechanics.js` `rollsGen5`/
+    `chainMods`/`pokeRound` (Decomp `ServerEvent_CalculationDamage`, `FixedRound`, `CalculationBaseDamage` bestätigt den
+    Aufbau). Fähigkeiten mit `gen` (neu wirksam: Blitzfänger, Sturmsog, Vegetarier, Multischuppe), Items mit `gen`.
+    Über den Hub hinaus (nach Decomp): **Juwel** ×1,5 auf die Stärke, nur erster Treffer (`firstOnly` „Juwel“);
+    **Evolith** nur bei Pokémon mit Entwicklung (`damageItemUsable`, auch im Rechner); **Muskelband/Schlauglas 4505/4096**
+    (`ItemAttackValueToRatio`, Hub 4506); **Psychoschock/Psychostoß/Mystoschwert** treffen Verteidigung (+ Metallstaub
+    wie im Spiel); **Schmarotzer** greift mit Angriff + Angriffs-Stufe des Ziels an (Fähigkeit/Item des Angreifers
+    wirken weiter). `damageStats(d, move)`; Ansicht `damageMove` + `atkStat` (atk/spa/foeAtk), `defStat`, `note`,
+    `damage` + `moveNote`; `itemOptions(d, …)` (vorher ohne Daten), KO-Chance < 0,05 % → „unter 0,1 % Chance“.
+  - **QML:** `CatchPage` ohne Hinweis, Schalter aus `rules.conditions` (Repeater, `page[key]`), Aufklapper-Titel aus
+    dem Kern („Besondere Bälle und Gras“), Gen 5: Auswahl „Gefangene Arten im Pokédex“ + Satz zum Kritischen Fang.
+    `DamagePage` ohne Hinweis, Stufe/IV/EV folgen `atkStat`/`defStat` (Schmarotzer: „Ang.-Stufe Ziel“, „Ziel Ang.
+    IV/EV“ → `defStageAtk`, `defIv[1]`), Notiz der Attacke im Ergebnis.
+  - **Geprüft:** `check-catch.mjs --gen5` (→ `check-catch5.mjs`: eigene BigInt-Übertragung des Decomp-Codes, 79 086
+    Chancen, + Monte Carlo des Spielablaufs; Gegenproben 4 statt 3 Wackler / Nestball +1 schlagen an),
+    `check-damage.mjs --gen5` (12 000 Fälle gegen den echten Hub-Code, Abweichungen per Hub-Ergänzung bzw.
+    Umformung – Gegenproben für Muskelband, Juwel, Psychoschock, Schmarotzer, Evolith schlagen an), Gen 4 weiter je
+    0 Abweichungen, `b2w2-test` +7 Prüfungen (u. a. Raupy Lv 5 Pokéball 43,9 %), alle Kern-Tests grün, NDK-clang ok,
+    Windows baut, Fotos Weiß 2 (Zorua: 46,6 %, Klick „Erste Runde“ → Flottball 100 %; Kleoparda Schmarotzer → Chaneira
+    mit Evolith) und Platin (Fangrate wie vorher).
+  - **Android (Phase 8):** Kern gesynct, Android zeigt weiter Platin-Daten. Wenn S2/W2 dort kommt: `CatchPage.kt`
+    muss die Schalter aus `conditions` + `dexSteps` nehmen (heute fest verdrahtet), `DamagePage.kt` `atkStat`/`defStat`
+    (+ `def.stageAtk`) wie das QML.
+  - **Nach Nicos 1. Test (15.12.):** (1) Fangrate: Pokémon über die Suche gewählt → alle Teile oben übereinander, FPS
+    weg. Log: „Picker.qml:30 Column: possible QQuickItem::polish() loop“ ≈ 35×/s. Der `Picker` hatte als Inhalt eine
+    `Column` mit Textbreite `box.width − 44` → Inhalt so breit wie die Auswahl → implizite Breite der Auswahl noch
+    breiter → … (wächst endlos, solange kein Layout die Breite festhält, z. B. im Moment des Sichtbarwerdens). Inhalt
+    jetzt ein `Item` (implizite Breite 0), Optik gleich. (2) Spielwechsel bei offener Seite: Fangrate/MonPicker/
+    Schaden/Pokémon-Seite prüfen `speciesId <= Hub.speciesCount` (Fangrate `hasMon`/`searching`, MonPicker `info` null
+    → Suche), Schaden setzt bei `dataChanged` Pokémon aus dem anderen Spiel zurück, Form bei anderem Spiel auf −1,
+    Items, die es nicht gibt (Juwel/Evolith in Platin), auf „Kein Item“, unbekannte Attacke → Suche; Pokémon-Seite
+    zeigt weiter den letzten gültigen Stand und schließt sich (StackView `pop` bis unter sich), Arceus-Form → −1.
+    (3) Attacke wählen warf „page is not defined“ (Schaden Z. 258, seit Phase 2): `page.move = …` ließ über die Bindung
+    `pickingMove` die Trefferliste und damit die Zeile verschwinden, der Rest des Handlers lief ins Leere (Stärke nicht
+    zurückgesetzt, Suchtext blieb) → `page.chooseMove(m)`. Geprüft per Foto + neuem Haken `SHOT_SWITCH` (Victini
+    Fangrate → Suche, Kleoparda/Schmarotzer/Evolith → Suche/Suche/„Kein Item“, Victini-Seite → Startseite, Arceus Form
+    9 → Normalform), Log ohne QML-Meldungen.
+
+### Testanleitung S2/W2 Phase 2 Teil 2 – Nachtest (für Nico, Windows, ≈ 5 min)
+1. `scripts\start-pokehub-test.cmd` → Weiß 2 laden → Strg+P → Fangrate → „victini“ tippen → antippen. Erwartet: Seite
+   sauber (Kampf, „Gefangene Arten“, Bälle), FPS bleiben bei 60.
+2. Schaden: Angreifer „kleoparda“, Attacke „Schmarotzer“ antippen → Suchfeld leer, Attacke steht da. Verteidiger
+   „chaneira“, Item Evolith.
+3. PokéHub offen lassen (Schaden-Seite), Platin-Testspiel laden. Erwartet: Angreifer + Attacke wieder Suche,
+   Chaneira bleibt mit „Kein Item“. Fangrate: Victini weg → Suche. Pokédex → Victini öffnen geht nur in Weiß 2; ist
+   die Seite beim Wechsel offen, springt PokéHub zurück.
+4. PokéHub → Entwickler → Log: keine Zeilen mit „QML“ oder „polish“.
+5. Rest der Anleitung darunter (Prozentwerte) gilt weiter.
+
+### Testanleitung S2/W2 Phase 2 Teil 2 (für Nico, Windows, ≈ 10 min)
+1. `scripts\start-pokehub-test.cmd` → Datei → ROM öffnen → `C:\dev\pokehub\testspiel\w2\Weiss2-DE.nds` → Strg+P.
+2. **Fangrate:** oben kein grauer Hinweis mehr. „zorua“ wählen, Level 30, KP 50 %, Status „Schlaf · Eis“.
+   Erwartet: neue Auswahl „Gefangene Arten im Pokédex“ (bis 30) → Pokéball **58,6 %**.
+3. Auswahl auf „151–300“ → Pokéball **60,5 %** (Kritischer Fang), der Satz darunter ändert sich.
+4. „Besondere Bälle und Gras“ aufklappen: 5 Schalter, „Erste Runde“ sagt „Flottball ×5“. Anschalten → Flottball 100 %.
+   „Dunkles Gras“ an → Pokéball **46,6 %**. Kein Safariball in der Liste.
+5. **Schaden:** oben kein Hinweis. Angreifer „kleoparda“, Attacke „Schmarotzer“, Verteidiger „chaneira“, Item Evolith.
+   Erwartet: Stufe heißt „Ang.-Stufe Ziel“, unter „Wesen, IV/EV“ steht „Ziel Ang. IV/EV“, im Ergebnis „Greift mit dem
+   Angriff des Ziels an“. Item beim Angreifer → „Juwel zur Attacke“ → Ergebnis „Juwel wirkt nur beim ersten Treffer“.
+6. Verteidiger auf „heiteira“ wechseln → Evolith steht nicht mehr in der Item-Liste (entwickelt sich nicht weiter).
+7. Wieder das Platin-Testspiel laden → Fangrate/Schaden wie früher (4 Schalter, „Besondere Bälle“, Flottball ×4,
+   keine Auswahl „Gefangene Arten“), Team live wie immer.
 
 ### Testanleitung S2/W2 Phase 2 Teil 1 (für Nico, Windows, ≈ 10 min)
 1. `scripts\start-pokehub-test.cmd` → Datei → ROM öffnen → `C:\dev\pokehub\testspiel\w2\Weiss2-DE.nds` → Strg+P.
@@ -2110,6 +2221,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     zeigen „kommt in 7e2“. Startseite „Soul Link → Duo“, `icons/duo.svg`, `Theme.warning` (#ff9944). Team-Seite:
     Schildchen (`marks`), keine Partner-Symbole (wie Android).
   - `scripts/shot.sh`: `SHOT_APPDATA=<ordner>` (eigener APPDATA für Probeläufe). Neu `scripts/start-pokehub-test.cmd`.
+    Seit 15.12. auch `SHOT_SWITCH='pt-original.json#platinum@6000'` (ms nach dem Start Daten eines anderen Spiels laden
+    – Spielwechsel bei offener Seite nachspielen; Foto mit `SHOT_DELAY` danach).
 - **Ablauf Probelauf Windows-Duo (ohne Spiel):** `SHOT_APPDATA=$SP/appdata SHOT_CLICKS="206,303@2500" SHOT_DELAY=8000
   scripts/shot.sh … duo '{}'` → Log „Duo: in Session XXXXXX“; Testpartner beitreten lassen; zweiter Lauf mit gleichem
   `SHOT_APPDATA` setzt die Session fort und zeigt das Partner-Team.

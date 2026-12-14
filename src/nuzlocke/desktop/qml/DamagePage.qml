@@ -1,5 +1,6 @@
-// PokéHub Emu – Schadensrechner (Vorlage: Hub DamageCalc/). Gen-4-Formel aus nuzlocke-core (Hub.damage), geprüft gegen
-// den echten Hub-Code. Aufbau: Angreifer → Attacke → Verteidiger → Kampf → Ergebnis; unten eine feste Kurzfassung.
+// PokéHub Emu – Schadensrechner (Vorlage: Hub DamageCalc/). Formel der Generation des Spiels (Gen 4 Platin, Gen 5 S2/W2)
+// aus nuzlocke-core (Hub.damage), geprüft gegen den echten Hub-Code. Welche Werte eine Attacke benutzt (Schmarotzer:
+// Angriff des Ziels, Psychoschock: Verteidigung), sagt der Kern (move.atkStat/defStat). Aufbau: Angreifer → Attacke → Verteidiger → Kampf → Ergebnis; unten eine feste Kurzfassung.
 import QtQuick
 import QtQuick.Controls.Material
 import QtQuick.Layouts
@@ -29,15 +30,48 @@ Page {
     property int power: 0              // eigene Stärke bei variabler Stärke
     property bool pickingMove: move === null
 
-    // Datenquelle umgeschaltet → gewählte Attacke mit den neuen Werten (Typ/Stärke können in der ROM anders sein)
+    property string shownGame          // Spiel, für das die Formen gewählt wurden (beim Start gesetzt, keine Bindung)
+    Component.onCompleted: shownGame = Hub.gameName
+
+    // Daten gewechselt (anderes Spiel oder Original ↔ ROM): Gewähltes an die neuen Daten anpassen
     Connections {
         target: Hub
         function onDataChanged() {
-            if (!page.move)
-                return
-            const m = Hub.damageMove(page.move.id)
-            page.move = m.id ? m : null
+            const otherGame = Hub.gameName !== page.shownGame
+            page.shownGame = Hub.gameName
+            // Pokémon, die es im Spiel nicht gibt (Victini → Platin), neu wählen; Form-Nummern zählt jedes Spiel
+            // anders (Arceus: Platin hat „???“ mittendrin)
+            if (page.atkSpecies > Hub.speciesCount)
+                page.setAttacker(0)
+            else if (otherGame)
+                page.atkForm = -1
+            if (page.defSpecies > Hub.speciesCount)
+                page.setDefender(0)
+            else if (otherGame)
+                page.defForm = -1
+            // Items, die es dort nicht gibt (Juwel, Evolith in Platin)
+            if (!Hub.itemOptions(page.atkSpecies, true).some(o => o.value === page.atkItem))
+                page.atkItem = ""
+            if (!Hub.itemOptions(page.defSpecies, false).some(o => o.value === page.defItem))
+                page.defItem = ""
+            // Attacke mit den neuen Werten (Typ/Stärke können in der ROM anders sein); gibt es sie nicht → neu wählen
+            if (page.move) {
+                const m = Hub.damageMove(page.move.id)
+                if (m.id) {
+                    page.move = m
+                } else {
+                    page.move = null
+                    page.pickingMove = true
+                }
+            }
         }
+    }
+    // In der Seite ausgeführt, nicht in der Zeile: Die Trefferliste verschwindet beim Wählen, die Zeile mit ihr
+    function chooseMove(m) {
+        move = m
+        power = 0
+        pickingMove = false
+        moveSearch.clear()
     }
     // ── Verteidiger ──
     property int defSpecies: 0
@@ -48,6 +82,7 @@ Page {
     property string defItem: ""
     property var defIv: [31, 31, 31, 31, 31, 31]
     property var defEv: [0, 0, 0, 0, 0, 0]
+    property int defStageAtk: 0        // nur für Schmarotzer (Angriff des Ziels)
     property int defStageDef: 0
     property int defStageSpD: 0
     property int defStageSpe: 0
@@ -61,6 +96,9 @@ Page {
     property bool pinch: false
 
     readonly property bool physical: move ? move.cat === "phys" : true
+    // Werte, die in die Rechnung gehen: atk | spa | foeAtk (Angriff des Ziels) bzw. def | spd
+    readonly property string atkStat: move && move.atkStat ? move.atkStat : (physical ? "atk" : "spa")
+    readonly property string defStat: move && move.defStat ? move.defStat : (physical ? "def" : "spd")
     readonly property var atkAbilities: atkSpecies > 0 ? (Hub.revision, Hub.abilityOptions(atkSpecies, atkForm)) : []
     readonly property var defAbilities: defSpecies > 0 ? (Hub.revision, Hub.abilityOptions(defSpecies, defForm)) : []
     readonly property string moveTypeKey: move && Hub.types[move.type] ? Hub.types[move.type].key : ""
@@ -70,7 +108,8 @@ Page {
         atk: { species: atkSpecies, form: atkForm, level: atkLevel, nature: atkNature, iv: atkIv, ev: atkEv,
                stageAtk: atkStageAtk, stageSpA: atkStageSpA, stageSpe: atkStageSpe, ability: atkAbilityEff, item: atkItem, par: atkPar },
         def: { species: defSpecies, form: defForm, level: defLevel, nature: defNature, iv: defIv, ev: defEv,
-               stageDef: defStageDef, stageSpD: defStageSpD, stageSpe: defStageSpe, ability: defAbilityEff, item: defItem, par: defPar },
+               stageAtk: defStageAtk, stageDef: defStageDef, stageSpD: defStageSpD, stageSpe: defStageSpe, ability: defAbilityEff,
+               item: defItem, par: defPar },
         move: move.id, power: power, burn: burn, screens: screens, weather: weather, pinch: pinchPossible && pinch, hp: defHp
     })) : null
 
@@ -97,16 +136,6 @@ Page {
             width: parent.width - 2 * Theme.pad
             spacing: Theme.gap
 
-            // Gen 5 (S2/W2): Daten stimmen schon, die Formel ist noch die aus Gen 4 – ehrlich sagen
-            Label {
-                Layout.fillWidth: true
-                visible: Hub.generation >= 5
-                text: "Rechnet vorerst nach den Regeln von Platin (Gen 4). Die Regeln von " + Hub.gameName + " kommen als Nächstes."
-                wrapMode: Text.WordWrap
-                font.pixelSize: 12
-                color: Theme.muted
-            }
-
             // ── Angreifer ──
             Card {
                 kicker: "Angreifer"
@@ -125,10 +154,14 @@ Page {
                         spacing: 8
                         Stepper { label: "Level"; value: page.atkLevel; from: 1; to: 100; onEdited: (v) => page.atkLevel = v }
                         Stepper {
-                            label: page.physical ? "Ang.-Stufe" : "Sp.Ang.-Stufe"
-                            value: page.physical ? page.atkStageAtk : page.atkStageSpA
+                            label: page.atkStat === "foeAtk" ? "Ang.-Stufe Ziel" : page.atkStat === "atk" ? "Ang.-Stufe" : "Sp.Ang.-Stufe"
+                            value: page.atkStat === "foeAtk" ? page.defStageAtk : page.atkStat === "atk" ? page.atkStageAtk : page.atkStageSpA
                             from: -6; to: 6; signedValue: true
-                            onEdited: (v) => page.physical ? page.atkStageAtk = v : page.atkStageSpA = v
+                            onEdited: (v) => {
+                                if (page.atkStat === "foeAtk") page.defStageAtk = v
+                                else if (page.atkStat === "atk") page.atkStageAtk = v
+                                else page.atkStageSpA = v
+                            }
                         }
                     }
                     Picker {
@@ -157,12 +190,25 @@ Page {
                             current: page.atkNature
                             onPicked: (v) => page.atkNature = v
                         }
+                        // Schmarotzer: IV/EV des Ziels (dessen Angriff zählt), sonst die eigenen
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 8
-                            readonly property int stat: page.physical ? 1 : 3
-                            Stepper { label: (page.physical ? "Ang." : "Sp.Ang.") + " IV"; value: page.atkIv[parent.stat]; from: 0; to: 31; onEdited: (v) => page.atkIv = page.withValue(page.atkIv, parent.stat, v) }
-                            Stepper { label: (page.physical ? "Ang." : "Sp.Ang.") + " EV"; value: page.atkEv[parent.stat]; from: 0; to: 252; step: 4; onEdited: (v) => page.atkEv = page.withValue(page.atkEv, parent.stat, v) }
+                            readonly property bool foe: page.atkStat === "foeAtk"
+                            readonly property int stat: page.atkStat === "spa" ? 3 : 1
+                            readonly property string name: foe ? "Ziel Ang." : stat === 1 ? "Ang." : "Sp.Ang."
+                            Stepper {
+                                label: parent.name + " IV"
+                                value: (parent.foe ? page.defIv : page.atkIv)[parent.stat]
+                                from: 0; to: 31
+                                onEdited: (v) => parent.foe ? page.defIv = page.withValue(page.defIv, 1, v) : page.atkIv = page.withValue(page.atkIv, parent.stat, v)
+                            }
+                            Stepper {
+                                label: parent.name + " EV"
+                                value: (parent.foe ? page.defEv : page.atkEv)[parent.stat]
+                                from: 0; to: 252; step: 4
+                                onEdited: (v) => parent.foe ? page.defEv = page.withValue(page.defEv, 1, v) : page.atkEv = page.withValue(page.atkEv, parent.stat, v)
+                            }
                         }
                         RowLayout {
                             Layout.fillWidth: true
@@ -242,7 +288,7 @@ Page {
                         implicitHeight: 44
                         leftPadding: 8
                         rightPadding: 8
-                        onClicked: { page.move = modelData; page.power = 0; page.pickingMove = false; moveSearch.clear() }
+                        onClicked: page.chooseMove(modelData)
                         background: Rectangle { radius: 10; color: mrow.hovered || mrow.down ? Theme.surfaceHover : "transparent" }
                         contentItem: RowLayout {
                             spacing: 10
@@ -296,10 +342,10 @@ Page {
                         spacing: 8
                         Stepper { label: "Level"; value: page.defLevel; from: 1; to: 100; onEdited: (v) => page.defLevel = v }
                         Stepper {
-                            label: page.physical ? "Vert.-Stufe" : "Sp.Vert.-Stufe"
-                            value: page.physical ? page.defStageDef : page.defStageSpD
+                            label: page.defStat === "def" ? "Vert.-Stufe" : "Sp.Vert.-Stufe"
+                            value: page.defStat === "def" ? page.defStageDef : page.defStageSpD
                             from: -6; to: 6; signedValue: true
-                            onEdited: (v) => page.physical ? page.defStageDef = v : page.defStageSpD = v
+                            onEdited: (v) => page.defStat === "def" ? page.defStageDef = v : page.defStageSpD = v
                         }
                     }
                     RowLayout {
@@ -384,9 +430,9 @@ Page {
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 8
-                            readonly property int stat: page.physical ? 2 : 4
-                            Stepper { label: (page.physical ? "Vert." : "Sp.Vert.") + " IV"; value: page.defIv[parent.stat]; from: 0; to: 31; onEdited: (v) => page.defIv = page.withValue(page.defIv, parent.stat, v) }
-                            Stepper { label: (page.physical ? "Vert." : "Sp.Vert.") + " EV"; value: page.defEv[parent.stat]; from: 0; to: 252; step: 4; onEdited: (v) => page.defEv = page.withValue(page.defEv, parent.stat, v) }
+                            readonly property int stat: page.defStat === "def" ? 2 : 4
+                            Stepper { label: (parent.stat === 2 ? "Vert." : "Sp.Vert.") + " IV"; value: page.defIv[parent.stat]; from: 0; to: 31; onEdited: (v) => page.defIv = page.withValue(page.defIv, parent.stat, v) }
+                            Stepper { label: (parent.stat === 2 ? "Vert." : "Sp.Vert.") + " EV"; value: page.defEv[parent.stat]; from: 0; to: 252; step: 4; onEdited: (v) => page.defEv = page.withValue(page.defEv, parent.stat, v) }
                         }
                         RowLayout {
                             Layout.fillWidth: true
@@ -525,6 +571,7 @@ Page {
                                 const r = parent.parent.r
                                 if (!r) return []
                                 const notes = [r.effText + (r.stab ? " · mit STAB" : "")]
+                                if (r.moveNote) notes.push(r.moveNote)
                                 if (r.immuneBy) notes.push("Immun durch " + r.immuneBy)
                                 if (r.firstOnly) notes.push(r.firstOnly)
                                 if (r.fixed >= 0) notes.push("Fester Schaden")

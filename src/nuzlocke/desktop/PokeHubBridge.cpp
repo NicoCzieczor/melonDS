@@ -52,6 +52,28 @@ PokeHubBridge::PokeHubBridge(QObject* parent) : QObject(parent)
     auto* timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, &PokeHubBridge::pollLive);
     timer->start(250);
+
+    // Foto-Modus: Spielwechsel nachspielen (POKEHUB_SHOT_SWITCH = "<datendatei>#<spiel>@<ms nach dem Start>",
+    // scripts/shot.sh SHOT_SWITCH) – zeigt, wie offene Seiten mit den Daten eines anderen Spiels umgehen
+    const QString shotSwitch = qEnvironmentVariable("POKEHUB_SHOT_SWITCH");
+    if (!shotSwitch.isEmpty())
+    {
+        const int at = shotSwitch.lastIndexOf('@');
+        const QString spec = shotSwitch.left(at);
+        QTimer::singleShot(shotSwitch.mid(at + 1).toInt(), this, [this, spec] {
+            const int hash = spec.indexOf('#');
+            const std::string file = (hash < 0 ? spec : spec.left(hash)).toStdString();
+            const std::string variant = hash < 0 ? std::string() : spec.mid(hash + 1).toStdString();
+            if (const nuzlocke::GameData* d = pokehub::originalData(file, variant))
+            {
+                gameData = d;
+                rom = nullptr;
+                rev++;
+                nuzlocke::Log::write("Foto-Modus: Daten gewechselt auf " + file);
+                emit dataChanged();
+            }
+        });
+    }
 }
 
 void PokeHubBridge::pollLive()
@@ -490,7 +512,8 @@ QVariantList PokeHubBridge::abilityOptions(int species, int form) const
 
 QVariantList PokeHubBridge::itemOptions(int species, bool attacker) const
 {
-    return toVariantList(views::itemOptions(species, attacker));
+    const nuzlocke::GameData* d = data();
+    return d ? toVariantList(views::itemOptions(*d, species, attacker)) : QVariantList();
 }
 
 QVariantMap PokeHubBridge::damageMove(int id) const

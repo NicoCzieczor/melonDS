@@ -1,5 +1,7 @@
-// PokéHub Emu – Fangrate (Vorlage: Hub Catchrate/). Gen-4-Formel exakt wie im Spiel, gerechnet in nuzlocke-core
-// (Hub.catchChances, geprüft gegen den Hub-Code). Oben Pokémon, darunter die Kampflage, unten alle Bälle nach Chance.
+// PokéHub Emu – Fangrate (Vorlage: Hub Catchrate/). Formel der Generation des Spiels exakt wie im Spiel (Gen 4 Platin,
+// Gen 5 S2/W2 mit dunklem Gras und Kritischem Fang), gerechnet in nuzlocke-core (Hub.catchChances). Die Schalter für
+// besondere Lagen und die Auswahl „gefangene Arten“ kommen aus dem Kern. Oben Pokémon, darunter die Kampflage, unten
+// alle Bälle nach Chance.
 import QtQuick
 import QtQuick.Controls.Material
 import QtQuick.Layouts
@@ -20,18 +22,38 @@ Page {
     property bool dark: false
     property bool diving: false
     property bool caught: false
+    property bool darkGrass: false      // Gen 5
+    property int dexCaught: 0           // Gen 5: gefangene Arten (Untergrenze der gewählten Stufe)
     property bool showSpecial: false
     property bool picking: speciesId === 0
     property alias query: search.text
 
-    readonly property var mon: speciesId > 0 ? (Hub.revision, Hub.speciesDetail(speciesId, -1)) : null
-    readonly property var result: speciesId > 0 ? (Hub.revision, Hub.catchChances({
+    // Gibt es das Pokémon im geladenen Spiel? (Victini gewählt, dann Platin geladen → nein; onDataChanged setzt zurück)
+    readonly property bool hasMon: speciesId > 0 && speciesId <= Hub.speciesCount
+    readonly property bool searching: picking || !hasMon
+    readonly property var mon: hasMon ? (Hub.revision, Hub.speciesDetail(speciesId, -1)) : null
+    readonly property var result: hasMon ? (Hub.revision, Hub.catchChances({
         species: speciesId, level: level, hp: hp, falseSwipe: falseSwipe, status: status,
-        firstTurn: firstTurn, dark: dark, diving: diving, caught: caught, turn: turn })) : null
+        firstTurn: firstTurn, dark: dark, diving: diving, caught: caught, turn: turn,
+        darkGrass: darkGrass, dexCaught: dexCaught })) : null
+    // Schalter und Stufen hängen nur am Spiel – eigene Bindung, damit sie beim Umschalten nicht neu entstehen
+    readonly property var rules: hasMon ? (Hub.revision, Hub.catchChances({ species: speciesId })) : null
+    readonly property var conditions: rules ? rules.conditions : []
+    readonly property var dexSteps: rules ? rules.dexSteps : []
     // nach Chance sortiert, bei Gleichstand in Spiel-Reihenfolge (die JS-Sortierung in QML ist nicht stabil)
     readonly property var balls: result ? result.balls.map((b, i) => Object.assign({ order: i }, b))
                                           .sort((a, b) => (b.probability - a.probability) || (a.order - b.order)) : []
-    readonly property var matches: picking ? (Hub.revision, Hub.searchSpecies(search.text)).slice(0, 8) : []
+    readonly property var matches: searching ? (Hub.revision, Hub.searchSpecies(search.text)).slice(0, 8) : []
+
+    Connections {
+        target: Hub
+        function onDataChanged() {
+            if (page.speciesId > Hub.speciesCount) {
+                page.speciesId = 0
+                page.picking = true
+            }
+        }
+    }
 
     function choose(id) {
         speciesId = id
@@ -62,16 +84,6 @@ Page {
             width: parent.width - 2 * Theme.pad
             spacing: Theme.gap
 
-            // Gen 5 (S2/W2): Daten stimmen schon, die Formel ist noch die aus Gen 4 – ehrlich sagen
-            Label {
-                Layout.fillWidth: true
-                visible: Hub.generation >= 5
-                text: "Rechnet vorerst nach den Regeln von Platin (Gen 4). Die Regeln von " + Hub.gameName + " kommen als Nächstes."
-                wrapMode: Text.WordWrap
-                font.pixelSize: 12
-                color: Theme.muted
-            }
-
             // ── Pokémon ──
             Card {
                 kicker: "Pokémon"
@@ -79,7 +91,7 @@ Page {
                 // gewählt
                 RowLayout {
                     Layout.fillWidth: true
-                    visible: !page.picking && page.mon !== null
+                    visible: !page.searching
                     spacing: 12
                     Image {
                         Layout.preferredWidth: 80
@@ -143,7 +155,7 @@ Page {
                 // suchen
                 SearchBox {
                     id: search
-                    visible: page.picking
+                    visible: page.searching
                     placeholder: "Welches Pokémon? Name oder Nummer"
                     onAccepted: if (page.matches.length > 0) page.choose(page.matches[0].id)
                 }
@@ -195,7 +207,7 @@ Page {
             // ── Kampf ──
             Card {
                 kicker: "Kampf"
-                visible: page.speciesId > 0
+                visible: page.hasMon
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -295,7 +307,28 @@ Page {
                     }
                 }
 
-                // Besondere Bälle – Bedingungen hinter einem Aufklapper (Nico: Optionen nicht alle offen zeigen)
+                // Gen 5: gefangene Arten im Pokédex – macht den Kritischen Fang möglich (und das dunkle Gras leichter)
+                Picker {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    visible: page.dexSteps.length > 0
+                    label: "Gefangene Arten im Pokédex"
+                    options: page.dexSteps
+                    current: page.dexCaught
+                    onPicked: (v) => page.dexCaught = v
+                }
+                Label {
+                    Layout.fillWidth: true
+                    Layout.topMargin: -4
+                    visible: page.dexSteps.length > 0
+                    text: page.dexCaught > 30 ? "Mit mehr Arten klappt öfter ein Kritischer Fang (nur ein Wackler)."
+                                              : "Kritischer Fang erst ab 31 gefangenen Arten."
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 11
+                    color: Theme.muted
+                }
+
+                // Besondere Lagen – Bedingungen hinter einem Aufklapper (Nico: Optionen nicht alle offen zeigen)
                 AbstractButton {
                     id: more
                     Layout.fillWidth: true
@@ -307,7 +340,7 @@ Page {
                     contentItem: RowLayout {
                         Label {
                             Layout.fillWidth: true
-                            text: "Besondere Bälle"
+                            text: page.rules ? page.rules.conditionsTitle : "Besondere Bälle"
                             font.pixelSize: 13
                             font.weight: Font.Bold
                             color: more.hovered ? Theme.text : Theme.muted
@@ -323,10 +356,16 @@ Page {
                     Layout.fillWidth: true
                     visible: page.showSpecial
                     spacing: 6
-                    Toggle { label: "Erste Runde"; hint: "Flottball ×4"; checked: page.firstTurn; onToggled: page.firstTurn = checked }
-                    Toggle { label: "Nachts oder in einer Höhle"; hint: "Finsterball ×3,5"; checked: page.dark; onToggled: page.dark = checked }
-                    Toggle { label: "Surfen, Angeln oder unter Wasser"; hint: "Tauchball ×3,5"; checked: page.diving; onToggled: page.diving = checked }
-                    Toggle { label: "Schon einmal gefangen"; hint: "Wiederball ×3"; checked: page.caught; onToggled: page.caught = checked }
+                    Repeater {
+                        model: page.conditions
+                        Toggle {
+                            required property var modelData
+                            label: modelData.label
+                            hint: modelData.hint
+                            checked: page[modelData.key] === true
+                            onToggled: page[modelData.key] = checked
+                        }
+                    }
                 }
             }
 
@@ -334,7 +373,7 @@ Page {
             Card {
                 kicker: "Bälle"
                 sub: "Chance pro Wurf"
-                visible: page.speciesId > 0
+                visible: page.hasMon
                 Repeater {
                     model: page.balls
                     ColumnLayout {

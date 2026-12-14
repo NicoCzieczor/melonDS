@@ -6,6 +6,13 @@
  *
  * Aufruf (aus dem Repo-Ordner, nach dem Bauen):
  *   node tools/pokehub/check-catch.mjs --hub /c/Users/Cziec/Dateien/PokemonHub-PWA
+ *   node tools/pokehub/check-catch.mjs --gen5      (S2/W2, siehe unten – braucht den Hub nicht)
+ *
+ * Gen 5: Der Hub rechnet Gen 5 nur vereinfacht (P = a ÷ 255, ohne Wackler und Kritischen Fang). Geprüft wird deshalb
+ * gegen eine eigene, wörtliche Übertragung von pokebw2 CheckBallCapture/GetBallCaptureMod/GetDarkGrassCaptureMod/
+ * CheckCriticalCapture (src/battle/server/server_flow_sub.c) mit BigInt-Festkomma wie NitroSDK fx_cp.c – unabhängig
+ * vom C++-Code geschrieben. Zusätzlich wird der Ablauf des Spiels mit echten Zufallszahlen simuliert (Monte Carlo),
+ * damit auch die Formel „Kritisch → 1 Wackler, sonst 3“ für die Wahrscheinlichkeit stimmt.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -13,6 +20,10 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 
+if (process.argv.includes('--gen5')) {
+  await import('./check-catch5.mjs');
+  process.exit(process.exitCode || 0);
+}
 const hubArg = process.argv.indexOf('--hub');
 if (hubArg < 0) { console.error('Fehlt: --hub <PokemonHub-PWA>'); process.exit(2); }
 const HUB = path.resolve(process.argv[hubArg + 1]);

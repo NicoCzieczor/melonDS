@@ -91,6 +91,8 @@ static int checkCatch(const GameData& data, const char* casesFile)
         i.diving = c.value("diving", false);
         i.caughtBefore = c.value("caught", false);
         i.turn = c.value("turn", 1);
+        i.darkGrass = c.value("darkGrass", false);
+        i.dexCaught = c.value("dexCaught", 0);
         nlohmann::json row = nlohmann::json::object();
         for (const BallChance& b : catchChances(data, i))
             row[b.key] = b.probability;
@@ -2821,6 +2823,87 @@ static int checkB2w2(const GameData& all, const std::string& file)
     expect(det["abilities"].size() == 3 && det["abilities"][2]["hidden"] == true && det["heldItems"] == "Maronbeere (50 %)",
            "Seite: versteckte Fähigkeit + Item mit Chance");
     expect(views::types(*w2).size() == 17 && views::searchSpecies(*w2, "victini").size() == 1, "Typen-Seite, Suche „victini“");
+
+    // ── Rechner Gen 5 (Werte gegen tools/pokehub/check-catch.mjs --gen5 bzw. check-damage.mjs --gen5 geprüft) ──
+    {
+        CatchInput ci;
+        ci.species = 10;   // Raupy, Fangrate 255, Lv 5, volle KP
+        ci.level = 5;
+        const std::vector<BallChance> balls = catchChances(*w2, ci);
+        auto chance = [&](const std::vector<BallChance>& list, const char* key) {
+            for (const BallChance& b : list)
+                if (b.key == key) return b.probability;
+            return -1.0;
+        };
+        bool safari = false;
+        for (const BallChance& b : balls) safari = safari || b.key == "safari-ball";
+        expect(balls.size() == 14 && !safari && std::abs(chance(balls, "poke-ball") - 0.4388342945475472) < 1e-12
+                   && chance(balls, "nest-ball") == 1.0 && chance(balls, "net-ball") == 1.0,
+               "Fang Gen 5: 14 Bälle ohne Safariball, Raupy Lv 5 Pokéball 43,9 % (3 Wackler), Nest-/Netzball sicher");
+        ci.species = 570;  // Zorua, Lv 30, halbe KP, schläft, dunkles Gras
+        ci.level = 30;
+        ci.hpPercent = 50;
+        ci.status = CatchStatus::SleepFreeze;
+        ci.darkGrass = true;
+        const double none = chance(catchChances(*w2, ci), "poke-ball");
+        ci.dexCaught = 151;
+        const double some = chance(catchChances(*w2, ci), "poke-ball");
+        expect(std::abs(none - 0.23749630600500282) < 1e-12 && std::abs(some - 0.46559813825657237) < 1e-12,
+               "Fang Gen 5: dunkles Gras + Kritischer Fang hängen an den gefangenen Arten (23,7 % → 46,6 %)");
+        // Platin daneben (gleicher Ordner) – dort bleibt alles Gen 4
+        std::ifstream ptIn(std::filesystem::path(file).parent_path() / "pt-original.json", std::ios::binary);
+        std::stringstream ptBuf;
+        ptBuf << ptIn.rdbuf();
+        const auto pt = GameData::fromJson(ptBuf.str(), &error);
+        CatchInput raupy;
+        raupy.species = 10;
+        raupy.level = 5;
+        expect(pt && catchChances(*pt, raupy).size() == 15 && catchDexSteps(*pt).empty() && catchConditions(*pt).size() == 4
+                   && catchDexSteps(*w2).size() == 6 && catchConditions(*w2).size() == 5
+                   && catchConditions(*w2)[0].hint == "Flottball ×5" && catchConditions(*pt)[0].hint == "Flottball ×4",
+               "Fang: Gen 5 mit Stufen „gefangene Arten“, dunklem Gras, Flottball ×5 – Platin unverändert");
+
+        auto moveId = [&](const char* key) {
+            for (const MoveInfo& m : w2->moves)
+                if (m.key == key) return m.id;
+            return 0;
+        };
+        const nlohmann::json psyshock = views::damageMove(*w2, moveId("psyshock"));
+        const nlohmann::json foul = views::damageMove(*w2, moveId("foul-play"));
+        expect(psyshock.value("atkStat", "") == "spa" && psyshock.value("defStat", "") == "def"
+                   && foul.value("atkStat", "") == "foeAtk" && foul.value("defStat", "") == "def",
+               "Schaden Gen 5: Psychoschock trifft die Verteidigung, Schmarotzer nimmt den Angriff des Ziels");
+        auto hasItem = [&](const nlohmann::json& list, const char* key) {
+            for (const auto& o : list)
+                if (o.value("value", "") == key) return true;
+            return false;
+        };
+        expect(hasItem(views::itemOptions(*w2, 25, false), "eviolite") && !hasItem(views::itemOptions(*w2, 26, false), "eviolite")
+                   && hasItem(views::itemOptions(*w2, 26, true), "gem") && pt && !hasItem(views::itemOptions(*pt, 25, true), "gem")
+                   && !hasItem(views::itemOptions(*pt, 25, false), "eviolite"),
+               "Schaden Gen 5: Evolith nur bei Pikachu (entwickelt sich), Juwel nur in Gen 5");
+
+        DamageInput di;
+        di.atk.species = 149;  // Dragoran gegen Dragoran
+        di.def.species = 149;
+        di.def.ability = "multiscale";
+        di.atk.item = "gem";
+        di.move = moveId("dragon-claw");
+        const DamageResult r = calculateDamage(*w2, di);
+        // erster Treffer: Juwel ×1,5 und Multischuppe ×0,5; danach beides weg
+        expect(r.ok && r.firstOnly.size() == 2 && r.rolls.back() < r.later.back() && r.later.back() > 0,
+               "Schaden Gen 5: Juwel und Multischuppe nur beim ersten Treffer");
+        di.atk.item.clear();
+        di.def.ability.clear();
+        di.def.species = 26;   // Raichu kann sich nicht entwickeln → Evolith wirkt nicht
+        const int plain = calculateDamage(*w2, di).rolls.back();
+        di.def.item = "eviolite";
+        const int raichu = calculateDamage(*w2, di).rolls.back();
+        di.def.species = 25;
+        const int pikachuEvio = calculateDamage(*w2, di).rolls.back();
+        di.def.item.clear();
+        expect(raichu == plain && pikachuEvio < calculateDamage(*w2, di).rolls.back(), "Schaden Gen 5: Evolith nur bei Pokémon, die sich entwickeln");
+    }
 
     std::cout << (fails ? std::to_string(fails) + " Fehler" : std::string("Alles ok")) << "\n";
     return fails ? 1 : 0;
