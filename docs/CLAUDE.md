@@ -572,6 +572,42 @@ Quellen: PKHeX (`PK5.cs`, `SAV5B2W2.cs`, `SaveBlockAccessor5B2W2.cs`, `Substruct
   `SaveBlockAccessor5B2W2.cs`.
 - Im RAM hält das Spiel den Bereich laut Decomp in **einem** Puffer (`SaveData::data`) – ob 1:1 wie bei Platin, klärt
   Phase 4 (Dumps). `readSaveB2W2` bekommt deshalb den Bereich als Ganzes.
+  **Decomp (14.12.2026, `src/gfl/save/save_backup_system.c`, `save_data.c`, `system/save_data/save_data_save_control.c`):**
+  `sv->data` = Heap-Puffer in **Datei-Layout** (Blöcke 0x100-ausgerichtet mit 4-Byte-Anhang, CRC-Tabelle, Fußzeile),
+  `SaveData_GetBlockPtr` = `data + Block-Offset`. Geladen wird **schon beim Spielstart** (`SaveControl_Create` →
+  `SaveData_Load`), also vor dem Titelbild. Team-Adresse − 0x18E00 = Bereichsanfang (Trainer +0x19400, **hinter** dem
+  Team – bei Platin davor). Decomp-Dateien liest man ohne Sparse-Checkout mit `git -C cache/pokebw2 show HEAD:<pfad>`.
+- **RAM – an Nicos Dumps bestätigt (14.12.2026, `fixtures/w2-*.bin`, W2-Run DE-Random, Werkzeug `nuzlocke_check
+  …/b2w2-original.json scan5 <dump>`, Forschungsnotiz 14). Anders als Platin – vieles liegt NICHT im Spielstand:**
+  - **SaveData-Struktur** (Heap, gleich in allen Dumps `0x02204FA4`): u32 0, 0x26000, 0x26000, Magic 0x31053527, …,
+    +0x28 Spar-Zähler, +0x30 saveSize 0x25FA4, **+0x34 `data*`** → der eine Live-Spielstand (`0x02205544`), schon auf
+    dem Titelbild. Muster ist eindeutig (die statische Tabelle im ARM9 hat dieselben ersten 4 Wörter, aber nicht
+    saveSize/data). **Live im Spielstand:** Team (Box raus/rein sofort, KP erst nach dem Kampf wie Platin), Boxen,
+    Beutel, EventWork (Flags/Variablen, Zeiger in GameData), vermutlich Geld/Orden (Block 52, nicht kopiert).
+  - **Nicht live im Spielstand** (GameData hält Kopien, `GameData_SaveBackup` schreibt sie erst beim Speichern zurück):
+    **Spielzeit**, Position/Karte, PlayerInfo. Spielzeit im Trainer-Block bleibt beim gespeicherten Wert stehen.
+  - **GameData** (0x318 Byte, Heap `0x0223B290`, gibt es erst nach „Weiter“/„Neues Spiel“): +0 SaveControl* (dessen
+    +0x10 = SaveData*), **+0x114 eigener Spieler** (`playerStates[4]`, `GAME_DATA_PLAYER_MINE`): u16 **Zone**, +0x20
+    PlayerInfo (Name …); **+0x190 bag\* = data + 0x18400, +0x194 party\* = data + 0x18E00** (Erkennungsmerkmal: diese
+    zwei Zeiger nebeneinander), **+0x2F0 PlayTime\*** → eigener Heap-Block {u16 h, u8 m, u8 s, u32 zuletzt gespeichert}
+    = **die laufende Spielzeit**. Zone = Nummer in pokebw2 `generated/zones.txt` (Zeile − 2: 448 Vapydro City, 446
+    Route 20, 454 Pokémon-Center Vapydro) – Ortsname über `res/field/zones/<zone>.json` `place`.
+  - **Weitere Kopien** (nie live, Locator darf sie nicht nehmen): nach „Weiter“ ein Spielstand-Rest bei `0x0223B238`
+    (Team voll, Boxen teils überschrieben, ändert sich nie, GameData liegt in seinem Speicher) und eine Fußzeile bei
+    `0x021259E0` ohne gültiges Team. Über SaveData→data gibt es kein Raten wie bei Platin.
+  - **Kampf:** `BattleSetup` (Heap `0x022471F0`, nur während des Kampfs, danach sofort überschrieben – anders als
+    Platins Rest): +0 Kampfart, +4 Stil, +0x12 Zone, **+0x24 party\*[4]** (0 Spieler, 1 Gegner – Kopien vom
+    Kampfbeginn, bekommen am Ende das Ergebnis), +0x34 PlayerInfo\*[4], **+0x70 GameData\*** (Erkennung), +0x98 Orden,
+    +0x9C Flags (`BATTLE_SETUP_FLAG_*`: Angeln, Legendär, Wanderer, dunkles Gras …), +0xA8 Ergebnis, +0xAC gefangener
+    Platz (6 = keiner). Wildes Pokémon hat wie bei Platin die TID/SID des Spielers.
+    Das Kampfsystem legt eigene Team-Kopien an (Kapazität 6, gleiches Format; eine wird beim Auswechseln umsortiert
+    und bekommt dann KP) – **die KP darin laufen nicht live**. **Live-KP stehen in den `BattleMon`s** (0x1F8 Byte,
+    Abstand 0x224, zwei Sätze – Server + Client, immer gleich): +0 `PartyPkm*` (zeigt auf das Pokémon in einer der
+    Kampf-Kopien → Schlüssel), +8 EP, +0xC Art, +0xE KP max, **+0x10 KP**, +0x18 Level, +0x19 monId. Gesehen:
+    Cresselia 64 → 63 nach dem Treffer, Pantimos 0/37 beim K.O. Nach dem Kampf zeigen Reste auf verschwundene
+    Kopien → nur gelten lassen, wenn `PartyPkm*` auf ein gültiges Pokémon gleicher Art zeigt (besser: nur solange ein
+    BattleSetup da ist). Status im Kampf steckt in `conditions[]` (noch nicht ausgewertet).
+  - Nach dem Kampf übernimmt der Spielstand das Ergebnis (Pantimos 0/37) → Tod wie bei Platin aus dem Spielstand.
 
 ## 9. Erkennungslogik (tracker)
 
@@ -956,12 +992,42 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   Status/Level/KP/Werte (bis 0x9B) richtig und glaubhaft, Brief/Sticker (0x9C–0xEB) aber Zufall → jeder Lesevorgang
   „anders“, nie „zweimal gleich“. Liest das Spiel ein Pokémon ständig (Pokétch-Team, Team-Menü), passiert das oft.
   Lösung: Brief/Sticker im Locator immer leer (PokéHub braucht sie nicht).
+- 14.12.2026, **S2/W2-Dumps** von Nico (W2-Run, DE-Random `IRDD`, gespeichert 3:56:23 in Vapydro City, Nico mit
+  Vorspulen): `w2-titel` (Hauptmenü), `w2-spiel` (Vapydro City), `w2-route` (Route 20), `w2-kampf-start` (Angel-/
+  Wasser-Wildkampf gegen Lampi Lv 3, Cresselia 64/64), `w2-kampf-schaden` (63/64), `w2-kampf-ko` (Pantimos K.O.,
+  Auswahl „Nächstes Pokémon“), `w2-nach-kampf` (geflohen, Route 20), `w2-box` (Galapaflos am PC Vapydro in Box 1).
+  Werkzeug `scan5` (Team-Strukturen, Fußzeilen, Decomp-Strukturen) + Node-Suchen im Scratchpad. Ergebnis komplett in
+  8.5 „RAM“. Kurz: ein Live-Spielstand über die SaveData-Struktur (kein Kopien-Raten), Spielzeit/Zone nur in GameData
+  (Spielzeit gefunden als einzige Stelle, die über alle Dumps steigt: 3:57:23 → 4:16:20, schneller als Echtzeit
+  wegen Vorspulen), Live-KP im Kampf in den BattleMons. Trainer-Dumps (`w2-vor-trainer`, `w2-trainer-kampf`,
+  `w2-nach-trainer`) macht Nico später – für Story-Marker (EventWork-Diff, Block 45 bei 0x1FF00) und Kampfart Trainer.
 
 ---
 
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
+- **Stand 14.12.2026, nachts – S2/W2 Phase 4 von 8 (RAM-Forschung) FERTIG** (bis auf Trainer-Dumps, die Nico später
+  macht – Auswertung dann mit `scan5` + Byte-Vergleich des EventWork-Blocks, Anleitung „Testanleitung S2/W2 Phase 4 –
+  Dumps“ Punkt 9). Alle Befunde in **8.5 „RAM“** und Forschungsnotiz 14. Neues Werkzeug `nuzlocke_check
+  …/b2w2-original.json scan5 <dump>`. Committet + gepusht (Desktop, nur Werkzeug + `docs/CLAUDE.md`; Android
+  unverändert, Kern nicht angefasst). **Als Nächstes: Phase 5 von 8 – Live** (neuer Chat, vorher Plan zeigen –
+  größerer Umbau): S2/W2-`GameModule` (`game_b2w2`), Spielstand über SaveData→data statt Kopien-Suche; **Spielzeit und
+  Zone kommen aus GameData**, nicht aus dem Spielstand → `GameModule`/Locator braucht dafür einen Weg (heute liest der
+  Locator die Spielzeit aus dem Trainer-Block der Kopie; „läuft“ = Spielzeit bewegt sich; auf dem Titelbild gibt es
+  keine GameData → nichts läuft → Run startet nicht – gewollt); Kampf: BattleSetup = „Kampf läuft“, Live-KP aus den
+  BattleMons je Schlüssel; Team/Boxen/Fänge/Tode/Verlauf wie Platin; Run-Datei `b2w2-…`; QML „Nur Platin“ weg.
+  Fixtures für Tests: `fixtures/w2-*.bin`. Cresselias kaputter Name (Bekannte Probleme) dabei mitprüfen.
+- **(Vorher) Stand 14.12.2026, abends – S2/W2 Phase 4 von 8 (RAM-Forschung), Teil 1 von 2: Dump-Anleitung gegeben, wartet
+  auf Nicos Dumps** („Testanleitung S2/W2 Phase 4 – Dumps“ unten). Vorher Decomp gelesen (Ergebnis in 8.5: Spielstand
+  liegt als ein Puffer im Datei-Layout im Heap, geladen schon vor dem Titelbild). Dump-Funktion braucht kein
+  Spielmodul (geprüft im Code), melonDS läuft im DS-Modus (`ConsoleType = 0` → 4 MB). Dumps landen als
+  `fixtures/w2-*.bin` (kein Test liest den Ordner als Ganzes → stören Platin nicht). **Teil 2 von 2, wenn sie da
+  sind:** Suche nach PK5-Team-Strukturen (Kapazität 6, Anzahl, 6 × 220), Bereichsanfang = Team − 0x18E00 prüfen
+  (Trainer, Block-CRCs, Fußzeile), mit `nuzlocke_check …/b2w2-original.json sav <dump> <offset>` gegenlesen
+  (Gen 5 mit Offset geht schon), Live-Kopie über die Spielzeit (`w2-spiel` → `w2-route`), Karte (Position-Block
+  0x19500 +0x80 live?), Kampf-Kopien und K.O. (`w2-kampf-*`), Box-Änderung (`w2-box`). Ergebnisse als
+  Forschungsnotiz in 14 und in 8.5. Danach Phase 5 (S2/W2-Modul im Locator).
 - **Stand 14.12.2026 – S2/W2 Phase 3 von 8 (PK5 + Spielstand) FERTIG.** Nicos Test bestanden („Sieht gut aus“): Platin
   wie vorher, Team/Trainerpass im Spiel = unser Leser (Cresselia 15 64/64, Pantimos 13, Dragonir 14, Galapaflos 11,
   Nico, 5876 ₽, Spielerin). Cresselia heißt **auch im Spiel** „퉤?????????“ – das Namensfeld ist wirklich kaputt,
@@ -1512,7 +1578,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   rafaelvcaetano). `master` auf GitHub = `1f0410f7` S2/W2 Phase 3 (Kern-Kopie PK5 + Spielstand, kein Release, 14.12.; davor `03c76bdf` S2/W2 Phase 2 Teil 2 (Kern-Kopie Rechner Gen 5, kein Release, 15.12.; davor `a3560573` Teil 1 (Kern-Kopie mit b2w2-Daten, kein Release, 14.12.; davor `a0d7d22b` S2/W2 Phase 1; `674a284a` Release 0.8.4 Erklärung falsch entwickelt; `54f61267` 0.8.3; `9d26afe4` 0.8.2 Symbol „Spielkarte“; davor 0.8.1 `b2cfda7b`, 0.8.0 `f179d876`), lokal ausgecheckt: `master`. Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `8c090e8d` S2/W2 Phase 3 PK5 + Spielstand (14.12.2026; davor `a80e8cdc` Phase 2 Teil 2 Rechner Gen 5; davor `32484ca9` Teil 1 Daten + Nachschlagen, 14.12.; davor `1edb57a6` S2/W2 Phase 1; `eccf8fae` Erklärung falsch entwickelt; `a7aabe9b` falsch entwickelt; `7c9af8f7` Symbol „Spielkarte“; davor `28808f69` DLL-Skript, 11.12.2026; davor `6fdd915e` App-Symbol, `48e9103b` 8h). **Commit + Push ohne Rückfrage**
+  Auf GitHub bis `b1eba94c` save5-test mit Cresselias kaputtem Namen (14.12.2026; davor `8c090e8d` S2/W2 Phase 3 PK5 + Spielstand; davor `a80e8cdc` Phase 2 Teil 2 Rechner Gen 5; davor `32484ca9` Teil 1 Daten + Nachschlagen, 14.12.; davor `1edb57a6` S2/W2 Phase 1; `eccf8fae` Erklärung falsch entwickelt; `a7aabe9b` falsch entwickelt; `7c9af8f7` Symbol „Spielkarte“; davor `28808f69` DLL-Skript, 11.12.2026; davor `6fdd915e` App-Symbol, `48e9103b` 8h). **Commit + Push ohne Rückfrage**
   (Abschnitt 2, außer Zerstörerischem).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
@@ -1724,7 +1790,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 - Fixtures (`melonDS/fixtures/`, nicht in Git, je 4 MB Main-RAM): `test-phase1.bin` (Testspiel kurz nach dem Laden, 2 Kopien
   A/B), Kampf-Dumps vom 03.12.2026 `IMKAMPF`, `kampf-besiegt`, `kampf-start`, `kampf-schaden` (Rossana 118/158),
   `nach-kampf`, `nach-kampf-spaeter` – benutzt von `locator-test`, `battle-test`, `tracker-test`, `run-test`;
-  `vor-trainer`/`nach-trainer` (06.12., Trainer-Flag, 8.4). Diff-Skript für Dumps war nur im Scratchpad – bei Bedarf neu
+  `vor-trainer`/`nach-trainer` (06.12., Trainer-Flag, 8.4). **S2/W2:** `w2-titel`, `w2-spiel`, `w2-route`,
+  `w2-kampf-start`, `w2-kampf-schaden`, `w2-kampf-ko`, `w2-nach-kampf`, `w2-box` (14.12., Inhalt Forschungsnotiz 14),
+  ansehen mit `nuzlocke_check src/nuzlocke/data/b2w2-original.json scan5 fixtures/w2-…bin`, einen Stand mit
+  `… sav fixtures/w2-box.bin 0x205544` (Offset = SaveData→data − 0x02000000). Diff-Skript für Dumps war nur im Scratchpad – bei Bedarf neu
   (General-Block der Live-Kopie byteweise vergleichen, Adresse per `nuzlocke_check … ram <dump>`).
 - Alle Kern-Prüfungen auf einmal: `build/nuzlocke_check.exe src/nuzlocke/data/pt-original.json <test> …` mit
   `locator-test fixtures/test-phase1.bin`, `battle-test fixtures`, `tracker-test fixtures`, `run-test fixtures`,
@@ -1821,7 +1890,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
      **Teil 2** ✓ Rechner (Fangrate, Schaden) nach Gen-5-Regeln (15.12., getestet)
   3. **PK5 + Spielstand** ✓ (14.12., getestet) – Pokémon-Format Gen 5 + S2/W2-.sav lesen (PKHeX `PK5`, `SAV5B2W2`), braucht Kopie von
      Nicos .sav als Fixture
-  4. **RAM-Forschung** – Nico macht Dumps (Anleitung dann), wo liegt der Spielstand, Kampf-Kopien
+  4. **RAM-Forschung** ✓ (14.12., Befunde 8.5 „RAM“; Trainer-Dumps folgen) – wo liegt der Spielstand, Kampf-Kopien
   5. **Live** – S2/W2-Modul im Locator: Team/Boxen live, Fänge, Tode, Verlauf
   6. **Run-Seite** – Orden, Level-Caps, Story-Kämpfe über Orden
   7. **ROM-Daten** – Random-ROM lesen (Fundorte, Entwicklungen …), Schalter Original | Aus dem Spiel
@@ -1989,6 +2058,22 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     zurückgesetzt, Suchtext blieb) → `page.chooseMove(m)`. Geprüft per Foto + neuem Haken `SHOT_SWITCH` (Victini
     Fangrate → Suche, Kleoparda/Schmarotzer/Evolith → Suche/Suche/„Kein Item“, Victini-Seite → Startseite, Arceus Form
     9 → Normalform), Log ohne QML-Meldungen.
+
+### Testanleitung S2/W2 Phase 4 – Dumps (für Nico, Windows, ≈ 20 min)
+Start: `scripts\start-pokehub-test.cmd` → Datei → ROM öffnen → `testspiel\w2\W2-Run.nds`. Dump = PokéHub →
+Entwickler → RAM-Dump speichern… → Name → Enter (Stand beim Klick, Spiel läuft weiter). Im Spiel speichern nicht nötig.
+1. `w2-titel` – Hauptmenü mit „Weiter“ (noch nicht drücken).
+2. `w2-spiel` – „Weiter“, ≈ 10 s stehen bleiben. Ort merken.
+3. `w2-route` – auf eine andere Karte gehen (Stadt ↔ Route), mind. 1 min nach Dump 2. Ort merken.
+4. `w2-kampf-start` – Wildkampf, sobald das Kampfmenü da ist.
+5. `w2-kampf-schaden` – nach einem Treffer gegen dein Pokémon. KP notieren.
+6. `w2-kampf-ko` – eigenes Pokémon besiegen lassen, dumpen, wenn das Spiel nach dem nächsten fragt. Welches?
+7. `w2-nach-kampf` – Kampf beenden (fliehen/gewinnen), ≈ 5 s warten.
+8. `w2-box` – Pokémon-Center-PC: ein Team-Pokémon in die Box, PC verlassen, dumpen. Welches?
+9. Trainer (Nico fragte nach → empfohlen, spart später eine zweite Runde): `w2-vor-trainer` (vor dem Ansprechen),
+   `w2-trainer-kampf` (im Kampfmenü), `w2-nach-trainer` (nach dem Sieg) – für Story-Marker/Flags und Kampfart
+   Trainer ↔ Wild (Begegnungen).
+Danach melden: Orte (2, 3), KP (5), K.O.-Pokémon (6), Box-Pokémon (8).
 
 ### Testanleitung S2/W2 Phase 3 (für Nico, Windows, ≈ 10 min)
 1. `scripts\start-pokehub-test.cmd` → Platin-Testspiel → „Weiter“ → Strg+P → Team, Boxen, Verlauf: alles wie vorher.

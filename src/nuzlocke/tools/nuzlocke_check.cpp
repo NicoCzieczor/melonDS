@@ -6,6 +6,8 @@
 //   nuzlocke_check <daten.json> types   → Wirkung jedes Angriffstyps gegen jede Typ-Kombination
 //   nuzlocke_check <daten.json> sav <datei.sav | ram.bin offset>   → Trainer, Team, Boxen, Pension als JSON
 //   nuzlocke_check <daten.json> ram <ram.bin>            → Kopien des Spielstands im RAM-Dump, Live-Kopie, Team
+//   nuzlocke_check <b2w2.json> scan5 <ram.bin>           → Forschung S2/W2: Spielstand, GameData, Spielzeit, Zone,
+//                                                          Kampf (BattleSetup, BattleMons), Team-Strukturen
 //   nuzlocke_check <daten.json> locator-test <ram.bin>   → Szenarien für die Auswahl der Live-Kopie (ok/FEHLER)
 //   nuzlocke_check <daten.json> fights-test [<test.sav> [fixtures]]  → Story-Kämpfe: Daten, Marker, Fortschritt, Level-Cap
 //   nuzlocke_check <daten.json> view <name> [<args-json>]   → eine Seiten-Ansicht aus core/hub_views (views::call)
@@ -404,6 +406,230 @@ static int checkRam(const GameData& data, const char* file)
                 boxed += m.has_value();
         out["boxed"] = boxed;
     }
+    std::cout << out.dump(2) << "\n";
+    return 0;
+}
+
+// Forschung S2/W2 (Phase 4): RAM-Dump nach Gen-5-Strukturen absuchen – SaveData/GameData/Kampf über die Strukturen
+// aus dem Decomp (Ergebnisse CLAUDE.md 8.5 „RAM“), Team-Strukturen (Kapazität 6, Anzahl 1–6,
+// 6 × 220 Byte), Spielstand-Bereiche (Fußzeile mit Magic bzw. Team − 0x18E00), einzelne Team-Pokémon außerhalb davon
+// (Kampf-Kopien in anderer Form) und einzelne Box-Pokémon außerhalb der Bereiche.
+static int scanRam5(const GameData& data, const char* file)
+{
+    const std::vector<uint8_t> ram = readFile(file);
+    if (ram.size() < 0x400000)
+    {
+        std::cerr << "Kein 4-MB-Dump: " << file << "\n";
+        return 2;
+    }
+    const size_t n = ram.size();
+    auto u32 = [&](size_t o) { return uint32_t(ram[o]) | uint32_t(ram[o + 1]) << 8 | uint32_t(ram[o + 2]) << 16
+                                      | uint32_t(ram[o + 3]) << 24; };
+    auto speciesName = [&](int s) {
+        return s > 0 && s <= data.speciesCount() ? data.species[size_t(s)].de : std::string("?");
+    };
+    auto monText = [&](const Pokemon& m) {
+        return m.nickname + " (" + speciesName(m.species) + ") Lv" + std::to_string(m.level) + " "
+               + std::to_string(m.hp) + "/" + std::to_string(m.stats[0]) + " " + m.key();
+    };
+    auto ptr = [&](size_t o) -> std::optional<size_t> {   // DS-Zeiger in den Main-RAM → Offset
+        const uint32_t p = u32(o);
+        if (p < MAIN_RAM_BASE || p - MAIN_RAM_BASE >= n)
+            return std::nullopt;
+        return size_t(p - MAIN_RAM_BASE);
+    };
+    nlohmann::json out = {{"file", file}};
+
+    // Strukturen nach Decomp pokebw2 (CLAUDE.md 8.5 „RAM“):
+    //   SaveData (gfl/save/save_backup_system.c): u32 0, 0x26000, 0x26000, Magic, …, +0x30 saveSize, +0x34 data*
+    //   GameData (system/game/game_data.c, 0x318 Byte): +0 SaveControl*, +0x114 Spieler (playerStates[4]: u16 Zone,
+    //     +0x20 PlayerInfo), +0x190 bag* (= data + 0x18400), +0x194 party* (= data + 0x18E00), +0x2F0 PlayTime*
+    //   BattleSetup (system/battle/battle_setup.h): +0 Kampfart, +4 Stil, +0x12 Zone, +0x24 party*[4], +0x70 GameData*,
+    //     +0x98 Orden, +0x9C Flags, +0xA8 Ergebnis, +0xAC gefangener Platz
+    //   BattleMon (battle/battle_pokemon_param.h): +0 PartyPkm*, +0xC Art, +0xE KP max, +0x10 KP, +0x18 Level, +0x19 monId
+    std::optional<size_t> saveData, area, gameData;
+    for (size_t o = 0; o + 0x38 <= n; o += 4)
+        if (u32(o) == 0 && u32(o + 4) == b2w2::AREA_SIZE && u32(o + 8) == b2w2::AREA_SIZE && u32(o + 12) == b2w2::MAGIC
+            && u32(o + 0x30) == b2w2::DATA_SIZE)
+            if (auto d = ptr(o + 0x34); d && *d + b2w2::DATA_SIZE <= n)
+            {
+                saveData = o;
+                area = *d;
+                break;
+            }
+    if (saveData)
+    {
+        out["saveData"] = {{"address", hexAddr(MAIN_RAM_BASE + *saveData)}, {"data", hexAddr(MAIN_RAM_BASE + *area)},
+                           {"count", u32(*saveData + 0x28)}};
+        const uint32_t bag = uint32_t(MAIN_RAM_BASE + *area + 0x18400), party = uint32_t(MAIN_RAM_BASE + *area + 0x18E00);
+        for (size_t o = 0x190; o + 8 <= n; o += 4)
+            if (u32(o) == bag && u32(o + 4) == party)
+            {
+                gameData = o - 0x190;
+                break;
+            }
+    }
+    if (gameData)
+    {
+        const size_t g = *gameData;
+        nlohmann::json j = {{"address", hexAddr(MAIN_RAM_BASE + g)}};
+        if (auto sc = ptr(g); sc && *sc + 0x14 <= n)
+            j["saveControlOk"] = u32(*sc + 0x10) == uint32_t(MAIN_RAM_BASE + *saveData);
+        j["zone"] = int(ram[g + 0x114] | ram[g + 0x115] << 8);
+        j["player"] = decodeGen5String(ram.data() + g + 0x114 + 0x20, 16);
+        if (auto pt = ptr(g + 0x2F0); pt && *pt + 8 <= n)
+            j["playTime"] = std::to_string(ram[*pt] | ram[*pt + 1] << 8) + ":" + std::to_string(ram[*pt + 2]) + ":"
+                            + std::to_string(ram[*pt + 3]);
+        out["gameData"] = j;
+    }
+
+    // Spielstand-Bereiche über die Fußzeile (u32 Zähler, u32 Größe, u32 Magic)
+    std::vector<size_t> areas;
+    out["footers"] = nlohmann::json::array();
+    for (size_t o = 8; o + 4 <= n; o += 4)
+    {
+        if (u32(o) != b2w2::MAGIC || u32(o - 4) != b2w2::DATA_SIZE)
+            continue;
+        const size_t footer = o - 8;
+        nlohmann::json j = {{"footer", hexAddr(MAIN_RAM_BASE + footer)}, {"count", u32(footer)}};
+        if (footer >= b2w2::FOOTER)
+        {
+            const size_t area = footer - b2w2::FOOTER;
+            j["area"] = hexAddr(MAIN_RAM_BASE + area);
+            areas.push_back(area);
+        }
+        out["footers"].push_back(j);
+    }
+
+    // Team-Strukturen
+    struct Party { size_t at; int count, ok; };
+    std::vector<Party> parties;
+    out["parties"] = nlohmann::json::array();
+    for (size_t o = 0; o + 8 + 6 * PK5_PARTY_SIZE <= n; o += 4)
+    {
+        if (u32(o) != 6 || u32(o + 4) < 1 || u32(o + 4) > 6)
+            continue;
+        const int count = int(u32(o + 4));
+        nlohmann::json mons = nlohmann::json::array();
+        int ok = 0;
+        for (int i = 0; i < count; i++)
+        {
+            Pk4Status st;
+            auto m = readPokemon(data, ram.data() + o + 8 + size_t(i) * PK5_PARTY_SIZE, PK5_PARTY_SIZE, &st, true);
+            if (m)
+            {
+                ok++;
+                mons.push_back(monText(*m) + " flags=" + std::to_string(ram[o + 8 + size_t(i) * PK5_PARTY_SIZE + 4]));
+            }
+            else
+                mons.push_back("ungültig (" + std::to_string(int(st)) + ")");
+        }
+        if (ok == 0)
+            continue;
+        parties.push_back({o, count, ok});
+        nlohmann::json j = {{"address", hexAddr(MAIN_RAM_BASE + o)}, {"count", count}, {"valid", ok}, {"mons", mons}};
+        // Liegt davor ein Spielstand-Bereich (Team bei +0x18E00)?
+        if (o >= b2w2::PARTY.offset && o - b2w2::PARTY.offset + b2w2::DATA_SIZE <= n)
+        {
+            const size_t area = o - b2w2::PARTY.offset;
+            const uint8_t* s = ram.data() + area;
+            const TrainerInfo t = readTrainerB2W2(data, s);
+            const SaveContents c = readSaveB2W2(data, s);
+            int boxed = 0;
+            for (const auto& b : c.boxes)
+                for (const auto& m : b.mons)
+                    boxed += m.has_value();
+            const size_t footer = area + b2w2::FOOTER;
+            j["asSave"] = {{"area", hexAddr(MAIN_RAM_BASE + area)}, {"trainer", t.name}, {"tid", t.tid}, {"sid", t.sid},
+                           {"playTime", std::to_string(t.playTime.hours) + ":" + std::to_string(t.playTime.minutes) + ":"
+                                            + std::to_string(t.playTime.seconds)},
+                           {"badges", t.badgeCount}, {"money", t.money}, {"boxed", boxed},
+                           {"badSlots", c.badSlots.size()}, {"magic", u32(footer + 8) == b2w2::MAGIC},
+                           {"footerCount", u32(footer)}, {"currentBox", c.currentBox}};
+        }
+        out["parties"].push_back(j);
+    }
+
+    // Kampf: BattleSetup (zeigt auf GameData, Team 0 ist eine gefundene Team-Struktur) und BattleMons (zeigen auf ein
+    // Pokémon einer gefundenen Team-Struktur, gleiche Art)
+    auto partyAt = [&](size_t o) {
+        for (const Party& p : parties)
+            if (p.at == o)
+                return true;
+        return false;
+    };
+    if (gameData)
+        for (size_t o = 0; o + 0xB0 <= n; o += 4)
+        {
+            if (u32(o + 0x70) != uint32_t(MAIN_RAM_BASE + *gameData))
+                continue;
+            auto p0 = ptr(o + 0x24);
+            if (!p0 || !partyAt(*p0))
+                continue;
+            out["battleSetup"] = {{"address", hexAddr(MAIN_RAM_BASE + o)}, {"type", u32(o)}, {"style", u32(o + 4)},
+                                  {"zone", int(ram[o + 0x12] | ram[o + 0x13] << 8)}, {"badges", int(ram[o + 0x98])},
+                                  {"flags", u32(o + 0x9C)}, {"result", u32(o + 0xA8)}, {"captured", int(ram[o + 0xAC])}};
+            break;
+        }
+    out["battleMons"] = nlohmann::json::array();
+    for (size_t o = 0; o + 0x20 <= n; o += 4)
+    {
+        auto src = ptr(o);
+        if (!src)
+            continue;
+        for (const Party& p : parties)
+        {
+            if (*src < p.at + 8 || *src >= p.at + 8 + size_t(p.count) * PK5_PARTY_SIZE
+                || (*src - p.at - 8) % PK5_PARTY_SIZE != 0)
+                continue;
+            const int species = ram[o + 0xC] | ram[o + 0xD] << 8;
+            const int maxHp = ram[o + 0xE] | ram[o + 0xF] << 8, hp = ram[o + 0x10] | ram[o + 0x11] << 8;
+            auto m = readPokemon(data, ram.data() + *src, PK5_PARTY_SIZE, nullptr, true);
+            if (!m || m->species != species || hp > maxHp || ram[o + 0x18] < 1 || ram[o + 0x18] > 100)
+                continue;
+            out["battleMons"].push_back(hexAddr(MAIN_RAM_BASE + o) + " " + speciesName(species) + " " + std::to_string(hp)
+                                        + "/" + std::to_string(maxHp) + " Lv" + std::to_string(ram[o + 0x18]) + " monId="
+                                        + std::to_string(ram[o + 0x19]) + " " + m->key());
+        }
+    }
+
+    auto inside = [&](size_t o, size_t size) {
+        for (size_t a : areas)
+            if (o >= a && o + size <= a + b2w2::DATA_SIZE)
+                return true;
+        for (const Party& p : parties)
+            if (o >= p.at && o + size <= p.at + 8 + size_t(p.count) * PK5_PARTY_SIZE)
+                return true;
+        return false;
+    };
+
+    // Einzelne Team-Pokémon (220 Byte, glaubhafte Kampfwerte) außerhalb von Bereichen und Team-Strukturen
+    out["looseParty"] = nlohmann::json::array();
+    for (size_t o = 0; o + PK5_PARTY_SIZE <= n; o += 4)
+    {
+        if (inside(o, PK5_PARTY_SIZE) || (ram[o] == 0 && ram[o + 1] == 0 && ram[o + 6] == 0 && ram[o + 7] == 0))
+            continue;
+        Pk4Status st;
+        if (auto m = readPokemon(data, ram.data() + o, PK5_PARTY_SIZE, &st, true))
+            out["looseParty"].push_back(hexAddr(MAIN_RAM_BASE + o) + " " + monText(*m)
+                                        + " flags=" + std::to_string(ram[o + 4]));
+    }
+    // Einzelne Box-Pokémon (136 Byte) außerhalb – nur zählen und die ersten zeigen
+    int looseBox = 0;
+    out["looseBoxFirst"] = nlohmann::json::array();
+    for (size_t o = 0; o + PK4_BOX_SIZE <= n; o += 4)
+    {
+        if (inside(o, PK4_BOX_SIZE) || (ram[o] == 0 && ram[o + 1] == 0 && ram[o + 6] == 0 && ram[o + 7] == 0))
+            continue;
+        Pk4Status st;
+        if (auto m = readPokemon(data, ram.data() + o, PK4_BOX_SIZE, &st))
+        {
+            looseBox++;
+            if (out["looseBoxFirst"].size() < 40)
+                out["looseBoxFirst"].push_back(hexAddr(MAIN_RAM_BASE + o) + " " + monText(*m));
+        }
+    }
+    out["looseBox"] = looseBox;
     std::cout << out.dump(2) << "\n";
     return 0;
 }
@@ -3148,6 +3374,8 @@ int main(int argc, char** argv)
         return checkSave(*data, argv[3], argc >= 5 ? argv[4] : nullptr);
     if (what == "ram" && argc >= 4)
         return checkRam(*data, argv[3]);
+    if (what == "scan5" && argc >= 4)
+        return scanRam5(*data, argv[3]);
     if (what == "locator-test" && argc >= 4)
         return checkLocator(argv[3]);
     if (what == "battle-test" && argc >= 4)
