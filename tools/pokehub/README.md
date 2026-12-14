@@ -51,7 +51,10 @@ Spiels und behält nur deren wilde Pokémon). Quellen: fuddlesworth/pokebw2 (Que
 die **deutsche Weiß-2-ROM** (nur lokal, nie ins Repo) für deutsche Namen und Beschreibungen, PokeAPI-CSV für
 Schlüssel und Formen, Hub für Level-Caps und Typentabelle, `pt-original.json` für Tabellen, die in Gen 4 und 5 gleich
 sind (Eigruppen, Wachstum, EP). `maps` = alle 615 Zonen (Nummer wie im Spiel, `loc` = Ort wie im Fangort-Feld) – für
-den Ort, an dem der Spieler steht bzw. gestorben ist (S2/W2 Phase 5).
+den Ort, an dem der Spieler steht bzw. gestorben ist (S2/W2 Phase 5). `fights` = Story-Kämpfe der Run-Seite (S2/W2 Phase 6):
+Auswahl und Reihenfolge stehen von Hand in `STORY` im Skript, alles andere (Ort, Orden, Höchstlevel, Varianten je
+Starter/Schwierigkeit, Namen) kommt aus den pokebw2-Skripten, Trainerdaten und der ROM. Bereits vorhandener Klon:
+`/res/field/scripts/*.s` in `.git/info/sparse-checkout` ergänzen, dann `git sparse-checkout reapply`.
 
 ```bash
 cd /c/dev/pokehub/cache
@@ -72,6 +75,7 @@ cat > .git/info/sparse-checkout <<'EOF'
 /res/field/places/*.json
 /res/trainers/data/*.json
 /res/trainers/classes/*.json
+/res/field/scripts/*.s
 /src/pml/pml_item.c
 /src/pml/pml_met_data.c
 /include/pml/pml_met_data.h

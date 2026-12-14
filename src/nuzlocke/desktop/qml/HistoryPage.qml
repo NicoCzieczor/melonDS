@@ -106,7 +106,7 @@ Page {
                     Layout.preferredHeight: 64
                     smooth: card.badge          // Orden-Bilder sind groß und glatt, Sprites Pixelgrafik
                     fillMode: Image.PreserveAspectFit
-                    source: card.badge ? Theme.badgeUrl(card.e.badge)
+                    source: card.badge ? (card.e.badgeImage || "")
                           : card.e.species === undefined ? ""
                           : card.e.species === 0 ? Theme.iconUrl("egg") : Theme.spriteUrl(card.e.species)
                     layer.enabled: card.dead

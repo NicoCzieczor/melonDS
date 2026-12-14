@@ -2,7 +2,7 @@
 // Gestaltung „Weg“ (Variante C, Nico 04.12.2026): Kämpfe an einer senkrechten Linie, Orden als große Knoten darauf.
 // Der Weg beginnt immer beim nächsten Kampf („Du bist hier“, Nico); Geschafftes eingeklappt darunter.
 // Friedhof als Gräberfeld mit kleinen Symbolen.
-// Daten: Hub.runPage (Kämpfe aus Hub Bosse/bosses.json, Trainer-Bilder online aus dem Hub-Boss-Planer).
+// Daten: Hub.runPage (Kämpfe aus den Spieldaten, Trainer- und Orden-Bilder als Adresse aus dem Kern).
 import QtQuick
 import QtQuick.Controls.Material
 import QtQuick.Effects
@@ -31,8 +31,9 @@ Page {
     readonly property var goneList: rp.goneList || []
     readonly property string liveState: previewRunPage ? "live" : (Hub.live.state || "none")
 
-    function trainerSprite(c) { return c ? "https://nicoczieczor.github.io/Pokemon-Hub/Bosse/sprites/" + c.toLowerCase() + ".png" : "" }
     function fightTitle(f) { return f ? f.kind + " " + f.name : "" }
+    // Ort, bei Mehrfachkämpfen mit dem Partner an der Seite des Spielers (S2/W2: Rivale in Tessera)
+    function fightPlace(f) { return f ? (f.place || "") + (f.partner ? " · mit " + f.partner : "") : "" }
 
     Flickable {
         anchors.fill: parent
@@ -247,7 +248,7 @@ Page {
                     anchors.centerIn: parent
                     width: 28; height: 28
                     fillMode: Image.PreserveAspectFit
-                    source: ps.gym ? Theme.badgeUrl(ps.f.badge) : ""
+                    source: ps.gym ? (ps.f.badgeImage || "") : ""
                     layer.enabled: !ps.done
                     layer.effect: MultiEffect { saturation: -1.0; brightness: -0.4 }
                 }
@@ -268,7 +269,7 @@ Page {
                 width: parent.width - 16
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 8
-                Portrait { cls: ps.f.cls || ""; grey: ps.done }
+                Portrait { url: ps.f.sprite || ""; grey: ps.done }
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 0
@@ -290,7 +291,7 @@ Page {
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: (ps.f.place || "") + " · bis Lv " + (ps.f.ace || 0)
+                        text: page.fightPlace(ps.f) + " · bis Lv " + (ps.f.ace || 0)
                         font.pixelSize: 11
                         color: Theme.muted
                         wrapMode: Text.WordWrap
@@ -325,7 +326,7 @@ Page {
 
     // Trainer-Bild als Ausschnitt in Originalgröße (Kopf und Oberkörper) – Pixelgrafik bleibt scharf
     component Portrait: Item {
-        property string cls
+        property string url
         property bool grey: false
         implicitWidth: 48
         implicitHeight: 48
@@ -336,7 +337,7 @@ Page {
             width: 80
             height: 80
             smooth: false
-            source: page.trainerSprite(parent.cls)
+            source: parent.url
             layer.enabled: parent.grey
             layer.effect: MultiEffect { saturation: -1.0; brightness: -0.15 }
         }
@@ -385,7 +386,7 @@ Page {
                     Layout.preferredHeight: 80
                     visible: page.next !== null
                     smooth: false
-                    source: page.next ? page.trainerSprite(page.next.cls) : ""
+                    source: page.next ? (page.next.sprite || "") : ""
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -409,7 +410,7 @@ Page {
                     Label {
                         Layout.fillWidth: true
                         visible: page.next !== null
-                        text: page.next ? page.next.place + " · Gegner bis Lv " + page.next.ace : ""
+                        text: page.next ? page.fightPlace(page.next) + " · Gegner bis Lv " + page.next.ace : ""
                         font.pixelSize: 12
                         color: Theme.muted
                         wrapMode: Text.WordWrap
@@ -454,7 +455,7 @@ Page {
                         Layout.preferredWidth: 32
                         Layout.preferredHeight: 32
                         fillMode: Image.PreserveAspectFit
-                        source: Theme.badgeUrl(modelData.bit)
+                        source: modelData.image || ""
                         layer.enabled: !modelData.earned
                         layer.effect: MultiEffect { saturation: -1.0; brightness: -0.4 }
                     }

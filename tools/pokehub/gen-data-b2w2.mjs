@@ -633,6 +633,7 @@ for (const a of abilities) if (a && a.descDe.includes('{}')) warn(`Fähigkeit ${
 
 // ── Level-Caps (Hub Duo/level-caps.js „schwarz2-weiss2“), deutsche Namen aus der ROM (Trainernamen) ───────────────
 // Nächster Cap im Spiel = Eintrag Nr. „Anzahl Orden“ (die Arenen in S2/W2 sind fest in dieser Reihenfolge).
+// Reihenfolge und Typen vom Hub; der Wert selbst = Höchstlevel des Kampfs im Spiel (unten bei den Story-Kämpfen ersetzt).
 const capCtx = { document: { addEventListener() {}, getElementById() { return null; } }, window: {},
   localStorage: { getItem() { return null; }, setItem() {} } };
 vm.createContext(capCtx);
@@ -648,6 +649,183 @@ const levelCaps = capCtx.LEVEL_CAPS['schwarz2-weiss2'].entries.map((e, i) => {
 });
 if (levelCaps.length !== 13) warn(`${levelCaps.length} Level-Caps statt 13`);
 
+// ── Story-Kämpfe (Run-Seite, S2/W2 Phase 6) ──────────────────────────────────────────────────────────────────────
+// Auswahl und Reihenfolge von Hand (wie Hub Bosse/bosses.json „story“ bei Platin): Rivale, Achromas, Violaceus,
+// Schatten-Triade, G-Cis, Arenen, Top Vier, Champion – keine Rüpel, nichts aus dem Nachspiel. Reihenfolge aus den
+// pokebw2-Skripten (res/field/scripts): Ranch-Kampf vor Cheren (Lv 8), Achromas Route 4 nach Burgh, Rivale in Ondula
+// nach Panaero, Violaceus in Wellenheim davor (Lv 44), Schatten-Triade in Twindrake City nach Lysander (der
+// Meeresgrotten-Skript fragt ihren Stand ab), Violaceus im vereisten Twindrake City nach Marlon (Skript prüft den
+// Wellenorden), dann Riesenkluft (Fregatte: Achromas, G-Cis), Siegesstraße, Liga. Alles Weitere generiert und geprüft:
+//  - trainers = alle Varianten des Kampfs (Rivale je Starter, Arenen/Liga je Schwierigkeit – Rückkämpfe nicht);
+//    Mehrfachkampf (Partner Rivale): die Gegner aus demselben Aufruf kommen dazu (ids, Höchstlevel)
+//  - Ort = Ortsname der Zone, deren Skript den Kampf startet; Orden-Bit = TrainerCardAddBadge im selben Skript
+//  - Namen und Klassen deutsch aus der ROM, englisch aus pokebw2
+//  - „geschafft“: Arenen über den Orden, Top Vier über die Liga-Flags (das Spiel löscht sie beim Betreten der Liga,
+//    nach einer Niederlage geht es wieder bei der ersten los – wie Platin), Champion über „Spiel durchgespielt“,
+//    erster Rivale = Team vorhanden (Kampf direkt nach der Starter-Wahl). Alle anderen vorerst über die Orden
+//    (alles vor der letzten geschafften Arena gilt als geschafft); genaue Marker später.
+//  - sprite = Trainer-Bild bei Pokémon Showdown (Gen-5-Kampfbilder, 80 × 80 wie die Hub-Bilder von Platin)
+const TRAINER_CLASSES = enumList('trainer_classes.txt');
+const FLAGS = enumList('flags.txt');
+const classNamesDe = bank('TEXT_BANK_TRAINER_CLASS_NAMES');
+const STORY = [
+  { key: 'RIVAL_ASPERTIA_CITY', t: ['TRAINER_RIVAL', 'TRAINER_RIVAL_2', 'TRAINER_RIVAL_3'], done: 'party', sprite: 'hugh' },
+  { key: 'RIVAL_FLOCCESY_RANCH', t: ['TRAINER_RIVAL_4', 'TRAINER_RIVAL_5', 'TRAINER_RIVAL_6'], sprite: 'hugh' },
+  { key: 'LEADER_CHEREN', t: ['TRAINER_LEADER_CHEREN', 'TRAINER_LEADER_CHEREN_2'], sprite: 'cheren-gen5bw2' },
+  { key: 'LEADER_ROXIE', t: ['TRAINER_LEADER_ROXIE', 'TRAINER_LEADER_ROXIE_2'], sprite: 'roxie' },
+  { key: 'LEADER_BURGH', t: ['TRAINER_LEADER_BURGH', 'TRAINER_LEADER_BURGH_2'], sprite: 'burgh' },
+  { key: 'COLRESS_ROUTE_4', t: ['TRAINER_COLRESS'], sprite: 'colress' },
+  { key: 'LEADER_ELESA', t: ['TRAINER_LEADER_ELESA', 'TRAINER_LEADER_ELESA_2'], sprite: 'elesa-gen5bw2' },
+  { key: 'LEADER_CLAY', t: ['TRAINER_LEADER_CLAY', 'TRAINER_LEADER_CLAY_2'], sprite: 'clay' },
+  { key: 'LEADER_SKYLA', t: ['TRAINER_LEADER_SKYLA', 'TRAINER_LEADER_SKYLA_2'], sprite: 'skyla' },
+  { key: 'RIVAL_UNDELLA_TOWN', t: ['TRAINER_RIVAL_10', 'TRAINER_RIVAL_11', 'TRAINER_RIVAL_12'], sprite: 'hugh' },
+  { key: 'ZINZOLIN_LACUNOSA_TOWN', t: ['TRAINER_TEAM_PLASMA_ZINZOLIN_4'], sprite: 'zinzolin' },
+  { key: 'LEADER_DRAYDEN', t: ['TRAINER_LEADER_DRAYDEN', 'TRAINER_LEADER_DRAYDEN_2'], sprite: 'drayden' },
+  { key: 'SHADOW_OPELUCID_CITY', t: ['TRAINER_TEAM_PLASMA_SHADOW_4'], sprite: 'shadowtriad' },
+  { key: 'LEADER_MARLON', t: ['TRAINER_LEADER_MARLON', 'TRAINER_LEADER_MARLON_2'], sprite: 'marlon' },
+  { key: 'ZINZOLIN_OPELUCID_CITY', t: ['TRAINER_TEAM_PLASMA_ZINZOLIN_3'], sprite: 'zinzolin' },
+  { key: 'COLRESS_PLASMA_FRIGATE', t: ['TRAINER_TEAM_PLASMA_COLRESS'], sprite: 'colress' },
+  { key: 'GHETSIS_GIANT_CHASM', t: ['TRAINER_TEAM_PLASMA_GHETSIS'], sprite: 'ghetsis' },
+  { key: 'RIVAL_VICTORY_ROAD', t: ['TRAINER_RIVAL_16', 'TRAINER_RIVAL_17', 'TRAINER_RIVAL_18'], sprite: 'hugh' },
+  { key: 'ELITE_FOUR_SHAUNTAL', t: ['TRAINER_ELITE_FOUR_SHAUNTAL', 'TRAINER_ELITE_FOUR_SHAUNTAL_3'],
+    done: 'EVENT_FLAG_POKEMON_LEAGUE_BEAT_SHAUNTAL', sprite: 'shauntal' },
+  { key: 'ELITE_FOUR_GRIMSLEY', t: ['TRAINER_ELITE_FOUR_GRIMSLEY', 'TRAINER_ELITE_FOUR_GRIMSLEY_3'],
+    done: 'EVENT_FLAG_POKEMON_LEAGUE_BEAT_GRIMSLEY', sprite: 'grimsley' },
+  { key: 'ELITE_FOUR_CAITLIN', t: ['TRAINER_ELITE_FOUR_CAITLIN', 'TRAINER_ELITE_FOUR_CAITLIN_3'],
+    done: 'EVENT_FLAG_POKEMON_LEAGUE_BEAT_CAITLIN', sprite: 'caitlin' },
+  { key: 'ELITE_FOUR_MARSHAL', t: ['TRAINER_ELITE_FOUR_MARSHAL', 'TRAINER_ELITE_FOUR_MARSHAL_3'],
+    done: 'EVENT_FLAG_POKEMON_LEAGUE_BEAT_MARSHAL', sprite: 'marshal' },
+  { key: 'CHAMPION_IRIS', t: ['TRAINER_CHAMPION_IRIS', 'TRAINER_CHAMPION_IRIS_3'], done: 'EVENT_FLAG_GAME_CLEARED',
+    sprite: 'iris-gen5bw2' },
+];
+// Flags/Variablen, die der Kern fest kennt (core/save_b2w2.h): „Spiel durchgespielt“
+if (FLAGS.id.EVENT_FLAG_GAME_CLEARED !== 0x960)
+  warn(`flags.txt: EVENT_FLAG_GAME_CLEARED = ${FLAGS.id.EVENT_FLAG_GAME_CLEARED}, erwartet 0x960 (core/save_b2w2.h)`);
+
+// Alle Kämpfe aus den Skripten: Trainer → [{ script, foes (Gegner desselben Aufrufs) }], Skript → Orden
+const trainerConst = (a) => /^\d+$/.test(a) ? TRAINERS.list[Number(a)] : a;
+const battleCalls = new Map(), badgeOfScript = new Map();
+const scriptDir = path.join(BW2, 'res', 'field', 'scripts');
+if (!fs.existsSync(scriptDir)) throw new Error('pokebw2 res/field/scripts fehlt (sparse-checkout, tools/pokehub/README.md)');
+for (const file of fs.readdirSync(scriptDir).filter(f => f.endsWith('.s'))) {
+  const script = file.slice(0, -2);
+  for (const l of fs.readFileSync(path.join(scriptDir, file), 'utf8').split(/\r?\n/)) {
+    let m = l.match(/^\s*CallTrainerBattle\s+(\w+)/);
+    if (m) { const k = trainerConst(m[1]); (battleCalls.get(k) || battleCalls.set(k, []).get(k)).push({ script, foes: [k] }); }
+    m = l.match(/^\s*CallTrainerMultiBattle\s+(\w+),\s*(\w+),\s*(\w+)/);
+    if (m) {
+      const foes = [trainerConst(m[2]), trainerConst(m[3])];   // erstes Argument = Partner an der Seite des Spielers
+      for (const k of foes) (battleCalls.get(k) || battleCalls.set(k, []).get(k)).push({ script, foes, partner: trainerConst(m[1]) });
+    }
+    m = l.match(/^\s*TrainerCardAddBadge\s+(\d+)/);
+    if (m) (badgeOfScript.get(script) || badgeOfScript.set(script, new Set()).get(script)).add(Number(m[1]));
+  }
+}
+// Skript → Ort (Ortsname der Zonen, die es benutzen)
+const placeOfScript = new Map();
+for (const k of ZONES.list) {
+  if (!k) continue;
+  const file = path.join(BW2, 'res', 'field', 'zones', lower(k, 'ZONE_') + '.json');
+  if (!fs.existsSync(file)) continue;
+  const zone = readJson(file);
+  if (!zone.scripts || !zone.scripts.startsWith('SCRIPTS_')) continue;
+  const s = lower(zone.scripts, 'SCRIPTS_'), place = PLACES.id[zone.place];
+  if (place === undefined) continue;
+  (placeOfScript.get(s) || placeOfScript.set(s, new Set()).get(s)).add(place);
+}
+const trainerFile = (k) => {
+  const file = path.join(BW2, 'res', 'trainers', 'data', lower(k, 'TRAINER_') + '.json');
+  if (!fs.existsSync(file)) throw new Error(`Trainer ${k}: ${file} fehlt`);
+  return readJson(file);
+};
+const trainerNamesDe = trainerNames;
+// Den Rivalen benennt man im Spiel selbst (Spielstand) – Platzhalter ist sein Vorschlagsname aus dem Spielstart
+// (Text nach „wie er heißt?“), Klasse wie bei Platin „Rivale“. ⒆⒇ = „PKMN“ in der Gen-5-Schrift.
+const gameStart = bank('TEXT_BANK_GAME_START');
+const rivalDefault = gameStart[25];
+if (!/^[A-ZÄÖÜ][a-zäöüß]+$/.test(rivalDefault || '') || !/heißt/.test(gameStart[24] || ''))
+  warn(`Vorschlagsname des Rivalen nicht gefunden (TEXT_BANK_GAME_START 25 = ${JSON.stringify(rivalDefault)})`);
+const pkmn = (s) => (s || '').replace('⒆⒇', 'Pokémon');
+const caps = [];   // Level-Caps, die vom Hub abweichen (Wert aus dem Spiel genommen)
+const fights = STORY.map(s => {
+  const main = trainerFile(s.t[0]);
+  const ids = [], aces = [], scripts = new Set();
+  let partner = '';
+  for (const k of s.t) {
+    if (TRAINERS.id[k] === undefined) { warn(`Kampf ${s.key}: ${k} nicht in trainers.txt`); continue; }
+    const calls = battleCalls.get(k) || [];
+    if (!calls.length) warn(`Kampf ${s.key}: ${k} wird in keinem Skript gerufen`);
+    let ace = 0;
+    for (const c of calls) {
+      scripts.add(c.script);
+      if (c.partner) partner = c.partner;
+      for (const f of c.foes) {
+        if (!ids.includes(TRAINERS.id[f])) ids.push(TRAINERS.id[f]);
+        ace = Math.max(ace, ...trainerFile(f).party.map(p => p.level));
+      }
+    }
+    if (trainerFile(k).class !== main.class) warn(`Kampf ${s.key}: ${k} hat eine andere Klasse als ${s.t[0]}`);
+    aces.push(ace);
+  }
+  if (new Set(aces).size > 1) warn(`Kampf ${s.key}: Höchstlevel je Variante verschieden (${aces.join('/')}) – nehme das höchste`);
+  const places = new Set([...scripts].flatMap(sc => [...(placeOfScript.get(sc) || [])]));
+  if (places.size !== 1) warn(`Kampf ${s.key}: ${places.size} Orte (${[...scripts].join(', ')})`);
+  const loc = [...places][0] || 0;
+  const cls = lower(main.class, 'TRAINER_CLASS_').toUpperCase();
+  const classId = TRAINER_CLASSES.id[main.class];
+  const clsFile = path.join(BW2, 'res', 'trainers', 'classes', lower(main.class, 'TRAINER_CLASS_') + '.json');
+  const rival = cls === 'PKMN_TRAINER_RIVAL';
+  const out = {
+    key: s.key, cls,
+    kind: rival ? { de: 'Rivale', en: 'Rival' }
+      : { de: pkmn(classNamesDe[classId]), en: pkmn(fs.existsSync(clsFile) ? readJson(clsFile).name : '') },
+    name: rival ? { de: rivalDefault, en: 'Hugh' } : { de: trainerNamesDe[TRAINERS.id[s.t[0]]] || main.name, en: main.name },
+    place: { de: metLocations['0'][loc]?.de || '', en: metLocations['0'][loc]?.en || '' },
+    rival,
+    ids, ace: Math.max(...aces), cap: -1, badge: -1, sprite: s.sprite,
+  };
+  // Mehrfachkampf mit Partner (bisher nur der Rivale) – die Seite schreibt „mit <Name>“
+  if (partner) {
+    if (!/^TRAINER_RIVAL/.test(partner)) warn(`Kampf ${s.key}: Partner ${partner} ist nicht der Rivale`);
+    out.partnerRival = true;
+  }
+  if (!out.kind.de) warn(`Kampf ${s.key}: Klasse ${main.class} ohne deutschen Namen`);
+  if (/^(LEADER|ELITE_FOUR|CHAMPION)/.test(cls)) {
+    const capNo = levelCaps.findIndex(c => c.en.replace(/^Champion /, '') === main.name);
+    if (capNo < 0) warn(`Kampf ${s.key}: kein Level-Cap für ${main.name}`);
+    else {
+      out.cap = capNo;
+      // Cap = Höchstlevel im Spiel (Nico 14.12.2026: „nimm das, was tatsächlich im Spiel so ist“ – der Hub hat für die
+      // Top Vier 56, im Spiel ist das Ass Lv 58). Abweichungen vom Hub nur melden.
+      if (levelCaps[capNo].cap !== out.ace) {
+        caps.push(`${levelCaps[capNo].de} ${levelCaps[capNo].cap} → ${out.ace}`);
+        levelCaps[capNo].cap = out.ace;
+      }
+    }
+  }
+  if (cls.startsWith('LEADER_')) {
+    const bits = new Set([...scripts].flatMap(sc => [...(badgeOfScript.get(sc) || [])]));
+    if (bits.size !== 1) warn(`Kampf ${s.key}: ${bits.size} Orden im Skript (${[...scripts].join(', ')})`);
+    out.badge = [...bits][0] ?? -1;
+  }
+  if (out.badge >= 0) out.done = { kind: 'badge', id: out.badge };
+  else if (s.done === 'party') out.done = { kind: 'party' };
+  else if (s.done) {
+    if (!(s.done in FLAGS.id)) warn(`Kampf ${s.key}: ${s.done} nicht in flags.txt`);
+    out.done = { kind: 'flag', id: FLAGS.id[s.done] };
+  } else out.done = { kind: 'none' };
+  return out;
+});
+{
+  const gyms = fights.filter(f => f.badge >= 0);
+  if (gyms.map(f => f.badge).join() !== '0,1,2,3,4,5,6,7') warn(`Orden-Bits der Arenen: ${gyms.map(f => f.badge).join()} (erwartet 0–7 der Reihe nach)`);
+  const capFights = fights.filter(f => f.cap >= 0).map(f => f.cap);
+  if (capFights.join() !== levelCaps.map((c, i) => i).join()) warn(`Cap-Kämpfe ${capFights.join()} ≠ Level-Caps 0–${levelCaps.length - 1}`);
+}
+// Orden-Bilder je Bit (PokeAPI sprites/badges, an den Bildern bestimmt: 33 Trio … 42 Wellen; 40 = Eisorden aus S/W)
+const badgeImages = [34, 35, 36, 37, 38, 39, 41, 42]
+  .map(n => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/${n}.png`);
+
 // ── Schreiben (ein Eintrag pro Zeile, damit Änderungen in Git lesbar bleiben) ─
 const data = {
   format: 1,
@@ -660,10 +838,13 @@ const data = {
   evoPlaces: { level_magnetic_field: 'Lv.-Up in der Elektrolithhöhle', level_moss_rock: 'Lv.-Up am Moosfelsen (Ewigenwald)',
     level_ice_rock: 'Lv.-Up am Eisfelsen (Wendelberg)' },
   generatedBy: 'tools/pokehub/gen-data-b2w2.mjs',
+  // Bilder für die Run-Seite: Trainer = trainerSprites + fights[].sprite + „.png“, Orden je Bit
+  trainerSprites: 'https://play.pokemonshowdown.com/sprites/trainers/',
+  badgeImages,
   types, typeChart, eggGroups, growthRates, expTables, natures, machines, items, abilities, moves, locations,
-  metLocations, maps, levelCaps, species,
+  metLocations, maps, levelCaps, fights, species,
 };
-const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'items', 'abilities', 'moves', 'locations', 'maps', 'levelCaps', 'species']);
+const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'items', 'abilities', 'moves', 'locations', 'maps', 'levelCaps', 'fights', 'species']);
 const list = (v, indent) => `[\n${v.map(x => indent + JSON.stringify(x)).join(',\n')}\n${indent.slice(2)}]`;
 const body = Object.entries(data).map(([k, v]) => {
   if (listKeys.has(k)) return `  ${JSON.stringify(k)}: ${list(v, '    ')}`;
@@ -678,7 +859,8 @@ console.log(`Geschrieben: ${OUT} (${(fs.statSync(OUT).size / 1024).toFixed(0)} K
 console.log(`  ${species.length - 1} Pokémon (${species.filter(s => s && s.forms).length} mit Formen), ${moves.length - 1} Attacken, ${abilities.length - 1} Fähigkeiten, ${machines.length} TM/VM, ${types.length} Typen, ${items.length} Items`);
 console.log(`  ${locations.length} Orte mit wilden Pokémon (${tablesUsed.size} Tabellen), ${wildCount} Fundort-Einträge, ${species.filter(s => s && s.wild).length} Pokémon wild anzutreffen`);
 console.log(`  ${maps.length} Zonen (${maps.filter(m => m.loc).length} mit Ortsname, ${maps.filter(m => m.wild).length} mit wilden Pokémon)`);
-console.log(`  ${femaleSprites.size} mit Weibchen-Sprite, ${levelCaps.length} Level-Caps, Platin-Gegenprobe ${ptSame}/493 gleich`);
+console.log(`  ${femaleSprites.size} mit Weibchen-Sprite, ${levelCaps.length} Level-Caps, ${fights.length} Story-Kämpfe, Platin-Gegenprobe ${ptSame}/493 gleich`);
+if (caps.length) console.log(`  Level-Caps aus dem Spiel statt Hub: ${caps.join(', ')}`);
 if (warnings.length) {
   console.log(`\n${warnings.length} Hinweise:`);
   for (const w of warnings) console.log('  - ' + w);

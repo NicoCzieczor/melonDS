@@ -634,6 +634,7 @@ const fights = bosses.story.map(f => {
     ids: ids.map(([, id]) => id),
     ace: Math.max(...aces),
     cap: -1, badge: -1,
+    sprite: t.c.toLowerCase(),   // Trainer-Bild im Hub-Boss-Planer (trainerSprites unten)
   };
   if (/^(LEADER|ELITE_FOUR|CHAMPION)_/.test(t.c)) {
     const c = levelCaps[capNo];
@@ -657,6 +658,10 @@ const data = {
   game: 'platinum',           // Schlüssel wie in src/nuzlocke/core/games.cpp
   gameName: 'Platin',
   generatedBy: 'tools/pokehub/gen-data-pt.mjs',
+  // Bilder für die Run-Seite: Trainer = trainerSprites + fights[].sprite + „.png“ (Hub Bosse/sprites), Orden je Bit
+  // (PokeAPI sprites/badges 25 Kohle … 32 Leuchtfeuer, gleiche Reihenfolge wie die Bits im Spielstand)
+  trainerSprites: 'https://nicoczieczor.github.io/Pokemon-Hub/Bosse/sprites/',
+  badgeImages: Array.from({ length: 8 }, (_, bit) => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/${25 + bit}.png`),
   types, typeChart, eggGroups, growthRates, expTables, natures, machines, tutors, items, abilities, moves, locations,
   chars, metLocations, maps, routes, placeAnchors, levelCaps, fights, species,
 };

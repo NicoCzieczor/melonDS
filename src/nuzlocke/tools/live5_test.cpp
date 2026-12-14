@@ -135,6 +135,13 @@ int checkLive5(const GameData& data, const char* dir, const char* savFile)
     expect(loc.status().ticking && loc.runSave() && loc.status().playTime == 3 * 3600 + 57 * 60 + 23,
            "Weiter: Spielzeit aus GameData läuft (3:57:23) → Run zählt");
     expect(c.map == 448 && here && here->de == "Vapydro City", "Ort: Zone 448 = " + (here ? here->de : std::string("?")));
+    // Story-Kämpfe aus dem Live-Stand (Orden + Skript-Flags im RAM, S2/W2 Phase 6): wie in der .sav
+    {
+        std::string done;
+        for (bool b : c.fightsDone) done += b ? '1' : '0';
+        expect(done == "11100000000000000000000" && !c.trainer.gameClear && c.trainer.rival == "Melvin",
+               "Live: Rivale, Dausing-Hof, Cheren geschafft, nicht durchgespielt, Rivale Melvin");
+    }
 
     s = read("route");
     keepRun();

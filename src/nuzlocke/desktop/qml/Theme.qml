@@ -79,11 +79,7 @@ QtObject {
         return "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-vii/icons/"
              + name + ".png"
     }
-    // Orden-Bilder (PokeAPI sprites/badges): Sinnoh = 25 … 32 in Orden-Reihenfolge des Spiels (pret generated/badges.txt:
-    // 0 Kohle, 1 Wald, 2 Kumpel, 3 Sumpf, 4 Relikt, 5 Mine, 6 Eiszapfen, 7 Leucht – gegen die Bilder geprüft)
-    function badgeUrl(bit) {
-        return bit >= 0 && bit < 8 ? "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/" + (25 + bit) + ".png" : ""
-    }
+    // Orden- und Trainer-Bilder kommen als Adresse aus dem Kern (je Spiel, GameData::badgeImage/trainerImage)
     // Item-Bilder (Bälle …) von PokeAPI, Name wie „poke-ball“
     function itemSpriteUrl(key) {
         return key ? "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/" + key + ".png" : ""

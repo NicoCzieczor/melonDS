@@ -2963,6 +2963,67 @@ static int checkSave5(const GameData& data, const char* savFile)
                && s.badSlots.empty(),
            "24 Boxen (leer, „BOX 1“), aktuelle Box 2, Pension leer, nichts kaputt");
 
+    // Skript-Flags/-Variablen (EventWork, S2/W2 Phase 6) an Nicos Stand: genau die drei besuchten Orte „angekommen“,
+    // Variablen der Geschichte bis Vapydro City (Nummern aus pokebw2 generated/flags.txt, vars.txt)
+    {
+        const uint8_t* sv = f->save.data();
+        expect(readFlagB2W2(sv, 0x6A) && readFlagB2W2(sv, 0x961) && readFlagB2W2(sv, 0x962) && readFlagB2W2(sv, 0x9B8)
+                   && readFlagB2W2(sv, 0x9B9) && readFlagB2W2(sv, 0x9BB) && !readFlagB2W2(sv, 0x9BA)
+                   && !readFlagB2W2(sv, 0x9BC) && !readFlagB2W2(sv, b2w2::FLAG_GAME_CLEARED) && !t.gameClear,
+               "Flags: Turbotreter, Menü Pokémon/Pokédex, angekommen Eventura/Vapydro/Dausing (nicht Abidaya/Ondula), "
+               "nicht durchgespielt");
+        expect(readVarB2W2(sv, 0x4030) == 2 && readVarB2W2(sv, 0x40A7) == 5 && readVarB2W2(sv, 0x40AC) == 2
+                   && readVarB2W2(sv, 0x40B3) == 0 && readVarB2W2(sv, 0x3FFF) == 0 && !readFlagB2W2(sv, 0),
+               "Variablen: Starter 2, Dausing-Hof 5, Vapydro City 2, Kanalisation 0; außerhalb 0");
+    }
+    // Story-Kämpfe: Daten, Fortschritt aus Orden/Liga-Flags/„durchgespielt“, Run-Seite
+    {
+        expect(data.fights.size() == 23 && data.fights[0].done.kind == StoryMarker::Party && data.fights[2].badge == 0
+                   && data.fights[2].cap == 0 && data.fights[13].badge == 7 && data.fights[13].cap == 7
+                   && data.fights[18].done.kind == StoryMarker::Flag && data.fights[18].done.id == 0x967
+                   && data.fights[22].cap == 12
+                   && data.levelCaps[8].cap == 58 && data.levelCaps[12].cap == 59 && data.fights[22].done.kind == StoryMarker::Flag
+                   && data.fights[22].done.id == b2w2::FLAG_GAME_CLEARED && data.fights[10].partnerRival
+                   && data.trainerImage(data.fights[2]) == "https://play.pokemonshowdown.com/sprites/trainers/cheren-gen5bw2.png"
+                   && data.badgeImage(6).find("/badges/41.png") != std::string::npos,
+               "Daten: 23 Kämpfe, Rivale 1 = Team, Cheren Orden 0/Cap 0, Benson Orden 7, Anissa Flag 0x967/Cap 58 (Spiel), Lilia "
+               "„durchgespielt“/Cap 12, Tessera mit Rivale, Bilder");
+        auto doneList = [](const std::vector<bool>& d) {
+            std::string out;
+            for (bool b : d) out += b ? '1' : '0';
+            return out;
+        };
+        expect(doneList(s.fightsDone) == "11100000000000000000000" && nextFight(s.fightsDone) == 3
+                   && capFrom(data, 3) && capFrom(data, 3)->cap == 18,
+               "Nicos Stand: Rivale, Dausing-Hof (vor Cheren, über den Orden), Cheren → nächster Kampf Mica, Cap 18");
+        std::vector<uint8_t> b = f->save;
+        b[b2w2::BADGES] = 0x7F;   // sieben Orden bis Lysander
+        const SaveContents s7 = readSaveB2W2(data, b.data());
+        expect(doneList(s7.fightsDone) == "11111111111100000000000" && nextFight(s7.fightsDone) == 12,
+               "7 Orden: alles bis Lysander geschafft (auch Rivale/Achromas/Violaceus dazwischen), nächster Finstertyp");
+        b[b2w2::EVENT_FLAGS + 0x967 / 8] |= 1 << (0x967 % 8);   // Anissa besiegt (Liga-Flag)
+        expect(doneList(readSaveB2W2(data, b.data()).fightsDone) == "11111111111100000010000",
+               "Liga-Flag Anissa → nur sie geschafft (außer der Reihe)");
+        b[b2w2::EVENT_FLAGS + b2w2::FLAG_GAME_CLEARED / 8] |= 1 << (b2w2::FLAG_GAME_CLEARED % 8);
+        const SaveContents sc = readSaveB2W2(data, b.data());
+        expect(sc.trainer.gameClear && doneList(sc.fightsDone) == std::string(23, '1'),
+               "„Spiel durchgespielt“ → alle Kämpfe geschafft");
+
+        const views::json rp = views::runPage(data, nullptr, &s);
+        const views::json& fs = rp["fights"];
+        expect(rp["next"] == 3 && rp["capLevel"] == 18 && rp["doneCount"] == 3 && fs.size() == 23
+                   && fs[0]["name"] == "Melvin" && fs[0]["kind"] == "Rivale"
+                   && fs[0]["sprite"] == "https://play.pokemonshowdown.com/sprites/trainers/hugh.png"
+                   && fs[10]["partner"] == "Melvin" && fs[10]["name"] == "Violaceus" && fs[10]["place"] == "Tessera"
+                   && !fs[11].contains("partner") && fs[3]["badgeImage"] == data.badgeImage(1)
+                   && rp["badges"].size() == 8 && rp["badges"][0]["earned"] == true && rp["badges"][1]["earned"] == false
+                   && rp["badges"][7]["image"] == data.badgeImage(7),
+               "Run-Seite: Rivale heißt wie im Spielstand (Melvin), auch als Partner in Tessera; Bilder; Orden 1 von 8");
+        const views::json rpNoSave = views::runPage(data, nullptr, nullptr);
+        expect(rpNoSave["fights"][0]["name"] == "Matisse" && rpNoSave["fights"][10]["partner"] == "Matisse",
+               "ohne Spielstand: Vorschlagsname Matisse");
+    }
+
     // Team-Eintrag (220 Byte): entschlüsseln und wieder verschlüsseln ergibt die Bytes aus der Datei
     {
         const uint8_t* raw = f->save.data() + b2w2::PARTY_MONS;

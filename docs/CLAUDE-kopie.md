@@ -26,7 +26,7 @@
   Ziel ist vor allem eine App für den Freund; Windows kommt zuerst, weil Nico dort selbst sieht und testet.
 - **Reihenfolge:** Emulator läuft (Windows) ✓ → Gerüst ✓ → Seiten (Windows/QML) ✓ → RAM lesen ✓ → Tracking/Ereignisse ✓
   → Run-Seite ✓ + Story-Marker ✓ (Phase 5 fertig, Nachspiel gestrichen) → Android (Compose) ✓ → Duo-Live-Session ✓
-  (Abnahme mit dem Freund offen) → Begegnungen/gesperrte Familien ✓ (0.8.0) → **Schwarz 2 / Weiß 2** (Phase 1–5 von 8 ✓,
+  (Abnahme mit dem Freund offen) → Begegnungen/gesperrte Familien ✓ (0.8.0) → **Schwarz 2 / Weiß 2** (Phase 1–6 von 8 ✓,
   Windows). Stand und nächster Schritt: Abschnitt 15.
 
 **Eiserne Regeln**
@@ -90,7 +90,7 @@
 - Tod automatisch: KP fällt auf 0 → tot. **Bleibt tot**, auch nach dem Pokémon-Center (Zustand wird gespeichert, nicht aus dem RAM abgeleitet)
 - Friedhof, Entwicklung und Schlüpfen korrekt behandeln (gleiches Pokémon, kein neuer Fang)
 - Erstbegegnung pro Route – zuerst **manuell** markierbar (Regeln inkl. gesperrter Familien: 10.1)
-- Level-Cap-Warnung (Caps aus Hub `Duo/level-caps.js`)
+- Level-Cap-Warnung (Reihenfolge aus Hub `Duo/level-caps.js`, Wert = Ass-Level im Spiel – Nico 14.12.2026)
 - Soul Link: Paare automatisch nach Fangort, manuelle Korrektur, Partner-Tod anzeigen
 - Sync zwischen Windows (Nico) und Android (Freund)
 
@@ -549,6 +549,13 @@ Quellen: PKHeX (`PK5.cs`, `SAV5B2W2.cs`, `SaveBlockAccessor5B2W2.cs`, `Substruct
   und Zone aus GameData werden beim Herauskopieren dort eingesetzt, wo das Spiel sie beim Speichern ablegt
   (Trainer-Block +0x24, **Spieler-Block 28 @0x19500 +0x80 = `PlayerSave.location.zoneId`**, u16; in Nicos .sav 448 =
   Vapydro City). Auf dem Titelbild (keine GameData) zählt der Stand nie als „läuft“ (`SaveCandidate::canTick`).
+- **Skript-Flags/-Variablen (Phase 6, `readFlagB2W2`/`readVarB2W2`):** Block 45 EventWork `0x1FF00`: 431 × u16
+  Variablen ab Nr. 0x4000, Flags ab `+0x35E` (= `0x2025E`, PKHeX `EventWork5B2W2`), Nummern aus pokebw2
+  `generated/flags.txt`/`vars.txt` (Namen wie `EVENT_FLAG_0x094b` verraten die Nummer). Geprüft an Nicos .sav und live
+  (angekommen Eventura/Vapydro/Dausing, Starter-Var 2). `EVENT_FLAG_GAME_CLEARED` **0x960** = durchgespielt, Liga-Flags
+  0x967 Anissa, 0x968 Astor, 0x969 Eugen, 0x96A Kattlea (Liga-Eingang löscht sie, wie Platin). **Achtung:**
+  `EVENT_FLAG_BEAT_CHEREN_ASPERTIA_GYM` (0x96E) ist in Nicos Stand trotz Orden **nicht** gesetzt, obwohl das Skript es
+  setzt → BEAT_*-Arena-Flags nicht als Marker nehmen; die Variablen passen (`…BIANCA_CHEREN_REUNION_STATE` = 4).
 - Im RAM hält das Spiel den Bereich laut Decomp in **einem** Puffer (`SaveData::data`) – ob 1:1 wie bei Platin, klärt
   Phase 4 (Dumps). `readSaveB2W2` bekommt deshalb den Bereich als Ganzes.
   **Decomp (14.12.2026, `src/gfl/save/save_backup_system.c`, `save_data.c`, `system/save_data/save_data_save_control.c`):**
@@ -908,19 +915,27 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 14.12.2026 – S2/W2 Phase 5 von 8 (Live) FERTIG**, getestet, committet + gepusht (Desktop `b16d4dd5`, Android
-  `1f0bd101`, kein Release). Danach CLAUDE.md aufgeräumt (3060 → ≈ 1100 Zeilen, Rest im Archiv).
-- **Als Nächstes: S2/W2 Phase 6 von 8 – Run-Seite** (neuer Chat): Orden, Level-Caps über Orden (Team-Seite kann das
-  schon), Story-Kämpfe für Einall – `fights` fehlen in `b2w2-original.json` (heute „0 von 0“); Hub `Bosse/` hat kein
-  Einall → aus pokebw2-Trainern + Hub-Level-Caps bauen, „geschafft“ vorerst über Orden, genaue Marker später mit
-  Nicos Trainer-Dumps (Archiv D „Testanleitung S2/W2 Phase 4“ Punkt 9, noch nicht gemacht).
+- **Stand 14.12.2026 – S2/W2 Phase 6 von 8 (Run-Seite) fertig** (getestet, committet + gepusht, Kern-Kopie Android
+  mitgepusht, kein Release). **Nächster Schritt: Phase 7 – ROM-Daten** (Random-ROM lesen wie Platin `romData`).
+  23 Story-Kämpfe in `b2w2-original.json` (Liste `STORY` in `gen-data-b2w2.mjs`, Rest aus pokebw2-Skripten/ROM:
+  Rivale ×4, Achromas ×2, Violaceus ×2 (Tessera mit Rivale als Partner), Finstertyp, G-Cis, 8 Arenen, Top Vier,
+  Lilia). „Geschafft“: Arenen = Orden, Top Vier = Liga-Flags, Lilia = durchgespielt-Flag, erster Rivale = Team, alle
+  anderen über die Orden (`fightsDoneFrom` in `save_block`). Rivale heißt wie im Spielstand (Nico: „Melvin“, Vorschlag
+  „Matisse“). Trainer-Bilder S2/W2 von Pokémon Showdown, Orden PokeAPI 34–42; Adressen kommen jetzt aus dem Kern
+  (`trainerSprites`/`badgeImages` in beiden Datendateien, QML ohne feste URLs). Tests `save5-test`/`live5-test` erweitert.
+- **Level-Caps = Höchstlevel im Spiel** (Nico 14.12.2026: „Der Hub nimmt Daten nicht direkt aus dem Spiel, nimm
+  das, was tatsächlich im Spiel so ist“): Generator ersetzt Hub-Werte durch das Ass-Level aus pokebw2 und meldet es
+  (Top Vier S2/W2 56 → 58). Hub bleibt unverändert. Platin: Hub = Spiel, nichts ersetzt.
+- **Für Phase 8 gemerkt:** Android nutzt noch feste Platin-Bild-URLs in `HubSprites.kt`/`RunPage.kt` → auf
+  `sprite`/`badgeImage`/`image` aus dem Kern umstellen. Genaue Story-Marker für Rivale/Plasma (Variablen gibt es
+  benannt im Decomp) erst später mit Nicos Trainer-Dumps.
 - **Offen nebenbei:** 7f Duo-Abnahme mit dem Freund (beide Apps, echte Spielstände) und 6i Abnahme beim Freund –
   warten auf den Freund. Anleitungen für ihn als **Text zum Reinkopieren** (Messenger, `*fett*`), keine Webseite.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
   rafaelvcaetano), `master` = `1f0bd101`. Letztes Release **0.8.4** (`674a284a`). Ältere Hashes: `git log`.
   Jeder Push auf `master` baut die APK (≈ 13 min); neue `versionName` → neues Release (7). Config `core.safecrlf=false`.
 - **Git Desktop:** `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), `master` =
-  `b16d4dd5`. **Commit + Push ohne Rückfrage** (2, außer Zerstörerischem). Hub (`PokemonHub-PWA`) nie ändern.
+  `43489947` (Aufräumen; davor `b16d4dd5` S2/W2 Phase 5). **Commit + Push ohne Rückfrage** (2, außer Zerstörerischem). Hub (`PokemonHub-PWA`) nie ändern.
 - **Wichtig zum Testen:**
   - Testspiel und Nicos echter Platin-Run haben **denselben Trainer** (Nico, 13706/52857) → dieselbe Run-Datei. Nico
     testet mit `scripts\start-pokehub-test.cmd` (APPDATA = `local/appdata`), ich mit `SHOT_APPDATA=<scratchpad>`.
@@ -954,7 +969,7 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 - **Begegnungen** (Phase 8, Platin): `battle`, `encounters` (Regeln 10.1), Daten `routes[]`/`placeAnchors[]`/`maps[]`,
   Seite „Begegnungen“, Android zusätzlich kleines Schild über dem Spiel. „Falsch entwickelt“ → tot (10.1).
 - **S2/W2** (Phasen in „Mehrere Spiele“): Nachschlage-Seiten + Rechner Gen 5, PK5 + Spielstand (8.5), live (Team,
-  Boxen, Fänge, Tode mit Ort, KP im Kampf) – noch ohne Run-Seite, Begegnungen, Duo, Android.
+  Boxen, Fänge, Tode mit Ort, KP im Kampf), Run-Seite – noch ohne Begegnungen, Duo, Android.
 - **App-Symbol** „Spielkarte“: `tools/pokehub/gen-icon.mjs` erzeugt Windows-.ico/PNGs und Android-Symbole (Archiv C
   „App-Symbol“; CMake merkt eine neue .ico nicht → `build/…/res/melon.rc.obj` löschen).
 - **Test-Werkzeuge:** `nuzlocke_check` (Tests in „Werkzeuge & Abläufe“), Testpartner fürs Duo
@@ -1105,7 +1120,7 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
      Nicos .sav als Fixture
   4. **RAM-Forschung** ✓ (14.12., Befunde 8.5 „RAM“; Trainer-Dumps folgen) – wo liegt der Spielstand, Kampf-Kopien
   5. **Live** ✓ (14.12., getestet) – S2/W2-Modul im Locator: Team/Boxen live, Fänge, Tode, Verlauf
-  6. **Run-Seite** – Orden, Level-Caps, Story-Kämpfe über Orden
+  6. **Run-Seite** ✓ (14.12., getestet) – Orden, Level-Caps, Story-Kämpfe über Orden + Liga-Flags
   7. **ROM-Daten** – Random-ROM lesen (Fundorte, Entwicklungen …), Schalter Original | Aus dem Spiel
   8. **Android** – Sync, Release, Abnahme beim Freund
   Danach (nicht mitgezählt): Begegnungen/Kampf-Erkennung, genaue Story-Marker.
