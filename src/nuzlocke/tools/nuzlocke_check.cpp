@@ -19,6 +19,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <functional>
 #include <iostream>
@@ -38,6 +39,7 @@
 #include "nuzlocke/core/games.h"
 #include "nuzlocke/core/pokedex.h"
 #include "nuzlocke/core/hub_views.h"
+#include "nuzlocke/core/save_b2w2.h"
 #include "nuzlocke/core/locator.h"
 #include "nuzlocke/core/pk4.h"
 #include "nuzlocke/core/rom_data.h"
@@ -235,7 +237,8 @@ static nlohmann::json monJson(const GameData& data, const Pokemon& m)
     auto loc = [&](int id) { const NamePair* n = data.metLocation(id); return n ? n->de : std::string(); };
     return {
         {"key", m.key()}, {"pid", m.pid}, {"species", m.species}, {"form", m.form}, {"item", m.item}, {"tid", m.tid},
-        {"sid", m.sid}, {"exp", m.exp}, {"friendship", m.friendship}, {"ability", m.ability}, {"language", m.language},
+        {"sid", m.sid}, {"exp", m.exp}, {"friendship", m.friendship}, {"ability", m.ability},
+        {"hiddenAbility", m.hiddenAbility}, {"language", m.language},
         {"ev", m.ev}, {"iv", m.iv}, {"moves", m.moves}, {"pp", m.pp}, {"ppUps", m.ppUps}, {"isEgg", m.egg},
         {"isNicknamed", m.nicknamed}, {"fateful", m.fateful}, {"gender", m.gender}, {"nickname", m.nickname},
         {"version", m.version}, {"otName", m.otName}, {"otGender", m.otGender}, {"eggDate", date(m.eggDate)},
@@ -261,7 +264,33 @@ static int checkSave(const GameData& data, const char* file, const char* offsetT
     const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     size_t general = 0, storage = 0;
     nlohmann::json checks;
-    if (offsetText)
+    std::vector<uint8_t> area;   // S2/W2: zusammengesetzter Spielstand-Bereich
+    if (data.generation >= 5)
+    {
+        // Schwarz 2 / Weiß 2: ein Bereich statt General/Storage (save_b2w2.h); mit offset liegt er dort am Stück
+        if (offsetText)
+        {
+            general = std::strtoul(offsetText, nullptr, 0);
+            if (general + b2w2::DATA_SIZE > bytes.size())
+            {
+                std::cerr << "Offset zu groß\n";
+                return 2;
+            }
+            area.assign(bytes.begin() + long(general), bytes.begin() + long(general + b2w2::DATA_SIZE));
+        }
+        else
+        {
+            auto f = readSaveFileB2W2(bytes.data(), bytes.size());
+            if (!f)
+            {
+                std::cerr << "Kein S2/W2-Spielstand\n";
+                return 1;
+            }
+            checks = {{"valid", f->valid}, {"fromBackup", f->fromBackup}, {"count", f->count}, {"badBlocks", f->badBlocks}};
+            area = std::move(f->save);
+        }
+    }
+    else if (offsetText)
     {
         general = std::strtoul(offsetText, nullptr, 0);
         storage = general + pt::STORAGE_OFFSET;
@@ -284,10 +313,12 @@ static int checkSave(const GameData& data, const char* file, const char* offsetT
         checks = {{"general", blocks->generalValid}, {"storage", blocks->storageValid}, {"fallback", blocks->fallback}};
     }
 
-    const SaveContents s = readSaveBlocks(data, bytes.data() + general, bytes.data() + storage);
+    const SaveContents s = data.generation >= 5 ? readSaveB2W2(data, area.data())
+                                                : readSaveBlocks(data, bytes.data() + general, bytes.data() + storage);
     const TrainerInfo& t = s.trainer;
     nlohmann::json out = {
-        {"generalOffset", general}, {"storageOffset", storage}, {"checksums", checks}, {"currentBox", s.currentBox},
+        {"game", s.game}, {"generalOffset", general}, {"storageOffset", storage}, {"checksums", checks},
+        {"currentBox", s.currentBox},
         {"trainer", {{"name", t.name}, {"tid", t.tid}, {"sid", t.sid}, {"money", t.money}, {"gender", t.gender},
                      {"language", t.language}, {"badges", t.badges}, {"badgeCount", t.badgeCount},
                      {"gameClear", t.gameClear}, {"nationalDex", t.nationalDex}, {"coins", t.coins},
@@ -2625,6 +2656,164 @@ static int checkDuo(const GameData& data, const char* savFile)
 
 // Spielmodule (S2/W2 Phase 1): Zuordnung Spielcode → Modul, Lesen über das Modul, Spielwechsel in der Session,
 // Run-Dateiname je Spiel. dump = RAM-Dump mit einem Platin-Spielstand (z. B. fixtures/test-phase1.bin)
+// S2/W2 Phase 3: PK5 und Spielstand Schwarz 2 / Weiß 2 (save_b2w2.h). savFile = Kopie von Nicos Weiß-2-Run
+// (testspiel/w2/W2-Run-main.sav, Juni 2025: Nico 52661/49893, 3:56:23, 1 Orden, 4 Pokémon, Boxen leer).
+// Gegenprobe Feld für Feld gegen PKHeX: tools/pokehub/check-save5.mjs.
+static int checkSave5(const GameData& data, const char* savFile)
+{
+    int fails = 0;
+    auto expect = [&](bool ok, const std::string& what) {
+        std::cout << (ok ? "  ok      " : "  FEHLER  ") << what << "\n";
+        fails += !ok;
+    };
+    auto put16 = [](uint8_t* b, size_t o, uint32_t v) { b[o] = uint8_t(v); b[o + 1] = uint8_t(v >> 8); };
+    auto get16 = [](const uint8_t* b, size_t o) { return uint32_t(b[o]) | (uint32_t(b[o + 1]) << 8); };
+
+    expect(data.generation == 5 && partyMonSize(data) == PK5_PARTY_SIZE, "Daten Gen 5 → Team-Eintrag 220 Byte");
+
+    // Text: ♂/♀ aus der Halbbreite des Spiels, Umlaut, Ersatzzeichen-Paar, einzelne Hälfte, Ende 0xFFFF
+    {
+        const uint16_t w[] = {'A', 0x246D, 0x00FC, 0xD83D, 0xDE00, 0xD800, 'z', 0xFFFF, 'X'};
+        uint8_t b[sizeof w];
+        for (size_t i = 0; i < 9; i++) put16(b, i * 2, w[i]);
+        const std::string t = decodeGen5String(b, sizeof b);
+        expect(t == "A\u2642\u00FC\U0001F600\uFFFDz", "Gen-5-Text: ♂, ü, Emoji, kaputte Hälfte → �, Ende bei 0xFFFF");
+        expect(decodePkString(data, b, 4) == "A\u2642", "decodePkString nimmt bei Gen 5 UTF-16");
+    }
+
+    std::vector<uint8_t> file = savFile ? readFile(savFile) : std::vector<uint8_t>();
+    if (file.size() < b2w2::SAVE_RAW_SIZE)
+    {
+        expect(false, std::string("Spielstand lesbar: ") + (savFile ? savFile : "(keiner angegeben)"));
+        return 1;
+    }
+
+    auto f = readSaveFileB2W2(file.data(), file.size());
+    expect(f && f->valid && !f->fromBackup && f->badBlocks.empty() && f->count == 8 && f->save.size() == b2w2::AREA_SIZE,
+           "Datei: gültig, Hauptkopie, Spar-Zähler 8");
+    if (!f)
+        return 1;
+    const SaveContents s = readSaveB2W2(data, f->save.data());
+    const TrainerInfo& t = s.trainer;
+    expect(s.game == "b2w2" && t.name == "Nico" && t.tid == 52661 && t.sid == 49893 && t.gender == 1 && t.language == 5,
+           "Trainer Nico 52661/49893, Spielerin, Deutsch");
+    expect(t.playTime.hours == 3 && t.playTime.minutes == 56 && t.playTime.seconds == 23 && t.money == 5876
+               && t.badges[0] && t.badgeCount == 1 && t.rival == "Melvin",
+           "Spielzeit 3:56:23, 5876 Geld, 1 Orden, Rivale Melvin");
+    std::vector<int> species, levels;
+    for (const Pokemon& m : s.party)
+    {
+        species.push_back(m.species);
+        levels.push_back(m.level);
+    }
+    expect(species == std::vector<int>{488, 122, 148, 564} && levels == std::vector<int>{15, 13, 14, 11},
+           "Team: Cresselia 15, Pantimos 13, Dragonir 14, Galapaflos 11");
+    if (s.party.size() == 4)
+    {
+        const Pokemon& p = s.party[1];
+        const NamePair* met = data.metLocation(s.party[2].metLocation);
+        expect(p.nickname == "Pantimos" && !p.nicknamed && p.otName == "Nico" && p.hp == 37 && p.stats[0] == 37
+                   && p.ball == 12 && p.metDate.year == 2025 && p.metDate.month == 6 && p.metDate.day == 11
+                   && p.key() == "2125a654-52661-49893",
+               "Pantimos: Name, OT, KP, Premierball, Fang 11.06.2025, Schlüssel");
+        expect(met && met->de == "Route 19" && s.party[2].nature == 14 && !s.party[2].hiddenAbility,
+               "Dragonir: Fangort Route 19, Wesen aus 0x41");
+    }
+    size_t boxed = 0;
+    for (const BoxInfo& b : s.boxes)
+        for (const auto& m : b.mons)
+            boxed += m.has_value();
+    expect(s.boxes.size() == 24 && boxed == 0 && s.boxes[0].name == "BOX 1" && s.currentBox == 1 && s.daycare.empty()
+               && s.badSlots.empty(),
+           "24 Boxen (leer, „BOX 1“), aktuelle Box 2, Pension leer, nichts kaputt");
+
+    // Team-Eintrag (220 Byte): entschlüsseln und wieder verschlüsseln ergibt die Bytes aus der Datei
+    {
+        const uint8_t* raw = f->save.data() + b2w2::PARTY_MONS;
+        uint8_t dec[PK4_PARTY_SIZE] = {}, enc[PK4_PARTY_SIZE] = {};
+        const bool ok = decodePk4(raw, PK5_PARTY_SIZE, dec) == Pk4Status::Ok;
+        encryptPk4(dec, PK5_PARTY_SIZE, enc);
+        expect(ok && std::memcmp(enc, raw, PK5_PARTY_SIZE) == 0 && partyStatsPlausible(dec),
+               "PK5 220 Byte: entschlüsseln → verschlüsseln = Datei, Kampfwerte glaubhaft");
+    }
+
+    const std::vector<std::string> keys = [&] {
+        std::vector<std::string> k;
+        for (const Pokemon& m : s.party) k.push_back(m.key());
+        return k;
+    }();
+    auto partyKeys = [&](const std::vector<uint8_t>& bytes) {
+        std::vector<std::string> k;
+        auto g = readSaveFileB2W2(bytes.data(), bytes.size());
+        if (g)
+            for (const Pokemon& m : readSaveB2W2(data, g->save.data()).party) k.push_back(m.key());
+        return k;
+    };
+
+    // Hauptkopie: ein Byte im Team kaputt → Block aus der Sicherung
+    {
+        std::vector<uint8_t> b = file;
+        b[b2w2::PARTY_MONS + 0x20] ^= 0x5A;
+        auto g = readSaveFileB2W2(b.data(), b.size());
+        expect(g && g->valid && g->fromBackup && partyKeys(b) == keys, "Team in der Hauptkopie kaputt → aus der Sicherung");
+        // in beiden kaputt → gemeldet, Team-Platz 1 kaputt
+        b[b2w2::BACKUP + b2w2::PARTY_MONS + 0x20] ^= 0x5A;
+        auto h = readSaveFileB2W2(b.data(), b.size());
+        bool slotBad = false;
+        if (h)
+            for (const BadSlot& x : readSaveB2W2(data, h->save.data()).badSlots)
+                slotBad = slotBad || (x.area == BadSlot::Party && x.slot == 0);
+        expect(h && !h->valid && h->badBlocks == std::vector<int>{b2w2::PARTY.index} && slotBad,
+               "Team in beiden Kopien kaputt → Block 26 gemeldet, Platz 1 kaputt");
+    }
+    // Fußzeile der Hauptkopie kaputt → Tabelle der Sicherung; die Blöcke der Hauptkopie stimmen trotzdem
+    {
+        std::vector<uint8_t> b = file;
+        b[b2w2::FOOTER + 8] ^= 1;
+        auto g = readSaveFileB2W2(b.data(), b.size());
+        expect(g && g->valid && !g->fromBackup && partyKeys(b) == keys, "Fußzeile der Hauptkopie kaputt → trotzdem lesbar");
+        b[b2w2::BACKUP + b2w2::FOOTER + 8] ^= 1;
+        expect(!readSaveFileB2W2(b.data(), b.size()), "beide Fußzeilen kaputt → kein Spielstand");
+    }
+    // Sicherung neuer (Spar-Zähler 9, Geld geändert, CRCs nachgezogen) → Geld aus der Sicherung
+    {
+        std::vector<uint8_t> b = file;
+        uint8_t* bk = b.data() + b2w2::BACKUP;
+        const size_t gi = b2w2::GAME_INFO.offset, end = gi + b2w2::GAME_INFO.size;
+        bk[gi] = 0x39; bk[gi + 1] = 0x30; bk[gi + 2] = 0; bk[gi + 3] = 0;   // 12345
+        const uint32_t crc = crc16Gen4(bk + gi, b2w2::GAME_INFO.size);
+        put16(bk, end, get16(bk, end) + 1);
+        put16(bk, end + 2, crc);
+        put16(bk, b2w2::CRC_TABLE + size_t(b2w2::GAME_INFO.index) * 2, crc);
+        bk[b2w2::FOOTER] = 9;
+        put16(bk, b2w2::FOOTER + 14, crc16Gen4(bk + b2w2::CRC_TABLE, b2w2::CRC_TABLE_SIZE));
+        auto g = readSaveFileB2W2(b.data(), b.size());
+        expect(g && g->valid && g->fromBackup && g->count == 9 && readTrainerB2W2(data, g->save.data()).money == 12345,
+               "Sicherung neuer → ihre Tabelle gilt, Geld 12345 aus der Sicherung");
+        // Hauptkopie gleich neu, aber ohne den neuen Block → wieder die Hauptkopie (Spar-Zähler gleich → Haupt zuerst)
+        b[b2w2::FOOTER] = 9;
+        put16(b.data(), b2w2::FOOTER + 14, crc16Gen4(b.data() + b2w2::CRC_TABLE, b2w2::CRC_TABLE_SIZE));
+        auto h = readSaveFileB2W2(b.data(), b.size());
+        expect(h && h->valid && !h->fromBackup && readTrainerB2W2(data, h->save.data()).money == 5876,
+               "gleicher Spar-Zähler → Hauptkopie zuerst, Geld 5876");
+    }
+    // Kein S2/W2: zu klein, leer
+    {
+        std::vector<uint8_t> empty(b2w2::SAVE_RAW_SIZE, 0xFF);
+        expect(!readSaveFileB2W2(file.data(), b2w2::SAVE_RAW_SIZE - 1) && !readSaveFileB2W2(empty.data(), empty.size()),
+               "zu klein oder leer → kein Spielstand");
+    }
+    // Action-Replay-Kopf (0xA4 Byte)
+    {
+        std::vector<uint8_t> ar(0xA4, 0);
+        ar.insert(ar.end(), file.begin(), file.begin() + long(b2w2::SAVE_RAW_SIZE));
+        expect(partyKeys(ar) == keys, "Action-Replay-Datei (0xA4 Byte Kopf)");
+    }
+
+    std::cout << (fails ? "FEHLER: " + std::to_string(fails) : std::string("Alles ok")) << "\n";
+    return fails ? 1 : 0;
+}
+
 static int checkGames(const GameData& data, const char* dump)
 {
     int fails = 0;
@@ -2977,6 +3166,8 @@ int main(int argc, char** argv)
         return checkDuoClient();
     if (what == "b2w2-test")
         return checkB2w2(*data, dataFile);
+    if (what == "save5-test")
+        return checkSave5(*data, argc >= 4 ? argv[3] : nullptr);
     if (what == "games-test" && argc >= 4)
         return checkGames(*data, argv[3]);
     if (what == "duo-pipe" && argc >= 4)

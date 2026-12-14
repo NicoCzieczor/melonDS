@@ -86,6 +86,33 @@ Gegenproben im Skript: deutsche Pokémon-Namen pokebw2 ↔ ROM, Basiswerte/Typen
 PokeAPI. Danach `build/nuzlocke_check.exe src/nuzlocke/data/b2w2-original.json b2w2-test`. Eine Edition einzeln
 ansehen: `nuzlocke_check "src/nuzlocke/data/b2w2-original.json#white2" view speciesDetail '{"id":572,"form":-1}'`.
 
+## `check-save5.mjs` + `pkhex-dump/` – S2/W2-Spielstand gegen PKHeX prüfen
+
+Der Hub kann kein Gen 5, deshalb ist die Referenz PKHeX selbst: `pkhex-dump/` ist ein kleines C#-Programm mit dem
+NuGet-Paket PKHeX.Core (GPL-3.0 wie wir). Es liest eine Schwarz-2-/Weiß-2-.sav und schreibt dieselben Felder als JSON
+wie `nuzlocke_check … sav`; `check-save5.mjs` vergleicht beides Feld für Feld (Trainer, Team, 24 Boxen, Boxnamen,
+Pension). Mit `--random N` füllt PKHeX die Vorlage mit Zufalls-Pokémon (alle Felder, Formen, Eier, Shinys, Namen mit
+♂/♀ und Umlauten), speichert mit gültigen Prüfsummen und liest neu – unser Kern liest dieselbe Datei.
+
+.NET 10 SDK muss nicht installiert sein – ein Ordner im Cache reicht (einmalig, ≈ 250 MB):
+
+```bash
+cd /c/dev/pokehub/cache
+curl -sSL -o dotnet-install.ps1 https://dot.net/v1/dotnet-install.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File dotnet-install.ps1 -Channel 10.0 -InstallDir 'C:\dev\pokehub\cache\dotnet' -NoPath
+```
+
+Prüfen (aus dem Repo-Ordner, nach dem Bauen von `nuzlocke_check`; `pkhex-dump` baut sich beim ersten Aufruf selbst
+nach `C:/dev/pokehub/cache/pkhex-dump-bin`, andere Orte über `DOTNET=…` und `PKHEX_DUMP_DIR=…`):
+
+```bash
+node tools/pokehub/check-save5.mjs ../testspiel/w2/W2-Run-main.sav
+node tools/pokehub/check-save5.mjs --random 20 ../testspiel/w2/W2-Run-main.sav
+```
+
+Dazu der Unit-Test ohne PKHeX (Blockwahl Haupt-/Sicherungskopie, kaputte Blöcke, Texte, Verschlüsseln 220 Byte):
+`build/nuzlocke_check.exe src/nuzlocke/data/b2w2-original.json save5-test ../testspiel/w2/W2-Run-main.sav`.
+
 ## `duo-partner.mjs` – Duo-Testpartner (echter Client gegen Supabase)
 
 Lässt den Duo-Client aus `core/duo_client` (über `nuzlocke_check … duo-pipe`) echt gegen das Supabase des Hubs laufen.

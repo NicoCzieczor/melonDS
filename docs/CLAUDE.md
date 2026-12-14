@@ -136,6 +136,7 @@
 |---|---|
 | `pk4` ✓ | Entschlüsseln (auch Zwischenstände), Entmischen, Prüfsumme, Felder, Wiederverschlüsseln (Port von Hub `pt-save.js`) |
 | `save_block` ✓ | Platin-Layout: Trainer, Team, Boxen, Pension – gleicher Code für .sav und RAM; Blockwahl für .sav |
+| `save_b2w2` ✓ | S2/W2-Layout (8.5): ein Bereich statt General/Storage, Trainer, Team (PK5 220 Byte), 24 Boxen, Pension; .sav aus Haupt- und Sicherungskopie zusammensetzen wie das Spiel. `pk4` liest PK5, wenn `GameData::generation` 5 ist |
 | `locator` ✓ | Spielstand-Kopien im RAM finden, Live-Kopie wählen, Kampf-Kopien des Teams einmischen, „zweimal gleich“ |
 | `session` ✓ | eine pro Emulator-Instanz: RAM-Kopie alle 15 Frames → Hintergrund-Thread (Locator + Run) → Schnappschüsse |
 | `tracker` ✓ | zwei Abzüge vergleichen → Ereignisse (Port von Hub `live-diff.js`) |
@@ -545,6 +546,33 @@ gestrichen (06.12.2026, „vielleicht sollte man das Nachspiel weglassen“). Nu
 
 ---
 
+### 8.5 Schwarz 2 / Weiß 2 (Gen 5) – Spielstand und PK5 (S2/W2 Phase 3, 14.12.2026)
+Quellen: PKHeX (`PK5.cs`, `SAV5B2W2.cs`, `SaveBlockAccessor5B2W2.cs`, `Substructures/Gen5/*`; Teil-Klon
+`C:\dev\pokehub\cache\pkhex`), Speicherlogik im Decomp pokebw2 (`src/gfl/save/save_backup_system.c`,
+`src/system/save_data/save_data_save_table.c`). Gegen PKHeX.Core selbst geprüft (`check-save5.mjs`, 11).
+- **PK5** = PK4-Aufbau (gleiche Verschlüsselung, Sortierung, Prüfsumme, Box-Teil 136 Byte, Kampfwerte an denselben
+  Stellen), aber Team **220 Byte** (Zusatz 84 statt 100). Anders: **Wesen eigenes Feld 0x41** (nicht PID % 25),
+  **0x42 Bit 0 = versteckte Fähigkeit**, Bit 1 N's Glitzern; Orte nur 0x7E/0x80 (Platin-Felder 0x44/0x46 leer); Ball nur
+  0x83 – Nummern 1–16 wie Items, **17–24 = Items 492–499** (Turbo … Turnierball), **25 = Traumball (576)**; 0x85 =
+  Bodenart; 0x87 Pokéstar-Ruhm. Texte **UTF-16** (Ende 0xFFFF), ♂/♀ im Spiel als 0x246D/0x246E. Arten bis 649.
+- **.sav (512 KB):** zwei Kopien – **Hauptkopie bei 0, Sicherung bei 0x26000** (Decomp `SAVE_BACKUP_ADDR`), das Spiel
+  schreibt beide. Je Kopie ein Bereich mit 73 Blöcken an festen Stellen, hinter jedem 4 Byte (u16 Spar-Zähler des
+  Blocks, u16 CRC16 wie Gen 4), bei **0x25F00 eine Tabelle aller Block-CRCs** (0x94 Byte), dahinter die Fußzeile
+  **0x25F94**: u32 Spar-Zähler, u32 Größe **0x25FA4**, u32 Magic **0x31053527**, u16 frei, u16 CRC der Tabelle.
+  Laden (Spiel und `readSaveFileB2W2`): Tabelle der Kopie mit dem höheren Zähler zuerst; jeder Block aus der Kopie, in
+  der Anhang-CRC = Tabelle, Daten-CRC = Tabelle und Block-Zähler = Zähler der Tabellen-Kopie (Hauptkopie zuerst).
+  Danach ab 0x4C000 Zusatzdaten (Kampfvideos, Ruhmeshalle …, nicht gebraucht).
+- **Blöcke** (Nummer = Index in der CRC-Tabelle): 0 Boxen-Kopf `0x0` (aktuelle Box u8 @0, Namen @4 je 0x28 Byte davon
+  0x14 Text, Hintergründe @0x3C4), 1–24 **Box n bei 0x400 + n × 0x1000** (30 × 136), 25 Beutel 0x18400, **26 Team
+  0x18E00** (u32 Kapazität 6, u32 Anzahl, 6 × 220), **27 Trainer 0x19400** (Name @4 8 × u16, TID @0x14, SID @0x16,
+  Sprache @0x1E, Edition @0x1F – 22 Weiß 2, 23 Schwarz 2 –, Geschlecht @0x21, Spielzeit @0x24 u16 h + u8 m + u8 s),
+  28 Position 0x19500 (Karte i32 @0x80 – noch nicht benutzt), 45 EventWork 0x1FF00 (Flags/Variablen, Phase 6),
+  **50 Pension 0x20D00** (2 × [u32 belegt = 1, 220 Byte Pokémon, u32 gesammelte EP]), **52 Geld/Orden 0x21100**
+  (u32 Geld @0, Orden-Bits @4), 66 Rivale 0x23B00 (Name @0xA4, 7 Zeichen). Die vollständige Liste steht in PKHeX
+  `SaveBlockAccessor5B2W2.cs`.
+- Im RAM hält das Spiel den Bereich laut Decomp in **einem** Puffer (`SaveData::data`) – ob 1:1 wie bei Platin, klärt
+  Phase 4 (Dumps). `readSaveB2W2` bekommt deshalb den Bereich als Ganzes.
+
 ## 9. Erkennungslogik (tracker)
 
 Vorlage im Hub: `LiveTest/live-diff.js` (aus Commit `41aeb58`, siehe 13) – vergleicht zwei Snapshots und erzeugt genau diese Events,
@@ -746,6 +774,9 @@ Für „Erstbegegnung automatisch“ (Phase 8). Die App **zeigt an, erzwingt nic
    `battle-test`, `tracker-test`, `run-test` (mit `fixtures/` zusätzlich Nicos Dumps). Tests laufen auf Nicos PC; Dumps nie committen.
    Netz-Protokolle genauso: `duoclient-test` spielt den Duo-Client gegen einen in C++ nachgebauten Supabase-Server
    durch (`tools/duo_client_test.cpp`); echt gegen Supabase über `duo-pipe` + `tools/pokehub/duo-partner.mjs`.
+4a. **Gen 5 gegen PKHeX prüfen** (Hub kann kein Gen 5): `tools/pokehub/pkhex-dump` (C#, NuGet PKHeX.Core, .NET 10 als
+   Ordner `C:\dev\pokehub\cache\dotnet`, keine Installation) + `check-save5.mjs`, auch mit Zufalls-Spielständen
+   (README dort). Muster für alles Gen-5-Spielstand-Lesen (RAM-Stand in Phase 4/5 genauso prüfen).
 4. **Hub-Logik mit Node gegenprüfen:** `pt-save.js` lässt sich direkt in Node laden (UMD). Für jedes C++-Feld einmal denselben Dump/
    dieselbe `.sav` mit Node und mit C++ decodieren und vergleichen.
 5. **Datentabellen generieren:** ✓ `tools/pokehub/gen-data-pt.mjs` → `src/nuzlocke/data/pt-original.json` (Quellen und Aufruf in
@@ -931,8 +962,27 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
+- **Stand 14.12.2026 – S2/W2 Phase 3 von 8 (PK5 + Spielstand) FERTIG.** Nicos Test bestanden („Sieht gut aus“): Platin
+  wie vorher, Team/Trainerpass im Spiel = unser Leser (Cresselia 15 64/64, Pantimos 13, Dragonir 14, Galapaflos 11,
+  Nico, 5876 ₽, Spielerin). Cresselia heißt **auch im Spiel** „퉤?????????“ – das Namensfeld ist wirklich kaputt,
+  Nico weiß nicht woher (nicht umbenannt). Committet + gepusht (Hashes unter „Git“). **Als Nächstes: Phase 4 von 8 –
+  RAM-Forschung** (in einem neuen Chat): Nico macht Dumps mit `testspiel\w2\W2-Run.nds` (PokéHub → Entwickler →
+  RAM-Dump; vorher Anleitung geben: welche Stellen – Titelbild, nach „Weiter“, im Kampf, nach dem Kampf, PC), dann wie
+  bei Platin (8.3) den Spielstand-Bereich im RAM suchen (vermutlich am Stück, Decomp `SaveData::data`), Kampf-Kopien.
+- **Stand 14.12.2026, nachts – S2/W2 Phase 3 von 8 (PK5 + Spielstand) GEBAUT, wartet auf Nicos Test** (Testanleitung
+  „S2/W2 Phase 3“, Details „Was gebaut ist (S2/W2)“ → Phase 3, Fachwissen 8.5). Nico: „.md lesen und abfahrt“ → ohne
+  Plan gebaut. (Datum laut System 14.12. – die „15.12.“-Einträge darunter waren dieselbe Nacht.) Kurz: `pk4` liest
+  PK5, wenn `GameData::generation` 5 ist; neu `core/save_b2w2` (Bereich lesen, .sav aus Haupt-/Sicherungskopie wie
+  das Spiel); geprüft gegen **PKHeX.Core selbst** (neues Werkzeug `tools/pokehub/pkhex-dump` + `check-save5.mjs`, .NET
+  10 als Ordner im Cache): Nicos Weiß-2-Run 0 Abweichungen, 20 Zufalls-Spielstände (9 715 Pokémon, 370 599 Felder)
+  0 Abweichungen; neuer Unit-Test `save5-test` (19 ok). Platin unverändert (alle Kern-Tests + Hub-Gegenproben 0),
+  NDK-clang ok, Windows baut, Kern gesynct, Android-x86_64-Probe-Build ok. App sichtbar unverändert (kein S2/W2-Modul
+  registriert – kommt in Phase 5, sonst zeigte das Team „Suche …“ statt „Nur Platin“). **Nichts committet.**
+  Nach Nicos OK: Desktop committen (Kern, Test, Werkzeuge, README, `docs/CLAUDE.md`), Kern nochmal syncen, Android
+  committen (kein Release), pushen. **Danach Phase 4 von 8 – RAM-Forschung** (Dumps von Nico mit `W2-Run.nds`; vorher
+  kurz Anleitung, welche Dumps). Offene Frage an Nico aus dem Test: Name von Cresselia im Spiel (siehe Testanleitung).
 - **Stand 15.12.2026 – S2/W2 Phase 2 von 8 FERTIG** (Teil 2 Rechner Gen 5: Nachtest bestanden, „passt“, Log ohne
-  QML-/polish-Meldungen). Committet + gepusht (Desktop + Android-Kern-Kopie, kein Release; Hashes unter „Git“).
+  QML-/polish-Meldungen). Committet + gepusht (Desktop `a80e8cdc`, Android `03c76bdf` Kern-Kopie, kein Release).
   **Als Nächstes: Phase 3 von 8 – PK5 + S2/W2-Spielstand** (Gen-5-Pokémon-Format und .sav lesen nach PKHeX `PK5`,
   `SAV5B2W2`; Fixture = Kopie von Nicos Weiß-2-`main.sav` vom Juni 2025 nach `testspiel\w2\`, frei zum Testen),
   in einem neuen Chat. Vorher kurz Plan zeigen.
@@ -1459,10 +1509,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano). `master` auf GitHub = `a3560573` S2/W2 Phase 2 Teil 1 (Kern-Kopie mit b2w2-Daten, kein Release, 14.12.; davor `a0d7d22b` S2/W2 Phase 1; `674a284a` Release 0.8.4 Erklärung falsch entwickelt; `54f61267` 0.8.3; `9d26afe4` 0.8.2 Symbol „Spielkarte“; davor 0.8.1 `b2cfda7b`, 0.8.0 `f179d876`), lokal ausgecheckt: `master`. Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano). `master` auf GitHub = `03c76bdf` S2/W2 Phase 2 Teil 2 (Kern-Kopie Rechner Gen 5, kein Release, 15.12.; davor `a3560573` Teil 1 (Kern-Kopie mit b2w2-Daten, kein Release, 14.12.; davor `a0d7d22b` S2/W2 Phase 1; `674a284a` Release 0.8.4 Erklärung falsch entwickelt; `54f61267` 0.8.3; `9d26afe4` 0.8.2 Symbol „Spielkarte“; davor 0.8.1 `b2cfda7b`, 0.8.0 `f179d876`), lokal ausgecheckt: `master`. Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `32484ca9` S2/W2 Phase 2 Teil 1 Daten + Nachschlagen (14.12.2026; davor `1edb57a6` S2/W2 Phase 1; `eccf8fae` Erklärung falsch entwickelt; `a7aabe9b` falsch entwickelt; `7c9af8f7` Symbol „Spielkarte“; davor `28808f69` DLL-Skript, 11.12.2026; davor `6fdd915e` App-Symbol, `48e9103b` 8h). **Commit + Push ohne Rückfrage**
+  Auf GitHub bis `a80e8cdc` S2/W2 Phase 2 Teil 2 Rechner Gen 5 (15.12.2026; davor `32484ca9` Teil 1 Daten + Nachschlagen, 14.12.; davor `1edb57a6` S2/W2 Phase 1; `eccf8fae` Erklärung falsch entwickelt; `a7aabe9b` falsch entwickelt; `7c9af8f7` Symbol „Spielkarte“; davor `28808f69` DLL-Skript, 11.12.2026; davor `6fdd915e` App-Symbol, `48e9103b` 8h). **Commit + Push ohne Rückfrage**
   (Abschnitt 2, außer Zerstörerischem).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
@@ -1659,6 +1709,11 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 - `qmllint` (`/c/msys64/ucrt64/bin/qmllint.exe`): Meldungen `import`/`unqualified` (Hub kommt aus C++) und `comma` (bewusst, s. u.) ignorieren.
 - **Umgebungsvariablen kommen aus Git Bash nicht in MSYS2 an** (nur `MSYSTEM`) → direkt in den `-lc`-Befehl schreiben.
 - Lange Heredocs mit Anführungszeichen scheitern im Bash-Tool → Text per Write in eine Datei schreiben.
+- Weiß-2-Run (Juni 2025, frei zum Testen): **Fixture `testspiel\w2\W2-Run-main.sav`** (Kopie von `main.sav`, nie
+  im Spiel öffnen – Tests erwarten genau diesen Stand: Nico 52661/49893, 3:56:23, 1 Orden, Cresselia/Pantimos/Dragonir/
+  Galapaflos, Boxen leer). Zum Spielen/Dumpen: **`W2-Run.nds`** (Kopie von `main.nds`, Random, `IRDD`) + `W2-Run.sav`
+  (zweite Kopie, darf sich ändern). Original-Notizen dort: `Links.txt` (Cresselia–Empoleon, Pantimos–Papinella,
+  Galapafloss–Ambidiffel), `Routen.txt`, `Verbrannt.txt`.
 - Weiß 2: saubere DE-ROM als Kopie `C:\dev\pokehub\testspiel\w2\Weiss2-DE.nds` (Code `IRDD`, ohne Spielstand; Original
   `OneDrive\Desktop\Neuer Ordner\Pokemon\Pokemon Weiß 2\` – dort auch `main.nds` (288 MB, vermutlich Random) +
   `main.sav`/`main.ml1` vom **Juni 2025** = alter, 2025 abgebrochener Run von Nico und Freund (Nico 13.12.2026) →
@@ -1675,7 +1730,8 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   `locator-test fixtures/test-phase1.bin`, `battle-test fixtures`, `tracker-test fixtures`, `run-test fixtures`,
   `fights-test ../testspiel/Platin-Random-2026-10-27-0054.sav fixtures`, `duo-test ../testspiel/…sav`, `duoclient-test`,
   `games-test fixtures/test-phase1.bin`, dazu `encounter-test`, `map-test fixtures`, `kampf-test fixtures` und mit
-  `src/nuzlocke/data/b2w2-original.json` statt Platin `b2w2-test`;
+  `src/nuzlocke/data/b2w2-original.json` statt Platin `b2w2-test` und `save5-test ../testspiel/w2/W2-Run-main.sav`;
+  S2/W2-Spielstand gegen PKHeX `node tools/pokehub/check-save5.mjs <.sav>` bzw. `--random 20 <vorlage.sav>`;
   Hub-Gegenproben `node tools/pokehub/check-save.mjs --hub … <.sav> [--ram …] [--random 40 <vorlage.sav>]`,
   `node tools/pokehub/check-soullink.mjs --hub … [anzahl] [seed]` und die alten
   `check-types/-catch/-damage.mjs` (Gen 5: `check-catch.mjs --gen5` – gegen den Decomp, ohne Hub –,
@@ -1763,7 +1819,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
   2. **Daten** – Generator `b2w2-original.json` (649 Pokémon, Attacken, Typen Gen 5, Fundorte, Level-Caps
      `schwarz2-weiss2`), Sprite-Adresse aus dem Kern → Nachschlage-Seiten mit S2/W2 (**Teil 1** ✓ 13./14.12.),
      **Teil 2** ✓ Rechner (Fangrate, Schaden) nach Gen-5-Regeln (15.12., getestet)
-  3. **PK5 + Spielstand** – Pokémon-Format Gen 5 + S2/W2-.sav lesen (PKHeX `PK5`, `SAV5B2W2`), braucht Kopie von
+  3. **PK5 + Spielstand** ✓ (14.12., getestet) – Pokémon-Format Gen 5 + S2/W2-.sav lesen (PKHeX `PK5`, `SAV5B2W2`), braucht Kopie von
      Nicos .sav als Fixture
   4. **RAM-Forschung** – Nico macht Dumps (Anleitung dann), wo liegt der Spielstand, Kampf-Kopien
   5. **Live** – S2/W2-Modul im Locator: Team/Boxen live, Fänge, Tode, Verlauf
@@ -1860,6 +1916,29 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     Platin (Rotom mit Platin-Sprite, Burmadame/Giratina-Umschalter wie vorher). `nuzlocke_check` nimmt
     `<daten.json>#<edition>`.
   - Android: Kern-Kopie gesynct (enthält `b2w2-original.json` als Asset), zeigt bei S2/W2 aber weiter Platin-Daten → Phase 8.
+- **Phase 3 von 8 – PK5 + Spielstand (14.12.2026, gebaut, von Nico getestet, committet + gepusht):**
+  - Fachwissen (Layout, Blöcke, Kopien, PK5-Unterschiede) in **8.5**. Fixture: Kopie von Nicos Weiß-2-Run
+    `testspiel\w2\W2-Run-main.sav` (Werkzeuge & Abläufe).
+  - `core/pk4`: Format nach `GameData::generation` – Gen 5: Team 220 Byte (`PK5_PARTY_SIZE`, `partyMonSize(data)`),
+    Wesen 0x41, `Pokemon::hiddenAbility` (0x42), Orte nur 0x7E/0x80, Ball 0x83 → Item (`ballItemGen5`: 17–24 →
+    492–499, 25 → 576 – `Pokemon::ball` ist überall die Item-Nummer), `encounterType` 0, Texte `decodeGen5String`
+    (UTF-16, ♂/♀, Ersatzzeichen-Paare; kaputte Hälften → �), `decodePkString(data, …)` wählt. Art-Grenze aus den
+    Daten (`speciesCount()`, Platin weiter 493). `decryptPk4`/`decodePk4`/`encryptPk4`/`partyStatsPlausible` gehen
+    unverändert mit 220 Byte (Puffer 236).
+  - Neu `core/save_b2w2.{h,cpp}` (Namensraum `b2w2`): Konstanten aller benutzten Blöcke, `readSaveB2W2(data, bereich)`
+    → `SaveContents` (game „b2w2“, Trainer, Team, 24 Boxen mit Namen/Hintergrund, aktuelle Box, Pension nur wenn
+    belegt, `badSlots`; ohne Story-Marker/Karte/`gameClear` – Phase 6/8), `readTrainerB2W2`, `readPlayTimeB2W2`,
+    `readSaveFileB2W2(datei)` → `B2W2File` {Bereich, valid, fromBackup, count, badBlocks}: setzt den Bereich aus Haupt-
+    und Sicherungskopie zusammen wie `SaveData_LoadWithBackup` im Decomp, geprüft werden nur die gelesenen Blöcke.
+    Kein `GameModule` für S2/W2 registriert (RAM-Teil fehlt noch → Phase 4/5).
+  - `nuzlocke_check`: `sav` erkennt Gen-5-Daten (mit Offset: Bereich liegt dort am Stück, für Phase 4), `monJson` +
+    `hiddenAbility`, Ausgabe `game`; neuer Test `save5-test <.sav>` (Text, Datei, Trainer, Team, Boxen, Verschlüsseln
+    220 Byte, kaputter Block → Sicherung, beide kaputt → gemeldet, Fußzeile kaputt, Sicherung neuer, gleicher Zähler,
+    leer/zu klein, Action Replay).
+  - Werkzeug `tools/pokehub/pkhex-dump/` (C#, PKHeX.Core 26.12.2 von NuGet, Ausgabe/obj nicht im Repo) +
+    `check-save5.mjs` (README). Gegenprobe: falsche Ball-/Kraftreserve-Zuordnung → 1021 Abweichungen erkannt.
+  - Gesehen: Cresselia (Starter? Fangort Eventura City, Lv 5) hat im Spitznamen-Feld Zeichensalat, nicht umbenannt –
+    PKHeX liest dasselbe, das Spiel zeigt „퉤?????????“ (Nicos Test). Kein Lesefehler.
 - **Phase 2 von 8, Teil 2 von 2 – Rechner Gen 5 (15.12.2026, nachts, gebaut, wartet auf Nicos Test):**
   - **Fangrate** (`core/catch_calc`): Generation aus `GameData::generation`. Gen 5 = wörtlich pokebw2
     `src/battle/server/server_flow_sub.c` `CheckBallCapture`: Wert = (3·maxKP − 2·KP)·4096 [× dunkles Gras] × Fangrate
@@ -1910,6 +1989,19 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
     zurückgesetzt, Suchtext blieb) → `page.chooseMove(m)`. Geprüft per Foto + neuem Haken `SHOT_SWITCH` (Victini
     Fangrate → Suche, Kleoparda/Schmarotzer/Evolith → Suche/Suche/„Kein Item“, Victini-Seite → Startseite, Arceus Form
     9 → Normalform), Log ohne QML-Meldungen.
+
+### Testanleitung S2/W2 Phase 3 (für Nico, Windows, ≈ 10 min)
+1. `scripts\start-pokehub-test.cmd` → Platin-Testspiel → „Weiter“ → Strg+P → Team, Boxen, Verlauf: alles wie vorher.
+2. VS-Code-Terminal im Ordner `C:\dev\pokehub\melonDS`:
+   `node tools/pokehub/check-save5.mjs ../testspiel/w2/W2-Run-main.sav` → „4 Pokémon, 220 Felder verglichen –
+   0 Abweichungen“. Dann `node tools/pokehub/check-save5.mjs --random 20 ../testspiel/w2/W2-Run-main.sav` →
+   „… 0 Abweichungen“ (≈ 10 s).
+3. Datei → ROM öffnen → `C:\dev\pokehub\testspiel\w2\W2-Run.nds` (Kopie deines alten Runs) → „Weiter“. Im Spiel
+   nachsehen, ob es zu meinem Leser passt: Team Cresselia Lv 15 (64 KP), Pantimos Lv 13, Dragonir Lv 14, Galapaflos
+   Lv 11; Trainerpass Nico, ID 52661, 1 Orden, 3:56 Spielzeit, 5876 $, Spielfigur das Mädchen. PokéHub zeigt dabei
+   weiter „Nur Platin“ (kommt in Phase 5).
+4. Frage: Welchen Namen zeigt das Spiel bei Cresselia? Im Spielstand steht Zeichensalat („퉤遀脙…“), umbenannt ist es
+   nicht.
 
 ### Testanleitung S2/W2 Phase 2 Teil 2 – Nachtest (für Nico, Windows, ≈ 5 min)
 1. `scripts\start-pokehub-test.cmd` → Weiß 2 laden → Strg+P → Fangrate → „victini“ tippen → antippen. Erwartet: Seite
@@ -2795,6 +2887,9 @@ vergrößert, ohne Etikett/Kontakte), 32 px ohne Kontakte, ≤ 48 px dickere Lin
   samt Ausnahmen (Evoli, Geschlechtszweige) stehen in **10.1**.
 
 ### Bekannte Probleme / Grenzen
+- S2/W2: Spitzname-Feld kann Zeichensalat enthalten (Cresselia in Nicos Weiß-2-Run, nicht umbenannt; das Spiel zeigt
+  „퉤?????????“). Die App zeigt das Gespeicherte wie das Spiel – in Phase 5 evtl. bei nicht umbenannten Pokémon den
+  Artnamen zeigen (Nico kurz fragen).
 - Story-Kämpfe einzeln erkannt seit 5b. Grenzen: ohne Live-Stand (kein Spiel) nur über die Orden des Runs; Rivale
   Route 201 zählt schon, sobald das Team da ist. Gegner-Level der Kämpfe sind Originalwerte – passt, Nico und Freund ändern die Trainer-Level im Randomizer nicht.
 - Kein Spielstand **vor** der Liga als Fixture (OneDrive-Run und Testspiel haben beide den Champ-Titel) – Szenarien im
