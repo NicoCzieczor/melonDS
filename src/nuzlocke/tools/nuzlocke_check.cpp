@@ -2718,6 +2718,12 @@ static int checkSave5(const GameData& data, const char* savFile)
                "Pantimos: Name, OT, KP, Premierball, Fang 11.06.2025, Schlüssel");
         expect(met && met->de == "Route 19" && s.party[2].nature == 14 && !s.party[2].hiddenAbility,
                "Dragonir: Fangort Route 19, Wesen aus 0x41");
+        // Cresselia: Namensfeld kaputt (nicht umbenannt, das Spiel zeigt „퉤?????????“) – ungewollt der beste Test für
+        // kaputte Namen: Hangul, CJK, Tamil-Vokalzeichen ohne Grundbuchstaben (0BC1), Privatbereich (E963), ungültiges
+        // Zeichen → �, volle 10 Zeichen. Gleich wie PKHeX (check-save5.mjs); hier fest, damit es so bleibt.
+        expect(s.party[0].nickname == "퉤遀脙ு嵇럨签�칲"
+                   && !s.party[0].nicknamed,
+               "Cresselia: kaputter Name genau wie PKHeX (Hangul, CJK, Tamil, Privatbereich, �)");
     }
     size_t boxed = 0;
     for (const BoxInfo& b : s.boxes)

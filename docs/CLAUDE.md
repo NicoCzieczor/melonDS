@@ -965,7 +965,7 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
 - **Stand 14.12.2026 – S2/W2 Phase 3 von 8 (PK5 + Spielstand) FERTIG.** Nicos Test bestanden („Sieht gut aus“): Platin
   wie vorher, Team/Trainerpass im Spiel = unser Leser (Cresselia 15 64/64, Pantimos 13, Dragonir 14, Galapaflos 11,
   Nico, 5876 ₽, Spielerin). Cresselia heißt **auch im Spiel** „퉤?????????“ – das Namensfeld ist wirklich kaputt,
-  Nico weiß nicht woher (nicht umbenannt). Committet + gepusht (Hashes unter „Git“). **Als Nächstes: Phase 4 von 8 –
+  Nico weiß nicht woher (nicht umbenannt). Committet + gepusht (Desktop `8c090e8d`, Android `1f0410f7` Kern-Kopie, kein Release). **Als Nächstes: Phase 4 von 8 –
   RAM-Forschung** (in einem neuen Chat): Nico macht Dumps mit `testspiel\w2\W2-Run.nds` (PokéHub → Entwickler →
   RAM-Dump; vorher Anleitung geben: welche Stellen – Titelbild, nach „Weiter“, im Kampf, nach dem Kampf, PC), dann wie
   bei Platin (8.3) den Spielstand-Bereich im RAM suchen (vermutlich am Stück, Decomp `SaveData::data`), Kampf-Kopien.
@@ -1509,10 +1509,10 @@ dann Tracking, dann Live-Seiten, dann Android, dann Duo live.
      `generated/`) → Sparse-Checkout um `/res/field/` erweitern oder Dateien von GitHub lesen. Normale Trainer (Kampfareal,
      Revanchen?) gehen evtl. über `trainerDefeated` – prüfen, ob die Revanchen eigene Trainer-IDs haben.
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano). `master` auf GitHub = `03c76bdf` S2/W2 Phase 2 Teil 2 (Kern-Kopie Rechner Gen 5, kein Release, 15.12.; davor `a3560573` Teil 1 (Kern-Kopie mit b2w2-Daten, kein Release, 14.12.; davor `a0d7d22b` S2/W2 Phase 1; `674a284a` Release 0.8.4 Erklärung falsch entwickelt; `54f61267` 0.8.3; `9d26afe4` 0.8.2 Symbol „Spielkarte“; davor 0.8.1 `b2cfda7b`, 0.8.0 `f179d876`), lokal ausgecheckt: `master`. Fork-Config `core.safecrlf=false`.
+  rafaelvcaetano). `master` auf GitHub = `1f0410f7` S2/W2 Phase 3 (Kern-Kopie PK5 + Spielstand, kein Release, 14.12.; davor `03c76bdf` S2/W2 Phase 2 Teil 2 (Kern-Kopie Rechner Gen 5, kein Release, 15.12.; davor `a3560573` Teil 1 (Kern-Kopie mit b2w2-Daten, kein Release, 14.12.; davor `a0d7d22b` S2/W2 Phase 1; `674a284a` Release 0.8.4 Erklärung falsch entwickelt; `54f61267` 0.8.3; `9d26afe4` 0.8.2 Symbol „Spielkarte“; davor 0.8.1 `b2cfda7b`, 0.8.0 `f179d876`), lokal ausgecheckt: `master`. Fork-Config `core.safecrlf=false`.
   Jeder Push auf `master` baut die APK neu (≈ 13 min); neue `versionName` → neues Release (7).
 - **Git:** Fork `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), Branch `master`.
-  Auf GitHub bis `a80e8cdc` S2/W2 Phase 2 Teil 2 Rechner Gen 5 (15.12.2026; davor `32484ca9` Teil 1 Daten + Nachschlagen, 14.12.; davor `1edb57a6` S2/W2 Phase 1; `eccf8fae` Erklärung falsch entwickelt; `a7aabe9b` falsch entwickelt; `7c9af8f7` Symbol „Spielkarte“; davor `28808f69` DLL-Skript, 11.12.2026; davor `6fdd915e` App-Symbol, `48e9103b` 8h). **Commit + Push ohne Rückfrage**
+  Auf GitHub bis `8c090e8d` S2/W2 Phase 3 PK5 + Spielstand (14.12.2026; davor `a80e8cdc` Phase 2 Teil 2 Rechner Gen 5; davor `32484ca9` Teil 1 Daten + Nachschlagen, 14.12.; davor `1edb57a6` S2/W2 Phase 1; `eccf8fae` Erklärung falsch entwickelt; `a7aabe9b` falsch entwickelt; `7c9af8f7` Symbol „Spielkarte“; davor `28808f69` DLL-Skript, 11.12.2026; davor `6fdd915e` App-Symbol, `48e9103b` 8h). **Commit + Push ohne Rückfrage**
   (Abschnitt 2, außer Zerstörerischem).
   Hub (`PokemonHub-PWA`): diese Session nichts geändert. Git-Anmeldung über den Credential Manager. Fork-Config `core.safecrlf=false`.
 - **Wichtig zum Testen:**
@@ -2889,7 +2889,12 @@ vergrößert, ohne Etikett/Kontakte), 32 px ohne Kontakte, ≤ 48 px dickere Lin
 ### Bekannte Probleme / Grenzen
 - S2/W2: Spitzname-Feld kann Zeichensalat enthalten (Cresselia in Nicos Weiß-2-Run, nicht umbenannt; das Spiel zeigt
   „퉤?????????“). Die App zeigt das Gespeicherte wie das Spiel – in Phase 5 evtl. bei nicht umbenannten Pokémon den
-  Artnamen zeigen (Nico kurz fragen).
+  Artnamen zeigen (Nico kurz fragen). **Nicos Idee (14.12.): als Test für kaputte Namen benutzen** – Zeichen
+  `D264 9040 8119 0BC1 5D47 E963 B7E8 7B7E FFFD CE72` (Hangul, CJK, Tamil-Vokalzeichen ohne Grundbuchstaben,
+  Privatbereich, �, volle 10 Zeichen) deckt ab, was der Zufallstest nicht hat. Leser: fest in `save5-test`. **In Phase
+  5 mit Cresselia prüfen:** Kachel/Schublade (Windows + Android: Ersatzschrift, nichts verschoben, Text umbrochen statt
+  übergelaufen), Run-Datei/`events.jsonl` (gültiges UTF-8), Duo (`sideFromJson` verwirft Texte mit Steuerzeichen/zu
+  lang – darf den Namen nicht leeren, 30 Byte UTF-8).
 - Story-Kämpfe einzeln erkannt seit 5b. Grenzen: ohne Live-Stand (kein Spiel) nur über die Orden des Runs; Rivale
   Route 201 zählt schon, sobald das Team da ist. Gegner-Level der Kämpfe sind Originalwerte – passt, Nico und Freund ändern die Trainer-Level im Randomizer nicht.
 - Kein Spielstand **vor** der Liga als Fixture (OneDrive-Run und Testspiel haben beide den Champ-Titel) – Szenarien im
