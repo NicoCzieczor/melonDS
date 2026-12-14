@@ -50,7 +50,8 @@ Erzeugt `src/nuzlocke/data/b2w2-original.json` (eine Datei für beide Editionen;
 Spiels und behält nur deren wilde Pokémon). Quellen: fuddlesworth/pokebw2 (Quellcode-Nachbau von S2/W2) für alle Werte,
 die **deutsche Weiß-2-ROM** (nur lokal, nie ins Repo) für deutsche Namen und Beschreibungen, PokeAPI-CSV für
 Schlüssel und Formen, Hub für Level-Caps und Typentabelle, `pt-original.json` für Tabellen, die in Gen 4 und 5 gleich
-sind (Eigruppen, Wachstum, EP).
+sind (Eigruppen, Wachstum, EP). `maps` = alle 615 Zonen (Nummer wie im Spiel, `loc` = Ort wie im Fangort-Feld) – für
+den Ort, an dem der Spieler steht bzw. gestorben ist (S2/W2 Phase 5).
 
 ```bash
 cd /c/dev/pokehub/cache

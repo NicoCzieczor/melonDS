@@ -53,7 +53,7 @@ Page {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            text: page.liveState === "other" ? "Nur " + Hub.gameName
+            text: page.liveState === "other" ? "Noch nicht unterstützt"
                 : page.liveState === "search" ? "Suche deinen Spielstand …" : "Kein Spiel läuft"
             font.pixelSize: 20
             font.weight: Font.DemiBold
@@ -65,7 +65,7 @@ Page {
             wrapMode: Text.WordWrap
             textFormat: Text.StyledText
             text: page.liveState === "other"
-                  ? "Geladen ist <b>" + (Hub.loadedGame.name || "ein anderes Spiel") + "</b>. Team und Boxen gibt es bisher nur für " + Hub.gameName + "."
+                  ? "Geladen ist <b>" + (Hub.loadedGame.name || "ein anderes Spiel") + "</b> – dafür gibt es Team und Boxen noch nicht."
                 : page.liveState === "search"
                   ? "Lade deinen Spielstand im Spiel („Weiter“). Das Team erscheint, sobald mindestens ein Pokémon dabei ist."
                   : "Starte " + Hub.gameName + " und lade deinen Spielstand – dann erscheint dein Team hier, live."

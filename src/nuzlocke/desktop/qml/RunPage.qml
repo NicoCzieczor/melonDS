@@ -500,7 +500,7 @@ Page {
                 Layout.fillWidth: true
                 visible: page.rp.hasRun !== true
                 horizontalAlignment: Text.AlignHCenter
-                text: page.liveState === "other" ? "Die Run-Seite gibt es bisher nur für " + Hub.gameName + "."
+                text: page.liveState === "other" ? "Für " + (Hub.loadedGame.name || "dieses Spiel") + " gibt es die Run-Seite noch nicht."
                     : "Starte dein Spiel und lade den Spielstand – Orden, Fortschritt und Friedhof kommen dann automatisch."
                 font.pixelSize: 13
                 color: Theme.muted

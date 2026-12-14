@@ -532,6 +532,21 @@ for (let z = 0; z < ZONES.list.length; z++) {
   if (!list.includes(place)) list.push(place);
 }
 
+// Zonen (Karten) mit Ortsname: Nummer = Zone im Spiel (GameData PlayerState.zoneId, BattleSetup), `loc` = Ort-Nummer
+// wie im Fangort-Feld (places.txt = Textbank 0x6d), `wild` = Zone hat eine Begegnungstabelle. Für „Nico · 1 Orden ·
+// Route 20“ und den Ort eines Todes (S2/W2 Phase 5). Ortsart gibt es in den Zonen nicht (map_type ist etwas anderes).
+const maps = ZONES.list.map((k) => {
+  if (!k) return { key: '', loc: 0, type: 'none', wild: false };
+  const file = path.join(BW2, 'res', 'field', 'zones', lower(k, 'ZONE_') + '.json');
+  const zone = fs.existsSync(file) ? readJson(file) : {};
+  const place = PLACES.id[zone.place];
+  if (place === undefined) warn(`Zone ${k}: Ort ${zone.place} unbekannt`);
+  return { key: lower(k, 'ZONE_'), loc: place || 0, type: 'none',
+    wild: !!zone.encounters && zone.encounters !== 'ENCOUNTERS_NONE' };
+});
+if (maps[446]?.key !== 'route_20' || maps[448]?.key !== 'virbank_city' || maps[454]?.key !== 'virbank_city_pokemon_center')
+  warn('Zonen: Route 20 / Vapydro City / Pokémon-Center nicht an Nr. 446 / 448 / 454 (Nicos Dumps, CLAUDE.md 8.5)');
+
 function aggregate(slots, weights) {
   const result = new Map();
   (slots || []).forEach((slot, index) => {
@@ -646,9 +661,9 @@ const data = {
     level_ice_rock: 'Lv.-Up am Eisfelsen (Wendelberg)' },
   generatedBy: 'tools/pokehub/gen-data-b2w2.mjs',
   types, typeChart, eggGroups, growthRates, expTables, natures, machines, items, abilities, moves, locations,
-  metLocations, levelCaps, species,
+  metLocations, maps, levelCaps, species,
 };
-const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'items', 'abilities', 'moves', 'locations', 'levelCaps', 'species']);
+const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'items', 'abilities', 'moves', 'locations', 'maps', 'levelCaps', 'species']);
 const list = (v, indent) => `[\n${v.map(x => indent + JSON.stringify(x)).join(',\n')}\n${indent.slice(2)}]`;
 const body = Object.entries(data).map(([k, v]) => {
   if (listKeys.has(k)) return `  ${JSON.stringify(k)}: ${list(v, '    ')}`;
@@ -662,6 +677,7 @@ fs.writeFileSync(OUT, `{\n${body}\n}\n`);
 console.log(`Geschrieben: ${OUT} (${(fs.statSync(OUT).size / 1024).toFixed(0)} KB)`);
 console.log(`  ${species.length - 1} Pokémon (${species.filter(s => s && s.forms).length} mit Formen), ${moves.length - 1} Attacken, ${abilities.length - 1} Fähigkeiten, ${machines.length} TM/VM, ${types.length} Typen, ${items.length} Items`);
 console.log(`  ${locations.length} Orte mit wilden Pokémon (${tablesUsed.size} Tabellen), ${wildCount} Fundort-Einträge, ${species.filter(s => s && s.wild).length} Pokémon wild anzutreffen`);
+console.log(`  ${maps.length} Zonen (${maps.filter(m => m.loc).length} mit Ortsname, ${maps.filter(m => m.wild).length} mit wilden Pokémon)`);
 console.log(`  ${femaleSprites.size} mit Weibchen-Sprite, ${levelCaps.length} Level-Caps, Platin-Gegenprobe ${ptSame}/493 gleich`);
 if (warnings.length) {
   console.log(`\n${warnings.length} Hinweise:`);

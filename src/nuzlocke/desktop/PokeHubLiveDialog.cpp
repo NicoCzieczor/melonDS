@@ -106,7 +106,9 @@ void PokeHubLiveDialog::render()
         return;
     }
 
-    const nuzlocke::GameData* d = pokehub::originalData();
+    // Daten des Spiels, dessen Modul den Stand gefunden hat (Platin, S2/W2 …)
+    const nuzlocke::GameData* d = live.save->game ? pokehub::originalData(live.save->game->dataFile())
+                                                  : pokehub::originalData();
     if (!d)
     {
         out << "Spieldaten fehlen – siehe Log.";

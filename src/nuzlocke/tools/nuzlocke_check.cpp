@@ -16,6 +16,7 @@
 //   nuzlocke_check <daten.json> duoclient-test           → Duo-Client gegen nachgebauten Supabase-Server (tools/duo_client_test.cpp)
 //   nuzlocke_check <daten.json> duo-pipe <store|-> [<.sav>]  → Duo-Client über stdin/stdout (Netz: tools/pokehub/duo-partner.mjs)
 //   nuzlocke_check <daten.json> duo-preview <.sav> <aus.json> [box3 dead2 shiny5 mydead1 …] → Duo-Vorschau für Fotos
+//   nuzlocke_check <b2w2.json> live5-test <fixtures> [<W2-Run-main.sav>]  → S2/W2 live an Nicos Dumps (tools/live5_test.cpp)
 
 #include <algorithm>
 #include <atomic>
@@ -35,6 +36,7 @@
 #include "nuzlocke/core/duo_client.h"
 #include "nuzlocke/core/duo_state.h"
 #include "nuzlocke/core/encounters.h"
+#include "nuzlocke/core/game_b2w2.h"
 #include "nuzlocke/core/game_data.h"
 #include "nuzlocke/core/game_module.h"
 #include "nuzlocke/core/game_platinum.h"
@@ -62,10 +64,12 @@
 
 using namespace nuzlocke;
 
-// Spielmodul der Tests (alle Fixtures sind Platin)
+// Spielmodule der Tests (Fixtures ohne „w2-“ sind Platin)
 static const GameModule& PT = platinumModule();
+static const GameModule& B2W2 = b2w2Module();
 
 int checkDuoClient();   // tools/duo_client_test.cpp
+int checkLive5(const GameData& data, const char* dir, const char* savFile);   // tools/live5_test.cpp
 int duoPipe(const GameData& data, const char* store, const char* savFile);   // tools/duo_pipe.cpp
 int duoPreview(const GameData& data, const char* savFile, const char* outFile, int argc, char** argv);   // ebenda
 
@@ -3055,11 +3059,18 @@ static int checkGames(const GameData& data, const char* dump)
     };
 
     expect(moduleForCode("CPUD") == &PT && moduleForCode("CPUE") == &PT, "CPUD/CPUE → Platin-Modul");
+    expect(moduleForCode("IRED") == &B2W2 && moduleForCode("IRDD") == &B2W2 && moduleForCode("IREO") == &B2W2,
+           "IRED/IRDD/IREO → S2/W2-Modul");
     bool none = true;
-    for (const char* code : {"IRED", "IRDD", "IRBD", "IPKD", "ADAD", "APAD", "", "CP", "XXXX"})
+    for (const char* code : {"IRBD", "IRAD", "IPKD", "ADAD", "APAD", "", "CP", "XXXX"})
         none = none && moduleForCode(code) == nullptr;
-    expect(none, "S2/W2, S/W, HG/SS, D/P, leer, Unsinn → (noch) kein Modul");
-    expect(moduleByKey("platinum") == &PT && !moduleByKey("black2") && allModules().size() == 1, "moduleByKey, allModules");
+    expect(none, "S/W, HG/SS, D/P, leer, Unsinn → (noch) kein Modul");
+    expect(moduleByKey("platinum") == &PT && moduleByKey("b2w2") == &B2W2 && !moduleByKey("black2")
+               && allModules().size() == 2,
+           "moduleByKey, allModules");
+    expect(PT.starterMetLocation() == 16 && B2W2.starterMetLocation() == 117 && PT.mergesBattleParties()
+               && !B2W2.mergesBattleParties() && PT.knowsBattleResult() && !B2W2.knowsBattleResult(),
+           "Starter-Ort, Kampf-Kopien, Kampfergebnis je Modul");
     expect(PT.key() == data.game && PT.dataFile() == "pt-original.json", "Platin: Schlüssel = Daten (" + data.game + "), Datei");
     expect(PT.partyMonSize() == PK4_PARTY_SIZE && PT.partyOffset() == pt::PARTY_CAPACITY, "Platin: Team-Eintrag 236 Byte, Team-Kopf +0x98");
 
@@ -3402,6 +3413,8 @@ int main(int argc, char** argv)
         return checkB2w2(*data, dataFile);
     if (what == "save5-test")
         return checkSave5(*data, argc >= 4 ? argv[3] : nullptr);
+    if (what == "live5-test" && argc >= 4)
+        return checkLive5(*data, argv[3], argc >= 5 ? argv[4] : nullptr);
     if (what == "games-test" && argc >= 4)
         return checkGames(*data, argv[3]);
     if (what == "duo-pipe" && argc >= 4)
