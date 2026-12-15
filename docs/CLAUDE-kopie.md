@@ -98,7 +98,8 @@ nur im Desktop-Fork; Android bekommt eine Kopie per Skript (7).
 **Bausteine von `nuzlocke-core`**
 | Teil | Aufgabe |
 |---|---|
-| `pk4` | Entschlüsseln (auch Zwischenstände), Entmischen, Prüfsumme, Felder, Wiederverschlüsseln (Port von Hub `pt-save.js`); liest PK5, wenn `GameData::generation` 5 ist |
+| `pk4` | Entschlüsseln (auch Zwischenstände), Entmischen, Prüfsumme, Felder, Wiederverschlüsseln (Port von Hub `pt-save.js`); liest PK5/PK6 nach `GameData::generation` |
+| `save_oras`, `game_oras` | ORAS-„main“ (Gen 6) lesen; Modul „oras“ (Title-ID statt ROM-Code) |
 | `save_block` | Platin-Layout: Trainer, Team, Boxen, Pension – gleicher Code für .sav und RAM; Blockwahl für .sav; Story-Marker (`fightsDoneFrom`) |
 | `save_b2w2` | S2/W2-Layout (8.5): ein Bereich, Trainer, Team (PK5 220 Byte), 24 Boxen, Pension, Flags/Variablen; .sav aus Haupt- und Sicherungskopie wie das Spiel |
 | `locator` | Spielstand-Kopien im RAM finden, Live-Kopie wählen, Kampf-Kopien einmischen, „zweimal gleich“ (9) |
@@ -529,11 +530,15 @@ außer Nico will es ausdrücklich.
   `938c2a42`, Android-Kern-Sync `be7636fa`). Kern-Kopie per `melonDS/scripts/sync-core-azahar.sh` →
   `azahar/src/nuzlocke/`; eigener Ordner `azahar/src/pokehub3ds/` (`pokehub3ds` ohne Qt: `RegisterWork(FrameEnd)`,
   Speicher kopieren; `pokehub3ds_qt`: Menü „PokéHub → Entwickler“ mit RAM-Dump/Dump-Ordner/Log); Dump-Format
-  `core/ram3ds`, `nuzlocke_check dump3ds`. **Als Nächstes Phase 3 (Gen 6 im Kern) – Plan gezeigt, wartet auf OK:**
-  `pk6` (Port Hub `oras-save.js`), `save_oras` (.main: Verzeichnis + CRC, Trainer, Zeit, Orden, Team, 31 Boxen,
-  2 Pensionen), Gegenprobe PKHeX (`pkhex-dump` + `check-save6.mjs`), Daten `oras-original.json` per
-  `gen-data-oras.mjs` (nur Namen, Gen-6-Orte aus PKHeX-Texten, Familien, Typen), `GameModule` „oras“ (Erkennung an
-  der Title-ID), `save6-test` mit `testspiel/oras/OR-nach-arena2-2026-12-11.main`.
+  `core/ram3ds`, `nuzlocke_check dump3ds`. **Phase 3 (Gen 6 im Kern) fertig** (Nico hat die Ausgabe mit dem Spiel
+  verglichen: passt; gepusht Desktop `c14d9fa4`, Azahar `42df0325b`, Android `8d10fe90`): PK6 in `pk4`
+  (`decodePk6`/`encryptPk6`/`readPokemon6`, Puffer `PK_MAX_PARTY_SIZE` = 260 in Locator/Kampf), `save_oras`,
+  `game_oras` (Modul „oras“, RAM-Teile leer bis Phase 4), `games` erkennt 3DS an der Title-ID, Daten
+  `oras-original.json` (`gen-data-oras.mjs`), `save6-test`, `check-save5.mjs` + `pkhex-dump` können ORAS (0 Abweichungen).
+  **Als Nächstes Phase 4: RAM-Forschung/Locator** – erst an Nicos Dumps forschen (C++-Suchlauf nach PK6-Team-
+  Strukturen, z. B. `scan6` in `nuzlocke_check` auf Basis `ram3ds`; Spielstand im Heap finden, Live-Spielzeit, Zone,
+  Kampf-Struktur mit KP/Gegner/Ergebnis), dann Plan zeigen. Locator-Schnittstelle ist `ram + size` (DS) → für 3DS den
+  lückenlosen Heap 0x08000000–0x08DEFFFF als Block nehmen (Adresse = 0x08000000 + Offset).
 - **Nicos ORAS-Dumps** (`azahar/fixtures/`, Test-Spielstand, Trainer „Stelltgeein“, Turbo 300 %): `oras-titel`,
   `oras-spiel`, `oras-spiel-2` (≈ 1 min Spielzeit später), `oras-kampf-start` / `-schaden` (Glaziola Lv. 14 gegen
   wildes Trasla Lv. 10, KP 20/45 → 16/45), `oras-fang`, `oras-box` (Pantimos Lv. 11 in Box 1 gelegt). Erste Sichtung:
@@ -643,9 +648,11 @@ außer Nico will es ausdrücklich.
   `games-test fixtures/test-phase1.bin`, `encounter-test`, `map-test fixtures`, `kampf-test fixtures`. Mit
   `src/nuzlocke/data/b2w2-original.json`: `b2w2-test`, `save5-test ../testspiel/w2/W2-Run-main.sav`, `live5-test
   fixtures ../testspiel/w2/W2-Run-main.sav`, `kampf5-test fixtures`; mit `…b2w2-original.json#white2`
-  `rom5-test ../testspiel/w2/Weiss2-DE.nds ../testspiel/w2/W2-Run.nds` (einzelne ROM: `… rom <nds>`, mit
+  `rom5-test ../testspiel/w2/Weiss2-DE.nds ../testspiel/w2/W2-Run.nds`; mit `…oras-original.json` `save6-test
+  ../testspiel/oras/OR-nach-arena2-2026-12-11.main` (einzelne ROM: `… rom <nds>`, mit
   `POKEHUB_DIFF=1` je Pokémon). Seiten-JSON: `nuzlocke_check … view speciesDetail '{"id":479,"form":0}'`.
-  Node-Gegenproben: `check-save5.mjs <.sav>` / `--random 20 <vorlage>`, `check-save.mjs --hub … <.sav> [--ram …]`,
+  Node-Gegenproben: `check-save5.mjs <.sav | main>` / `--random 20 <vorlage>` (S2/W2 und ORAS),
+  `check-save.mjs --hub … <.sav> [--ram …]`,
   `check-soullink.mjs --hub …`, `check-types/-catch/-damage.mjs` (Gen 5: `check-catch.mjs --gen5`,
   `check-damage.mjs --hub … --gen5`).
 - **Fixtures** (`melonDS/fixtures/`, je 4 MB Main-RAM): Platin `test-phase1.bin`, Kampf-Dumps `IMKAMPF`,
@@ -702,7 +709,7 @@ außer Nico will es ausdrücklich.
   Hub-Vorlagen: `SaveViewer/oras-save.js` (PK6, Blöcke, CRC), `Bosse/oras-rom.js` (GARC aus der .cxi),
   `Bosse/bosses-oras.json`, `SaveViewer/tools/build-oras-data.js`.
 - **ORAS-Plan** (umgestellt 15.12.2026 nach Nicos Prioritäten, 14): 1 Fork + Build ✓ · 2 Andocken + RAM-Dump-Menü ✓
-  (Windows; Nico macht Dumps) · 3 Gen 6 im Kern (PK6, .main gegen PKHeX, `GameModule`, Daten nur fürs Nötige: Namen,
+  (Windows; Nico macht Dumps) · 3 Gen 6 im Kern ✓ (PK6, .main gegen PKHeX, `GameModule`, Daten nur fürs Nötige: Namen,
   Orte, Familien) · 4 RAM-Forschung/Locator (einmal suchen, dann nur Spielstand lesen; Live-Team, Spielzeit, Ort,
   Kampf mit Gegner/Ergebnis/KP) · 5 Windows live (PokéHub-Fenster: Team & Boxen, Verlauf, Fang/Tod) ·
   6 Begegnungen (ORAS-Regeln mit Nico/Freund klären: Horden, DexNav, Statics) · 7 Duo (Windows, mit
@@ -737,6 +744,15 @@ außer Nico will es ausdrücklich.
   **Azahar nie hart beenden** (`taskkill /F`): halb geschriebener Shader-Cache → beim nächsten Start nur schwarzes
   Bild (passiert 15.12.). Sauber zu: `WM_CLOSE` per `PostMessage` an das Hauptfenster (Test-Config hat
   `confirmClose=false`; sonst fragt Azahar „exit now?“ → Taste Y). Kaputter Cache: `user/shaders/opengl` löschen.
+- **Gen 6 / ORAS-Spielstand (Phase 3, gegen PKHeX geprüft):** PK6 232/260 Byte, Blöcke à 56, Startwert + Sortierung
+  aus der EC (0x00), Kampfwerte auch mit EC; PID 0x18, Wesen 0x1C, 0x1D Schicksal/Geschlecht/Form, EVs 0x1E, Attacken
+  0x5A, IVs 0x74, Name 0x40, OT 0xB0 (UTF-16, ♂/♀ = 0xE08E/F, Ende 0), Ei-/Fangdatum 0xD1/0xD4, Ei-/Fangort 0xD8/0xDA,
+  Ball 0xDC, Fanglevel 0xDD, Team: Status 0xE8, Level 0xEC, KP 0xF0, Werte 0xF2. Shiny XOR < 16. „main“ 0x76000, eine
+  Kopie, Verzeichnis ab 0x75E00 (BEEF, je Block Länge/Nr./CRC16 wie Gen 4). Trainer 0x14000 (TID, SID, Edition @4:
+  26 AS/27 OR, Name @0x48), Team 0x14200 (Anzahl @+6×260), Spielzeit 0x1800, Geld/Orden 0x4208/0x420C, Boxnamen 0x4400,
+  Zone 0x1402, Pension 0x1BC00 (2 × 0x1F0, je 2 Plätze), Boxen 0x33000 (31 × 30 × 232). Starter-Fangort 204
+  (Route 101). Daten: **Namen aus Hub `data-oras.js`** (ROM, z. B. „Pfund“), Werte aus PKHeX `personal_ao` (Basiswerte
+  0 Abweichungen zum Hub), Formen-Reihenfolge `form_order`, Hub-Liste gewinnt (Pikachu-Cosplay).
 - HG/SS, D/P = Gen 4 (gleiches PK4, anderes Layout), S/W = Gen 5 wie S2/W2 – nach Bedarf.
 - Startet ein Run mitten im Spiel: Grundstand übernehmen, Tote von Hand markieren.
 
