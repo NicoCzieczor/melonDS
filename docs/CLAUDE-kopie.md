@@ -935,7 +935,7 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 
 ### Kurz (Übergabe für die nächste Session)
 - **Stand 15.12.2026 – Block „Begegnungen S2/W2“ fertig (Phasen 1–5), Release 0.9.1 gepusht** (Android
-  `7f8a08bd`, CI lief beim Schreiben noch). Details Archiv B oben. Windows-Live-Test der Seite steht noch aus (Nico
+  `7f8a08bd`, CI grün, Release mit APK draußen). Details Archiv B oben. Windows-Live-Test der Seite steht noch aus (Nico
   hing an der Pokéwood-Filmszene, „wird schon passen“); Kampfausgang ist live getestet. Werkzeug für die Forschung:
   Entwickler → „Mitschnitt (Kämpfe, Story)“ (11.2). S2/W2-Regeln: 10.1. Nicos Test-Run (`local/appdata`) hat
   7 Begegnungen auf Route 20 (erste: Reshiram besiegt → verpasst).
