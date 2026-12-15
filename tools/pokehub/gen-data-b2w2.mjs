@@ -547,6 +547,46 @@ const maps = ZONES.list.map((k) => {
 if (maps[446]?.key !== 'route_20' || maps[448]?.key !== 'virbank_city' || maps[454]?.key !== 'virbank_city_pokemon_center')
   warn('Zonen: Route 20 / Vapydro City / Pokémon-Center nicht an Nr. 446 / 448 / 454 (Nicos Dumps, CLAUDE.md 8.5)');
 
+// Orte für die Erstbegegnung (Begegnungen S2/W2 Phase 3, Regeln CLAUDE.md 10.1) – wie bei Platin `routes` (Orte mit
+// wilden Pokémon) und `placeAnchors` (Orte ohne, mit `after` = Index des Orts davor), Fangort-Nummern je Name
+// zusammengefasst (manche Orte gibt es im Spiel zweimal, z. B. Siegesstraße 40/134). Die Hub-Liste „schwarz2-weiss2“
+// passt nicht (sortiert wie S/W, es fehlen Orte) → eigene Reihenfolge (Nico 15.12.2026), Namen wie im Spiel:
+// Hauptweg nach dem Walkthrough von thonky.com (Teile 1–53), kurze Abstecher dort, wo sie abzweigen; die großen
+// Nebengebiete (Himmelspfeilbrücke → Ewigenwald …, Wendelberg → Nevaio City …) und alles nach der Liga dahinter. Die
+// Reihenfolge ist nur für die Anzeige (Seite „Begegnungen“: davor · hier · danach) – für die Regeln zählt sie nicht.
+const ROUTE_ORDER = [
+  // Hauptweg
+  'Eventura City', 'Route 19', 'Dausing', 'Route 20', 'Dausing-Hof', 'Vapydro City', 'Vapydro-Werke', 'Pokéwood',
+  'Stratos City', 'Stratos-Kanalisation', 'Route 4', 'Wüstenresort', 'Alter Palast', 'Einklangspassage', 'Rayono City',
+  'Route 16', 'Hain der Täuschung', 'Bizarro-Haus', 'Route 5', 'Marea-Zugbrücke', 'Marea City', 'Alter Fluchtweg',
+  'Route 6', 'Panaero-Höhle', 'Turner-Pfad', 'Elektrolithhöhle', 'Panaero City', 'Route 7', 'Turm des Himmels',
+  'Monsentiero', 'Janusberg', 'Ondula', 'Bucht von Ondula', 'Route 13', 'Tessera', 'Route 12', 'Dorfbrücke',
+  'Route 11', 'Twindrake City', 'Route 9', 'Abidaya City', 'Route 22', 'Route 21', 'Strandgrotte', 'Plasma-Fregatte',
+  'Riesengrotte', 'Route 23', 'Siegesstraße', 'Pokémon Liga',
+  // Nebengebiete
+  'Himmelspfeilbrücke', 'Ewigenwald', 'Septerna City', 'Route 3', 'Grundwassersenke', 'Orion City', 'Traumbrache',
+  'Route 2', 'Gavina', 'Route 1', 'Avenitia', 'Route 17', 'Route 18', 'P2-Labor',
+  'Wendelberg', 'Nevaio City', 'Drachenstiege', 'Moor von Nevaio', 'Route 8',
+  // Nach der Liga
+  'Route 15', 'Weißer Wald', 'Schwarze Stadt', 'Route 14', 'Schrein der Ernte', 'Kammer der Weisung', 'Wunderbrücke',
+  'Naturschutzgebiet', 'Unterirdische Ruine', 'Steingipfelkammer', 'Eisbergkammer', 'Eisenkammer',
+];
+const routes = [], placeAnchors = [];
+{
+  const wildLocs = new Set(maps.filter(m => m.wild && m.loc).map(m => m.loc));
+  const locsOf = {};   // Name → Fangort-Nummern
+  metLocations['0'].forEach((e, i) => { if (e && e.de) (locsOf[e.de] = locsOf[e.de] || []).push(i); });
+  for (const name of ROUTE_ORDER) {
+    const locs = locsOf[name];
+    if (!locs) { warn(`Ortsliste: ${name} gibt es im Spiel nicht`); continue; }
+    if (locs.some(l => wildLocs.has(l))) routes.push({ name, locs });
+    else placeAnchors.push({ name, locs, after: routes.length - 1 });
+  }
+  for (const l of wildLocs)
+    if (!routes.some(r => r.locs.includes(l))) warn(`Ortsliste: Fangort ${l} (${metLocations['0'][l].de}) hat wilde Pokémon, fehlt aber`);
+  if (new Set(ROUTE_ORDER).size !== ROUTE_ORDER.length) warn('Ortsliste: ein Name steht doppelt');
+}
+
 function aggregate(slots, weights) {
   const result = new Map();
   (slots || []).forEach((slot, index) => {
@@ -842,9 +882,9 @@ const data = {
   trainerSprites: 'https://play.pokemonshowdown.com/sprites/trainers/',
   badgeImages,
   types, typeChart, eggGroups, growthRates, expTables, natures, machines, items, abilities, moves, locations,
-  metLocations, maps, levelCaps, fights, species,
+  metLocations, maps, routes, placeAnchors, levelCaps, fights, species,
 };
-const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'items', 'abilities', 'moves', 'locations', 'maps', 'levelCaps', 'fights', 'species']);
+const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'items', 'abilities', 'moves', 'locations', 'maps', 'routes', 'placeAnchors', 'levelCaps', 'fights', 'species']);
 const list = (v, indent) => `[\n${v.map(x => indent + JSON.stringify(x)).join(',\n')}\n${indent.slice(2)}]`;
 const body = Object.entries(data).map(([k, v]) => {
   if (listKeys.has(k)) return `  ${JSON.stringify(k)}: ${list(v, '    ')}`;
@@ -858,7 +898,7 @@ fs.writeFileSync(OUT, `{\n${body}\n}\n`);
 console.log(`Geschrieben: ${OUT} (${(fs.statSync(OUT).size / 1024).toFixed(0)} KB)`);
 console.log(`  ${species.length - 1} Pokémon (${species.filter(s => s && s.forms).length} mit Formen), ${moves.length - 1} Attacken, ${abilities.length - 1} Fähigkeiten, ${machines.length} TM/VM, ${types.length} Typen, ${items.length} Items`);
 console.log(`  ${locations.length} Orte mit wilden Pokémon (${tablesUsed.size} Tabellen), ${wildCount} Fundort-Einträge, ${species.filter(s => s && s.wild).length} Pokémon wild anzutreffen`);
-console.log(`  ${maps.length} Zonen (${maps.filter(m => m.loc).length} mit Ortsname, ${maps.filter(m => m.wild).length} mit wilden Pokémon)`);
+console.log(`  ${maps.length} Zonen (${maps.filter(m => m.loc).length} mit Ortsname, ${maps.filter(m => m.wild).length} mit wilden Pokémon), ${routes.length} Orte für Erstbegegnungen, ${placeAnchors.length} Orte ohne`);
 console.log(`  ${femaleSprites.size} mit Weibchen-Sprite, ${levelCaps.length} Level-Caps, ${fights.length} Story-Kämpfe, Platin-Gegenprobe ${ptSame}/493 gleich`);
 if (caps.length) console.log(`  Level-Caps aus dem Spiel statt Hub: ${caps.join(', ')}`);
 if (warnings.length) {

@@ -354,13 +354,23 @@ int checkKampf5(const GameData& data, const char* dir)
     BattleWatch watch(M);
     uint64_t frame = 0;
     std::vector<std::shared_ptr<const LiveBattle>> ended;
-    std::shared_ptr<const LiveSave> lastSave;
+    std::shared_ptr<const LiveSave> lastSave, tracked;
+    RunTracker run;   // wie Session::trackRun: neuer Stand → Run, beendeter Wildkampf → Begegnung
+    int64_t ms = 1000;
     auto read = [&](const char* n, int times) {
         for (int i = 0; i < times; i++)
         {
             loc.update(dump[n].data(), SIZE, frame += 15);
             if (watch.update(dump[n].data(), SIZE, loc.parties()) && watch.ended())
                 ended.push_back(watch.ended());
+            if (auto r = loc.runSave(); r && r != tracked)
+            {
+                tracked = r;
+                run.update(makeSnapshot(readLive(data, *r)), ms += 1000, &data);
+            }
+            if (watch.ended())
+                if (auto e = encounterFromBattle(data, *watch.ended(), ms += 1000))
+                    run.encounter(std::move(*e));
         }
         lastSave = loc.save();
     };
@@ -396,6 +406,32 @@ int checkKampf5(const GameData& data, const char* dir)
         for (const Pokemon& m : c.party)
             chaneira = chaneira || m.key() == "77791928-52661-49893";
         expect(chaneira, "Chaneira steht danach im Team");
+
+        // ── Begegnungen im Run (Phase 3: Ortsliste) ──
+        const RunState* r = run.state();
+        expect(r && r->encounters.size() == 3, "Run: drei Wildkämpfe als Begegnung (Trainer nicht) – "
+                                                   + std::to_string(r ? r->encounters.size() : 0));
+        const int route20 = data.routeOfLoc(125);
+        expect(route20 >= 0 && data.routes[size_t(route20)].name == "Route 20" && data.routeOfLoc(117) == 0
+                   && data.routeOfLoc(40) == data.routeOfLoc(134) && data.routeOfLoc(40) >= 0,
+               "Ortsliste: Route 20 da, Eventura City zuerst, Siegesstraße 40 und 134 sind ein Ort");
+        if (r && route20 >= 0)
+        {
+            const EncounterEval ev = evaluateEncounters(data, *r);
+            const RouteResult& rr = ev.routes[size_t(route20)];
+            expect(rr.state == RouteResult::Caught && rr.monId == "77791928-52661-49893" && rr.later == 2,
+                   "Route 20: Erstbegegnung Chaneira gefangen, 2 Begegnungen danach egal (Zustand "
+                       + std::to_string(int(rr.state)) + ", " + rr.monId + ", danach " + std::to_string(rr.later)
+                       + ", übersprungen " + std::to_string(rr.skipped.size()) + ")");
+            expect(ev.blocked.count(113) && blockKind(ev.blocked.at(113)) == "dupe" && !ev.blocked.count(643),
+                   "Chaneira-Familie gesperrt (Dupe), Reshiram nicht (nur spätere Begegnung)");
+            const BattleVerdict v = judgeBattle(data, ev, flucht);
+            expect(v.kind == BattleVerdict::RouteDone, "Kampf auf Route 20 jetzt: „" + v.text + "“");
+            const nlohmann::json page = views::routes(data, r, &c, nullptr);
+            expect(page.value("here", -1) == route20 && page["rows"].size() == data.routes.size()
+                       && page["counts"].value("caught", 0) >= 1,
+                   "Seite Begegnungen: „hier“ = Route 20, " + std::to_string(page["rows"].size()) + " Orte");
+        }
     }
 
     // ── Gezielt geänderte Kopien: Ergebnis-Feld, Flags, Stil, Zone (BattleSetup aus dem Fang-Dump) ──
