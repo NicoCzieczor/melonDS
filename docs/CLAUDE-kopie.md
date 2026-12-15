@@ -922,11 +922,11 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 15.12.2026 – S2/W2 Phase 8 von 8 (Android), Teil 4 von 4: Release 0.9.0 ist draußen** (`f509e7f6`, CI grün,
-  APK am Release; echte App 0.8.0 im AVD zeigt den Update-Dialog mit dem deutschen Text).
-  Teile 1–3 von Nico getestet (Details Archiv B). Offen: Nico prüft das Update im AVD (Vorlage Testanleitung 6h im
-  Archiv D) und schickt dem Freund den Text. Danach ist **S2/W2 fertig** (Phasen 1–8); als Nächstes mit Nico klären:
-  Begegnungen/genaue Story-Marker S2/W2 (unten „Später“), 7f/6i mit dem Freund, ORAS (3DS) oder Ideen aus Phase 8.
+- **Stand 15.12.2026 – S2/W2 FERTIG (Phasen 1–8).** Release 0.9.0 (`f509e7f6`) – In-App-Update im AVD von mir
+  durchgespielt: echte App 0.8.0 → Dialog → Update → Play Protect „Scan app“ → „Install“ → 0.9.0, Neustart ohne
+  Dialog, W2 läuft, PokéHub zeigt „Weiß 2 · Daten aus dem Spiel“. Release-Text dazu präzisiert (`e728a8f4`).
+  **Als Nächstes: Nico entscheidet den nächsten Block** – Begegnungen S2/W2 (meine Empfehlung, vor ihrem S2/W2-Run
+  nötig), genaue Story-Marker S2/W2 (braucht Trainer-Dumps), ORAS (3DS, groß) oder 7f/6i mit dem Freund.
   **Android:** ROM-Wechsel geht über „Exit“ = neue Activity = neuer `PokeHubController` → offene Seiten sind danach
   weg. Im AVD liegen `W2-Run.nds/.sav` in `Download/PokeHub`; AVD-Duo-Session K9THKC (Partner „Nico“).
   Duo: Paare nur im selben Spiel (10). Startbild Android: `gen-icon.mjs` (wie das Symbol).
@@ -938,7 +938,7 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 - **Offen nebenbei:** 7f Duo-Abnahme mit dem Freund (beide Apps, echte Spielstände) und 6i Abnahme beim Freund –
   warten auf den Freund. Anleitungen für ihn als **Text zum Reinkopieren** (Messenger, `*fett*`), keine Webseite.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), `master` = `f509e7f6`. Letztes Release **0.9.0** (`f509e7f6`, S2/W2). Ältere Hashes: `git log`.
+  rafaelvcaetano), `master` = `e728a8f4`. Letztes Release **0.9.0** (`f509e7f6`, S2/W2). Ältere Hashes: `git log`.
   Jeder Push auf `master` baut die APK (≈ 13 min); neue `versionName` → neues Release (7). Config `core.safecrlf=false`.
 - **Git Desktop:** `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), `master` =
   `2e75b563` (S2/W2 Phase 8 Teil 3). **Commit + Push ohne Rückfrage** (2, außer Zerstörerischem). Hub (`PokemonHub-PWA`) nie ändern.
@@ -1130,8 +1130,8 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
   5. **Live** ✓ (14.12., getestet) – S2/W2-Modul im Locator: Team/Boxen live, Fänge, Tode, Verlauf
   6. **Run-Seite** ✓ (14.12., getestet) – Orden, Level-Caps, Story-Kämpfe über Orden + Liga-Flags
   7. **ROM-Daten** ✓ (15.12., getestet) – Random-ROM lesen (Fundorte, Entwicklungen …), Schalter Original | Aus dem Spiel
-  8. **Android** ✓ (15.12., Release 0.9.0) – Teil 1 Daten/Modul/Bilder, Teil 2 Seiten Gen 5, Teil 3 Duo mit S2/W2, Teil 4 Release 0.9.0,
-     danach Abnahme beim Freund
+  8. **Android** ✓ (15.12., Release 0.9.0, Update im AVD geprüft) – Teil 1 Daten/Modul/Bilder, Teil 2 Seiten Gen 5,
+     Teil 3 Duo mit S2/W2, Teil 4 Release 0.9.0, danach Abnahme beim Freund
   Danach (nicht mitgezählt): Begegnungen/Kampf-Erkennung, genaue Story-Marker.
 - **3DS / Azahar (Nicos Frage 13.12.2026, nur Einschätzung, nicht geplant):** machbar. Kern + Seiten wiederverwendbar;
   Azahar ist aufgebaut wie melonDS (C++-Kern, Qt am PC, Kotlin + C++ auf Android) → gleiche Andockstellen. Neu: zwei
