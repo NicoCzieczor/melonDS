@@ -21,8 +21,10 @@
  *  Gegenprobe: b2w2-original.json (Namen und Werte der Arten 1–649 bis auf Gen-6-Änderungen gleich).
  *
  * Aufruf (Node 18+, aus dem Repo-Ordner):
- *   node tools/pokehub/gen-data-oras.mjs --pkhex <pkhex-Klon> --pokeapi <csv-ordner> --hub <PokemonHub-PWA>
+ *   node tools/pokehub/gen-data-oras.mjs --pkhex <pkhex-Klon> --pokeapi <csv-ordner> --hub <PokemonHub-PWA> --rom <OR.cxi>
  * Der PKHeX-Klon darf ohne Checkout sein (Dateien kommen per „git show HEAD:…“). Vorbereitung: tools/pokehub/README.md.
+ * --rom liefert die Zonentabelle (GARC a/0/1/3, Eintrag 536 = zonedata, 536 × 0x38 Byte, ParentMap @0x1C & 0x1FF)
+ * samt wild-Flag (Einträge 0–535, LZ11) für maps[].
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -43,6 +45,7 @@ for (const k of ['pkhex', 'pokeapi', 'hub']) {
 const PKHEX = path.resolve(args.pkhex);
 const CSV_DIR = path.resolve(args.pokeapi);
 const HUB = path.resolve(args.hub);
+const ROM = args.rom ? path.resolve(args.rom) : '';
 const OUT = path.resolve(args.out || 'src/nuzlocke/data/oras-original.json');
 const PT_FILE = path.resolve(args.pt || 'src/nuzlocke/data/pt-original.json');
 const B2W2_FILE = path.resolve(args.b2w2 || 'src/nuzlocke/data/b2w2-original.json');
@@ -357,6 +360,31 @@ for (let id = 1; id <= SPECIES_COUNT; id++) {
 const growthMax = Math.max(...species.slice(1).map(s => s.growth));
 if (growthMax >= expTables.length) warn(`Wachstum ${growthMax} ohne EP-Tabelle`);
 
+// ── Zonen (maps[], Phase 5 Teil 1): aus GARC a/0/1/3 einer ORAS-.cxi (wie Hub Bosse/oras-rom.js) ──
+// Eintrag 536 = zonedata (536 × 0x38 Byte, ParentMap = u16@0x1C & 0x1FF = Fangort-Nr. in metLocations['0']),
+// Einträge 0–535 (LZ11) = wilde Pokémon je Zone (für wild: true/false).
+const maps = [];
+if (ROM) {
+  const OrasRom = require(path.join(HUB, 'Bosse', 'oras-rom.js'));
+  const rom = await OrasRom.openPath(ROM);
+  const garc = OrasRom._internal.garc(await rom.file(OrasRom.FILES.wild));
+  const zd = garc[garc.length - 2];
+  if (!zd || zd.length % 0x38 !== 0) throw new Error(`zonedata in ${OrasRom.FILES.wild} unerwartet (${zd?.length})`);
+  const count = zd.length / 0x38;
+  const dv = new DataView(zd.buffer, zd.byteOffset, zd.byteLength);
+  const wt = OrasRom._internal.wildTable(garc.map(b => (b.length && b[0] === 0x11 ? OrasRom._internal.lz11(b) : b)));
+  for (let z = 0; z < count; z++) {
+    const loc = dv.getUint16(z * 0x38 + 0x1C, true) & 0x1FF;
+    if (loc && !metLocations['0'][loc]?.de) warn(`Zone ${z}: Fangort ${loc} ohne Namen`);
+    maps.push({ key: `zone_${z}`, loc, type: 'none', wild: !!wt[z] });
+  }
+  // Gegenprobe gegen Nicos ORAS-Dumps (CLAUDE.md 8.6): Zone 27 Route 104 (210), 29 Route 106 (214), 78 Granithöhle (280)
+  if (maps[27]?.loc !== 210 || maps[29]?.loc !== 214 || maps[78]?.loc !== 280)
+    warn(`Zonen-Gegenprobe passt nicht: 27=${maps[27]?.loc}, 29=${maps[29]?.loc}, 78=${maps[78]?.loc}`);
+} else {
+  warn('--rom nicht angegeben: maps[] bleibt leer (Zone → Ortsname fehlt)');
+}
+
 // ── Schreiben (ein Eintrag pro Zeile, damit Änderungen in Git lesbar bleiben) ─
 const data = {
   format: 1,
@@ -366,9 +394,9 @@ const data = {
   generation: 6,
   sprites: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-vi/omega-ruby-alpha-sapphire/',
   generatedBy: 'tools/pokehub/gen-data-oras.mjs',
-  types, typeChart, eggGroups, growthRates, expTables, natures, machines: [], items, abilities, moves, metLocations, species,
+  types, typeChart, eggGroups, growthRates, expTables, natures, machines: [], items, abilities, moves, metLocations, maps, species,
 };
-const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'items', 'abilities', 'moves', 'species']);
+const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'items', 'abilities', 'moves', 'maps', 'species']);
 const list = (v, indent) => (v.length ? `[\n${v.map(x => indent + JSON.stringify(x)).join(',\n')}\n${indent.slice(2)}]` : '[]');
 const body = Object.entries(data).map(([k, v]) => {
   if (listKeys.has(k)) return `  ${JSON.stringify(k)}: ${list(v, '    ')}`;
@@ -381,7 +409,7 @@ fs.writeFileSync(OUT, `{\n${body}\n}\n`);
 
 console.log(`Geschrieben: ${OUT} (${(fs.statSync(OUT).size / 1024).toFixed(0)} KB)`);
 console.log(`  ${species.length - 1} Pokémon (${species.filter(s => s && s.forms).length} mit ${formCount} Formen), ${moves.length - 1} Attacken (${rolledBack} Werte auf ORAS zurückgedreht), ${abilities.length - 1} Fähigkeiten, ${items.length} Items, ${types.length} Typen`);
-console.log(`  Fangorte: ${Object.entries(metLocations).map(([b, l]) => `${b}: ${l.filter(e => e.de).length}`).join(', ')}`);
+console.log(`  Fangorte: ${Object.entries(metLocations).map(([b, l]) => `${b}: ${l.filter(e => e.de).length}`).join(', ')}; Zonen: ${maps.length} (${maps.filter(m => m.wild).length} mit wilden Pokémon)`);
 console.log(`  Gegenprobe S2/W2 (1–649): ${nameDiff} Namen, ${statDiff} Basiswerte, ${typeDiff} Typen, ${evoDiff} Entwicklungsziele anders`);
 console.log(`  Namen anders als PKHeX (neueste Spiele): ${Object.entries(nameCheck).map(([k, n]) => `${k} ${n}`).join(', ')}`);
 console.log(`  Basiswerte anders als Hub data-oras.js: ${hubStats}; Formen-Reihenfolge aus dem Hub: Nr. ${hubOrder.join(', ') || '–'}`);

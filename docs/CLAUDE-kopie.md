@@ -571,15 +571,13 @@ außer Nico will es ausdrücklich.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 15.12.2026: ORAS – Phase 4 von 10 komplett fertig & gepusht. Nächster Schritt: Phase 5 (PokéHub-Fenster in PokéHub 3DS).**
-  Phasen 1–4 fertig: `azahar/src/pokehub3ds/` (`RegisterWork(FrameEnd)`, Heap-Kopie über `Session::onFrameCopy`,
-  `oras-original.json` als Qt-Ressource, Run-Ordner `user/pokehub/runs`, Entwickler-Menü „Live-Spielstand…“,
-  „Mitschnitt“, RAM-Dump/Log). Live-Test bei 300 % Turbo abgenommen: Heap-Kopie 13,9 MB in 1,2–1,3 ms Ø, Scan ≈ 5 ms,
-  Fang/Tod/Verlauf, Kampfausgang (`gefangen`/`geflohen` auch bei `BS_STATE=1` mit genullten Team-Zeigern) und
-  KP-Übergang ohne Rücksprung (`Locator::heldBattle`).
-  **Nächster Schritt – Phase 5:** PokéHub-Fenster (QML: Team & Boxen, Verlauf) aus `melonDS/src/nuzlocke/desktop/`
-  ohne melonDS-Abhängigkeit in `PokéHub 3DS` nutzbar machen, unfertige Seiten auf der Startseite für ORAS ausblenden,
-  plus Zone → Ortsname (`zonedata` aus der `.cxi`) in `gen-data-oras.mjs` ergänzen.
+- **Stand 15.12.2026: ORAS – Phase 5 von 10, Teil 1 von 3 (Zonen → Ortsnamen) gepusht; Teil 2 in Arbeit.**
+  Phasen 1–4 fertig & gepusht (Desktop `8a072f1f`, Azahar `08c861959`, Android `b458e366`).
+  **Phase 5 Teil 1 (abgenommen):** `gen-data-oras.mjs --rom <.cxi>` liest `zonedata` aus GARC `a/0/1/3` (536 Zonen,
+  150 mit wilden Pokémon) → `maps[]` in `oras-original.json`; `LiveDialog` zeigt den echten Ortsnamen („Granithöhle
+  (Zone 78)“), Tode tragen den Ortsnamen.
+  **Aktuell – Teil 2:** QML-Oberfläche (`PokeHubPanel`, `PokeHubBridge`, `PokeHubJson`, `PokeHubNet`, `qml/`) über
+  `PokeHubHost` von melonDS entkoppeln; Teil 3 bringt das PokéHub-Fenster dann in PokéHub 3DS (Team & Boxen, Verlauf).
 - **Nicos ORAS-Dumps** (`azahar/fixtures/`, Test-Spielstand „Stelltgeein“, Turbo 300 %): `oras-titel`, `-spiel`,
   `-spiel-2`, `-kampf-start`/`-schaden` (Glaziola Lv 14 gegen wildes Trasla Lv 10, Granithöhle, KP 20 → 16), `-fang`
   (Trasla → Box 1 Platz 2), `-box` (Glaziola in Box 1, Team 5); zweite Reihe: `-flucht`, `-sieg` (beide danach, Zone
@@ -592,9 +590,9 @@ außer Nico will es ausdrücklich.
 - **Offen nebenbei:** Windows-Live-Test der Begegnungen-Seite S2/W2 (Nico: „wird schon passen“). Nicos Test-Run
   (`local/appdata`) hat 7 Begegnungen auf Route 20.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = Nicos Fork, `upstream` = rafaelvcaetano), `master` =
-  `9228d8af`. Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
+  `b458e366`. Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
 - **Git Desktop:** `C:\dev\pokehub\melonDS` (`origin` = Nicos Fork, `upstream` = melonDS-emu), `master` =
-  `1421f410` (ORAS Phase 4 Teil 3). Azahar `master` = `86e4b3bcb`. Hub (`PokemonHub-PWA`) nie ändern.
+  `8a072f1f` (ORAS Phase 4 fertig). Azahar `master` = `08c861959`. Hub (`PokemonHub-PWA`) nie ändern.
 - **Testen:** Auf dem Titelbild legt die App keinen Run an (Spielzeit steht) → Fotos mit `shot.sh` schreiben nie in
   Nicos Runs. Run-Ordner ohne `APPDATA` (Start aus MSYS2) → `%USERPROFILE%\AppData\Roaming`. Live-Daten (Team, Kampf)
   kann nur Nico testen (ich habe keinen Controller); Aussehen prüfe ich per Foto mit Vorschau-Haken

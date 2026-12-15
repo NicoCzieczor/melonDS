@@ -339,6 +339,13 @@ int checkLive6(const GameData& data, const char* dir, const char* mainFile)
                 }
             expect(deaths == 1 && death && death->id == "babf624e-14006-53701" && death->map == 27,
                    "Run: genau ein Tod – Glaziola, Zone 27");
+            const NamePair* z27 = data.mapLocation(27);
+            const NamePair* z29 = data.mapLocation(29);
+            const NamePair* z78 = data.mapLocation(78);
+            expect(z27 && z27->de == "Route 104" && z29 && z29->de == "Route 106" && z78 && z78->de == "Granithöhle",
+                   "Zonen → Ortsnamen: 27 Route 104, 29 Route 106, 78 Granithöhle");
+            expect(death && describeEntry(*death, data) == "Tod: Glaziola (Lv 15) auf Route 104",
+                   "Tod mit Ort: " + (death ? describeEntry(*death, data) : std::string("?")));
         }
         else
             std::cout << "  (K.O.-Dumps fehlen – übersprungen)\n";
