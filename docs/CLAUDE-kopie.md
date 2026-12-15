@@ -480,6 +480,8 @@ Die App **zeigt an, erzwingt nichts**.
 - Echte NUL-Bytes im Quelltext nie per `sed` reparieren, sondern per Skript.
 - Tasten per Skript (`SendKeys`): vorher kurz Alt drücken, sonst verweigert Windows `SetForegroundWindow`; Nico warnen.
 - **C++:** In Kern-Headern, die Qt einbindet, keine Namen `slots`, `signals`, `emit`, `foreach` (Qt-Makros).
+- **Azahar-Pre-Commit-Hook** lehnt Leerzeichen am Zeilenende und Tabs in `src/` ab (auch in der Kern-Kopie) → an der
+  Quelle im melonDS-Fork korrigieren und neu kopieren, nie `--no-verify`.
 - In `views` gleichnamige Kern-Funktionen → Aufrufe mit `views::`/`nuzlocke::` schreiben (ADL, „ambiguous“).
 
 ---
@@ -523,10 +525,21 @@ außer Nico will es ausdrücklich.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 15.12.2026: ORAS – Phase 1 von 10 fertig** (Azahar-Fork + Build Windows/Android, Nico getestet, gepusht
-  `3f2f35dc0`; Android-APK startet im AVD). **Als Nächstes Phase 2: Andocken + RAM-Dump-Menü** (Windows): Kern per
-  Kopier-Skript in den Azahar-Fork (wie `sync-core-android.sh`), Hook `RegisterWork(FrameEnd)`, PokéHub-Menü mit
-  „RAM-Dump speichern“ (Spiel-Speicher über virtuelle Adressen) → Nico macht Dumps. Vorher kurz planen und zeigen.
+- **Stand 15.12.2026: ORAS – Phase 2 von 10 fertig** (Nico getestet, gepusht: Azahar `43d36769f`, Desktop
+  `938c2a42`, Android-Kern-Sync `be7636fa`). Kern-Kopie per `melonDS/scripts/sync-core-azahar.sh` →
+  `azahar/src/nuzlocke/`; eigener Ordner `azahar/src/pokehub3ds/` (`pokehub3ds` ohne Qt: `RegisterWork(FrameEnd)`,
+  Speicher kopieren; `pokehub3ds_qt`: Menü „PokéHub → Entwickler“ mit RAM-Dump/Dump-Ordner/Log); Dump-Format
+  `core/ram3ds`, `nuzlocke_check dump3ds`. **Als Nächstes Phase 3 (Gen 6 im Kern) – Plan gezeigt, wartet auf OK:**
+  `pk6` (Port Hub `oras-save.js`), `save_oras` (.main: Verzeichnis + CRC, Trainer, Zeit, Orden, Team, 31 Boxen,
+  2 Pensionen), Gegenprobe PKHeX (`pkhex-dump` + `check-save6.mjs`), Daten `oras-original.json` per
+  `gen-data-oras.mjs` (nur Namen, Gen-6-Orte aus PKHeX-Texten, Familien, Typen), `GameModule` „oras“ (Erkennung an
+  der Title-ID), `save6-test` mit `testspiel/oras/OR-nach-arena2-2026-12-11.main`.
+- **Nicos ORAS-Dumps** (`azahar/fixtures/`, Test-Spielstand, Trainer „Stelltgeein“, Turbo 300 %): `oras-titel`,
+  `oras-spiel`, `oras-spiel-2` (≈ 1 min Spielzeit später), `oras-kampf-start` / `-schaden` (Glaziola Lv. 14 gegen
+  wildes Trasla Lv. 10, KP 20/45 → 16/45), `oras-fang`, `oras-box` (Pantimos Lv. 11 in Box 1 gelegt). Erste Sichtung:
+  Spielstand liegt **nicht** 1:1 am Fundort des Trainernamens (0x08C7D398), Team dort nicht entschlüsselbar; die
+  NTR-Adresse 0x8CFB26C ist leer → Phase 4 braucht einen PK6-Suchlauf in C++. Heap 0x08000000–0x08DEFFFF ist
+  lückenlos (Private + Locked) → als ein Block wie DS-RAM behandelbar.
   **Reihenfolge nach Nicos Prioritäten** (14 + ORAS-Plan): Hauptfunktionen und Duo zuerst, Rechner zuletzt.
   Nico spielt **immer mit Turbo (300 %)** → Auslesen nach Bildern takten, nicht nach Zeit. Actions im Azahar-Fork
   bleiben aus (Upstream-Workflows bauen alles); eigener Android-Workflow kommt mit der Android-Phase.
@@ -680,12 +693,15 @@ außer Nico will es ausdrücklich.
 - **ORAS-Fakten (15.12.2026):** Azahar = **ein Repo für Windows (`src/citra_qt`, Qt 6) und Android (`src/android`,
   Kotlin, JNI `jni/native.cpp`, ohne Compose)**, Lizenz GPL-3.0. Metadaten-Klon `cache/azahar` (ohne Checkout,
   `git show HEAD:<pfad>`). Andocken ohne Eingriff in die Schleife: `System::RegisterWork(WorkPoint::FrameEnd, cb)`
-  (Emu-Thread, Bildende). RAM: `Memory().ReadBlock(process, vaddr, …)` (virtuelle Adressen), FCRAM 128 MB.
+  (Emu-Thread, Bildende; aufgerufen in `video_core/renderer_base.cpp`; Liste wird beim Spielende **nicht** geleert →
+  einmal beim Programmstart anmelden). Spielprozess: `Kernel().GetProcessList()` + `codeset->program_id` (OR
+  `000400000011C400`, AS `…11C500`), Bereiche `process->vm_manager.vma_map` (Basis, Größe, `meminfo_state`).
+  RAM: `Memory().ReadBlock(process, vaddr, …)` (virtuelle Adressen), FCRAM 128 MB.
   Windows-Build offiziell nur MSVC/MXE (MinGW) → erst MSYS2 UCRT64 versuchen, sonst VS Build Tools (nicht installiert).
   Nico spielt **`Main.cxi`** (ganzes gewürfeltes Spiel aus dem Hub-Randomizer, kein LayeredFS; `load/mods/…` leer).
   Hub-Vorlagen: `SaveViewer/oras-save.js` (PK6, Blöcke, CRC), `Bosse/oras-rom.js` (GARC aus der .cxi),
   `Bosse/bosses-oras.json`, `SaveViewer/tools/build-oras-data.js`.
-- **ORAS-Plan** (umgestellt 15.12.2026 nach Nicos Prioritäten, 14): 1 Fork + Build ✓ · 2 Andocken + RAM-Dump-Menü
+- **ORAS-Plan** (umgestellt 15.12.2026 nach Nicos Prioritäten, 14): 1 Fork + Build ✓ · 2 Andocken + RAM-Dump-Menü ✓
   (Windows; Nico macht Dumps) · 3 Gen 6 im Kern (PK6, .main gegen PKHeX, `GameModule`, Daten nur fürs Nötige: Namen,
   Orte, Familien) · 4 RAM-Forschung/Locator (einmal suchen, dann nur Spielstand lesen; Live-Team, Spielzeit, Ort,
   Kampf mit Gegner/Ergebnis/KP) · 5 Windows live (PokéHub-Fenster: Team & Boxen, Verlauf, Fang/Tod) ·
@@ -698,7 +714,17 @@ außer Nico will es ausdrücklich.
   mit allen MSYS2-Abweichungen: FFmpeg aus, LTO aus, `-lcrypt32`; `deploy-dlls.sh`; `gradle.sh` mit JDK 23, weil
   Gradle 8.14 kein Java 25 kann; Android-`local.properties` mit `cmake.dir=C:\msys64\ucrt64` – SDK hat nur CMake
   3.22). Geändert (mit `// PokéHub`): `src/citra_meta/CMakeLists.txt` (.exe `PokeHub3DS`), `citra_qt.cpp`
-  `UpdateWindowTitle` („PokéHub 3DS (Azahar …)“). Build voll ≈ 25 min.
+  `UpdateWindowTitle` („PokéHub 3DS (Azahar …)“), Phase 2: `src/CMakeLists.txt` (`add_subdirectory(nuzlocke)` +
+  `pokehub3ds`), `citra_qt/CMakeLists.txt` (linkt `pokehub3ds_qt`), `citra_qt.cpp` (`pokehub3ds::installQt` im
+  Konstruktor nach `ConnectWidgetEvents`). Build voll ≈ 25 min, nach Änderungen an `pokehub3ds` < 1 min. Log
+  `build/bin/Release/pokehub.log`. Kern läuft dort als C++20 (nur Warnungen „u8path veraltet“).
+- **3DS-RAM-Dumps** (`core/ram3ds.h`, Format dort): Bereichsliste mit virtuellen Adressen + Inhalte, direkt aus
+  `vma.backing_memory` (nicht `ReadBlock` – das ließe Grafikpuffer zurückschreiben). ORAS-Speicher (Intro): Code
+  0x00100000 (4,5 MB), Heap `Private` 0x08000000–0x08DEFFFF (≈ 14 MB, Spielstand vermutlich hier), Linear-Heap
+  `Continuous` 0x14000000 (43 MB), VRAM 0x1F000000. Ansehen/suchen: `nuzlocke_check dump3ds <datei> [Text | 0xWert]`
+  (Text als UTF-16, Wert = u32, z. B. Zeiger). **Selbsttest ohne Klicks:** `POKEHUB_TEST_DUMP=<name>@<sek>
+  ./PokeHub3DS.exe "C:\dev\pokehub\testspiel\oras\OR-Run.cxi"` (aus Git Bash) – Qt-Popup-Menüs sind per
+  UI-Automation nicht erreichbar, Tasten schicken ist zu riskant.
 - **Azahar Android:** `scripts/gradle.sh assembleVanillaRelWithDebInfo -Pandroid.injected.build.abi=x86_64` (≈ 16 min
   voll, danach < 1 min; NDK 27.3 hat AGP selbst geladen) → `src/android/app/build/intermediates/apk/vanilla/
   relWithDebInfo/app-vanilla-relWithDebInfo.apk`. Geändert: `app/build.gradle.kts` (`compileSdkVersion =
