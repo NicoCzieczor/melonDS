@@ -558,6 +558,19 @@ Quellen: PKHeX (`PK5.cs`, `SAV5B2W2.cs`, `SaveBlockAccessor5B2W2.cs`, `Substruct
   0x967 Anissa, 0x968 Astor, 0x969 Eugen, 0x96A Kattlea (Liga-Eingang löscht sie, wie Platin). **Achtung:**
   `EVENT_FLAG_BEAT_CHEREN_ASPERTIA_GYM` (0x96E) ist in Nicos Stand trotz Orden **nicht** gesetzt, obwohl das Skript es
   setzt → BEAT_*-Arena-Flags nicht als Marker nehmen; die Variablen passen (`…BIANCA_CHEREN_REUNION_STATE` = 4).
+- **Story-Marker S2/W2 (15.12.2026, `gen-data-b2w2.mjs` STORY, wie Platin 8.4):** Arenen = Orden, Top Vier =
+  Liga-Flags, Lilia = `GAME_CLEARED`, Rivale 1 = Team. Die anderen über die Zustands-Variable des Orts („≥ min“),
+  die das Kampf-Skript nur nach dem Sieg setzt; der Generator prüft alle Schreibstellen (andere Skripte/Werte → Hinweis):
+  Rivale Dausing-Hof `FLOCCESY_RANCH_2_RIVAL_HERDIER_STATE` ≥ 1 · Achromas Route 4 `ROUTE_4_COLRESS_STATE` ≥ 3 ·
+  Rivale Ondula `UNDELLA_TOWN_RIVAL_BATTLE_STATE` ≥ 1 · Violaceus Tessera `LACUNOSA_TOWN_ZINZOLIN_CHALLENGE_STATE` ≥ 3 ·
+  Violaceus Twindrake `OPELUCID_CITY_ICE_WORLD_CUTSCENE_STATE` ≥ 6 (Lysanders Haus 1, Vereisung 2, je Rüpel +1,
+  Violaceus +1) · Finstertyp `OPELUCID_CITY_SHADOW_TRIAD_BATTLE_STATE` ≥ 2 · Achromas Fregatte
+  `PLASMA_FRIGATE_4_COLRESS_BATTLE_STATE` ≥ 3 · G-Cis `GIANT_CHASM_GHETSIS_KYUREM_STATE` ≥ 4 · Rivale Siegesstraße
+  `VICTORY_ROAD_16_RIVAL_BATTLE_STATE` ≥ 1. **Reihenfolge korrigiert:** Lysander → vereiste Stadt (Violaceus, dann
+  Finstertyp) → Benson (Phase 6 hatte Violaceus nach Benson).
+- **Decomp-Skripte lesen:** `VMJumpIf CMP_STACK, L` springt, wenn die Bedingung **nicht** gilt (`script_command_vm.c`:
+  Sprung bei Stapelwert ≠ 1) – sonst liest man jede Verzweigung falsch herum. `CallTrainerLose` = Niederlage →
+  `VM_Halt`, alles danach läuft nur nach einem Sieg. Schreibstellen einer Variable: `WorkSetConst`/`WorkAdd`.
 - **ROM (Phase 7, `core/rom_data`):** Archive nach Nummer als Pfad `a/<H>/<Z>/<E>` (pokebw2 `include/constants/arc.h`):
   16 Personal (Formen ab Feld `formFile` @28, Anzahl @32), 18 Level-Attacken, 19 Entwicklungen, 21 Attacken,
   127 wilde Pokémon (je Edition eigene ROM-Datei). Formate im Kopf von `rom_data.h`/`.cpp`.
@@ -934,14 +947,15 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 15.12.2026 – Block „Begegnungen S2/W2“ fertig (Phasen 1–5), Release 0.9.1 gepusht** (Android
-  `7f8a08bd`, CI grün, Update 0.9.0 → 0.9.1 im AVD von Nico getestet). Details Archiv B oben. Windows-Live-Test der Seite steht noch aus (Nico
-  hing an der Pokéwood-Filmszene, „wird schon passen“); Kampfausgang ist live getestet. Werkzeug für die Forschung:
-  Entwickler → „Mitschnitt (Kämpfe, Story)“ (11.2). S2/W2-Regeln: 10.1. Nicos Test-Run (`local/appdata`) hat
-  7 Begegnungen auf Route 20 (erste: Reshiram besiegt → verpasst).
-  **Als Nächstes (Reihenfolge Nico): Story-Marker S2/W2 → ORAS.** Für die Story-Marker: Nico spielt mit Mitschnitt
-  einen Story-Kampf (Rivale/Plasma/Arena), das Log zeigt die gesetzten Flags/Variablen (normaler Trainer setzt
-  z. B. Flag 0x6A0, 8.5); Namen im Decomp pokebw2 nachschlagen, dann `fights[].done` im Generator.
+- **Stand 15.12.2026 – Block „Story-Marker S2/W2“ fertig** (von Nico getestet, Desktop `033cd14b`, Android
+  `0975f336`, kein Release – kommt mit dem nächsten größeren Android-Stand, S2/W2-Run startet erst nach ORAS):
+  alle 9 Kämpfe ohne Orden/Flag über Skript-Variablen (8.5 „Story-Marker“), Violaceus Twindrake vor
+  Finstertyp/Benson, Generator prüft die Schreibstellen. **Als Nächstes: ORAS** (Azahar, 3DS – Einschätzung und
+  Fixture unter „Mehrere Spiele“ → „3DS / Azahar“; erst Plan mit Phasen machen und Nico zeigen).
+- Block „Begegnungen S2/W2“ fertig, Release 0.9.1 (Android `7f8a08bd`, Details Archiv B). Windows-Live-Test der
+  Begegnungen-Seite steht noch aus (Nico: „wird schon passen“). Werkzeug für die Forschung: Entwickler →
+  „Mitschnitt (Kämpfe, Story)“ (11.2). S2/W2-Regeln: 10.1. Nicos Test-Run (`local/appdata`) hat 7 Begegnungen auf
+  Route 20 (erste: Reshiram besiegt → verpasst).
   **Android:** ROM-Wechsel geht über „Exit“ = neue Activity = neuer `PokeHubController` → offene Seiten sind danach
   weg. Im AVD liegen `W2-Run.nds/.sav` in `Download/PokeHub`; AVD-Duo-Session K9THKC (Partner „Nico“).
   Duo: Paare nur im selben Spiel (10). Startbild Android: `gen-icon.mjs` (wie das Symbol).
@@ -951,10 +965,10 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 - **Offen nebenbei:** 7f Duo-Abnahme mit dem Freund (beide Apps, echte Spielstände) und 6i Abnahme beim Freund –
   warten auf den Freund. Anleitungen für ihn als **Text zum Reinkopieren** (Messenger, `*fett*`), keine Webseite.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), `master` = `7f8a08bd`. Letztes Release **0.9.1** (`7f8a08bd`, Begegnungen S2/W2). Ältere Hashes: `git log`.
+  rafaelvcaetano), `master` = `0975f336`. Letztes Release **0.9.1** (`7f8a08bd`, Begegnungen S2/W2). Ältere Hashes: `git log`.
   Jeder Push auf `master` baut die APK (≈ 13 min); neue `versionName` → neues Release (7). Config `core.safecrlf=false`.
 - **Git Desktop:** `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), `master` =
-  Notizen-Commit nach `f4be4c59` (Begegnungen S2/W2 Phase 3). **Commit + Push ohne Rückfrage** (2, außer Zerstörerischem). Hub (`PokemonHub-PWA`) nie ändern.
+  Notizen-Commit nach `033cd14b` (Story-Marker S2/W2). **Commit + Push ohne Rückfrage** (2, außer Zerstörerischem). Hub (`PokemonHub-PWA`) nie ändern.
 - **Wichtig zum Testen:**
   - Testspiel und Nicos echter Platin-Run haben **denselben Trainer** (Nico, 13706/52857) → dieselbe Run-Datei. Nico
     testet mit `scripts\start-pokehub-test.cmd` (APPDATA = `local/appdata`), ich mit `SHOT_APPDATA=<scratchpad>`.
@@ -988,7 +1002,8 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 - **Begegnungen** (Phase 8, Platin): `battle`, `encounters` (Regeln 10.1), Daten `routes[]`/`placeAnchors[]`/`maps[]`,
   Seite „Begegnungen“, Android zusätzlich kleines Schild über dem Spiel. „Falsch entwickelt“ → tot (10.1).
 - **S2/W2** (Phasen in „Mehrere Spiele“): Nachschlage-Seiten + Rechner Gen 5, PK5 + Spielstand (8.5), live (Team,
-  Boxen, Fänge, Tode mit Ort, KP im Kampf), Run-Seite, Daten aus der ROM, Android (Phase 8) – noch ohne Begegnungen und Duo.
+  Boxen, Fänge, Tode mit Ort, KP im Kampf), Run-Seite mit Story-Markern, Daten aus der ROM, Android (Phase 8), Duo,
+  Begegnungen (0.9.1).
 - **App-Symbol** „Spielkarte“: `tools/pokehub/gen-icon.mjs` erzeugt Windows-.ico/PNGs und Android-Symbole (Archiv C
   „App-Symbol“; CMake merkt eine neue .ico nicht → `build/…/res/melon.rc.obj` löschen).
 - **Test-Werkzeuge:** `nuzlocke_check` (Tests in „Werkzeuge & Abläufe“), Testpartner fürs Duo
@@ -1147,7 +1162,7 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
   7. **ROM-Daten** ✓ (15.12., getestet) – Random-ROM lesen (Fundorte, Entwicklungen …), Schalter Original | Aus dem Spiel
   8. **Android** ✓ (15.12., Release 0.9.0, Update im AVD geprüft) – Teil 1 Daten/Modul/Bilder, Teil 2 Seiten Gen 5,
      Teil 3 Duo mit S2/W2, Teil 4 Release 0.9.0, danach Abnahme beim Freund
-  Danach (eigene Blöcke, Nico 15.12.2026): Begegnungen S2/W2 ✓ (0.9.1), genaue Story-Marker, dann ORAS.
+  Danach (eigene Blöcke, Nico 15.12.2026): Begegnungen S2/W2 ✓ (0.9.1), genaue Story-Marker ✓, dann ORAS.
 - **3DS / Azahar (Nicos Frage 13.12.2026, nur Einschätzung, nicht geplant):** machbar. Kern + Seiten wiederverwendbar;
   Azahar ist aufgebaut wie melonDS (C++-Kern, Qt am PC, Kotlin + C++ auf Android) → gleiche Andockstellen. Neu: zwei
   Forks + Build-Umgebung, Gen-6/7-Format (PK6/PK7, Spielstände – PKHeX; Hub-SaveViewer kann schon ORAS), RAM-Forschung.
