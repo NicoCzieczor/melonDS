@@ -343,6 +343,37 @@ Quellen: PKHeX (`PK5.cs`, `SAV5B2W2.cs`, `SaveBlockAccessor5B2W2.cs`; Teil-Klon 
 - **Editionen:** S2 (`IRE`) und W2 (`IRD`) teilen Modul, Daten, Story und Marker; wilde Pokémon unterscheiden sich in
   74 Tabellen → Daten mit Feld `v`, die App behält nur die geladene Edition. Schwarz 2 ist ungetestet (keine ROM).
 
+### 8.6 Omega Rubin / Alpha Saphir (Gen 6, 3DS)
+Quellen: PKHeX (`PK6.cs`, `SAV6AO`, `SaveBlockAccessor6AO`), Hub `oras-save.js`; kein Decomp. RAM an Nicos Dumps
+(`azahar/fixtures/oras-*.ram3ds`, Werkzeug `nuzlocke_check <oras.json> scan6 <dump> [hex|blocks|diff16|pt]`).
+- **PK6** (gegen PKHeX geprüft): 232/260 Byte, Blöcke à 56, Startwert + Sortierung aus der EC (0x00), Kampfwerte auch
+  mit EC; PID 0x18, Wesen 0x1C, 0x1D Schicksal/Geschlecht/Form, EVs 0x1E, Attacken 0x5A, IVs 0x74, Name 0x40, OT 0xB0
+  (UTF-16, ♂/♀ = 0xE08E/F, Ende 0), Ei-/Fangdatum 0xD1/0xD4, Ei-/Fangort 0xD8/0xDA, Ball 0xDC, Fanglevel 0xDD, Team:
+  Status 0xE8, Level 0xEC, KP 0xF0, Werte 0xF2. Shiny XOR < 16. Starter-Fangort 204 (Route 101).
+- **„main“** 0x76000, eine Kopie, 58 Blöcke (je auf 0x200), Verzeichnis ab 0x75E00 (BEEF @+0x10, je Block Länge/Nr./
+  CRC16 wie Gen 4). Trainer 0x14000 (TID, SID, Edition @4: 26 AS/27 OR, Name @0x48), Team 0x14200 (Anzahl @+6×260),
+  Spielzeit 0x1800, Geld/Orden 0x4208/0x420C, Boxnamen 0x4400, Zone 0x1402, Pension 0x1BC00 (2 × 0x1F0, je 2 Plätze),
+  Boxen 0x33000 (31 × 30 × 232). Daten: Namen aus Hub `data-oras.js`, Werte aus PKHeX `personal_ao`, Formen `form_order`.
+- **RAM** = Heap 0x08000000–0x08DEFFFF (lückenlos). Adressen bei Nicos OR über Neustarts gleich (Spielstand-Objekt
+  0x08C6A9A8), trotzdem per Signatur suchen (AS/andere Version). Heap-Blöcke: 0x30 Byte Kopf (u32 0x5544, Größe,
+  vorher*, nachher*, …), C++-Objekte beginnen mit vtable (0x005Exxxx – nie als Erkennung benutzen).
+  - **SaveData:** vtable, +4 Footer-Objekt*, ab +8 die 58 Block-Objekte hintereinander. Footer-Objekt = vtable, 0, dann
+    die letzten 0x200 Byte der Datei (**„BEEF“ mit Verzeichnis**, Nr. 0–57). **Zeigertabelle der Block-Objekte bei
+    BEEF − 0x130.** Daten ab Objekt **+4**, bei Blöcken 7, 11, 17, 35, 38, 54, 55 ab **+8** (per CRC geprüft; Block 10
+    passt nie, unwichtig). Schon auf dem Titelbild geladen (= Datei).
+  - **Live** in den Blöcken: Boxen (56), EventWork (19), Pokédex (20) … **Nicht live** (nur beim Speichern): **Team (18),
+    Spielzeit (6), Ort (4)** → die kommen aus GameData.
+  - **GameData** (eigener Heap-Block direkt vor SaveData): +0 SaveData*, **+0x14 PokeParty***, **+0x18 PlayTime-Objekt***
+    (vtable, dann {u16 h, u8 m, u8 s}, läuft live, steht auf dem Titelbild), **+0x42 u16 Zone** (live; auch +0x124).
+    Zone → Ortsname fehlt noch (zonedata der ROM; Kampf in Granithöhle = Zone 0x4E, Fangort 280).
+  - **PokeParty** = 6 × PokemonParam* + u8 Anzahl. **PokemonParam** (Abstand 0x1E4): vtable, **+4 → PK6-Box-Teil**
+    (232 B, verschlüsselt), **+8 → Kampfwerte** (28 B = PK6 0xE8–0x103, verschlüsselt mit EC), live (KP nach dem Kampf).
+  - **Kampf:** BattleSetup (Heap, 0x2B0 B): **+0x7C eigenes PokeParty*, +0x80 Gegner-PokeParty*, +0x8C MyStatus-Objekt***
+    (= Block-17-Objekt, Erkennung), +0x14C Ergebnis? (im Kampf 0x601, nach Fang 5 – mit mehr Dumps prüfen); nach dem
+    Kampf Team-Zeiger 0, Rest bleibt. Kampf legt 3 eigene PokeParty-Kopien an. Wildes Pokémon hat TID/SID des Spielers.
+    **Live-KP in BattleMons** (wie S2/W2): +0 PokemonParam* (Kampf-Kopie), +0xC Art, +0xE KP max, +0x10 KP, +0x18
+    Level; zwei Sätze, Zeigerliste im Kampfsystem (6 eigene, Anzahl, Gegner).
+
 ---
 
 ## 9. Erkennungslogik (locator, tracker)
@@ -526,35 +557,28 @@ außer Nico will es ausdrücklich.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 15.12.2026: ORAS – Phase 2 von 10 fertig** (Nico getestet, gepusht: Azahar `43d36769f`, Desktop
-  `938c2a42`, Android-Kern-Sync `be7636fa`). Kern-Kopie per `melonDS/scripts/sync-core-azahar.sh` →
-  `azahar/src/nuzlocke/`; eigener Ordner `azahar/src/pokehub3ds/` (`pokehub3ds` ohne Qt: `RegisterWork(FrameEnd)`,
-  Speicher kopieren; `pokehub3ds_qt`: Menü „PokéHub → Entwickler“ mit RAM-Dump/Dump-Ordner/Log); Dump-Format
-  `core/ram3ds`, `nuzlocke_check dump3ds`. **Phase 3 (Gen 6 im Kern) fertig** (Nico hat die Ausgabe mit dem Spiel
-  verglichen: passt; gepusht Desktop `c14d9fa4`, Azahar `42df0325b`, Android `8d10fe90`): PK6 in `pk4`
-  (`decodePk6`/`encryptPk6`/`readPokemon6`, Puffer `PK_MAX_PARTY_SIZE` = 260 in Locator/Kampf), `save_oras`,
-  `game_oras` (Modul „oras“, RAM-Teile leer bis Phase 4), `games` erkennt 3DS an der Title-ID, Daten
-  `oras-original.json` (`gen-data-oras.mjs`), `save6-test`, `check-save5.mjs` + `pkhex-dump` können ORAS (0 Abweichungen).
-  **Als Nächstes Phase 4: RAM-Forschung/Locator** – erst an Nicos Dumps forschen (C++-Suchlauf nach PK6-Team-
-  Strukturen, z. B. `scan6` in `nuzlocke_check` auf Basis `ram3ds`; Spielstand im Heap finden, Live-Spielzeit, Zone,
-  Kampf-Struktur mit KP/Gegner/Ergebnis), dann Plan zeigen. Locator-Schnittstelle ist `ram + size` (DS) → für 3DS den
-  lückenlosen Heap 0x08000000–0x08DEFFFF als Block nehmen (Adresse = 0x08000000 + Offset).
+- **Stand 15.12.2026: ORAS – Phase 4 von 10, Teil 1 von 4 (Forschung) fertig, Plan gezeigt, warte auf Nicos OK.**
+  Phasen 2/3 gepusht (Azahar `42df0325b`, Desktop `c14d9fa4`, Android `8d10fe90`): Kern-Kopie per
+  `melonDS/scripts/sync-core-azahar.sh` → `azahar/src/nuzlocke/`; `azahar/src/pokehub3ds/` (`RegisterWork(FrameEnd)`,
+  Menü „PokéHub → Entwickler“ RAM-Dump/Log); Dump-Format `core/ram3ds`; PK6/`save_oras`/`game_oras` (RAM-Teile noch
+  leer), Daten `oras-original.json`. Forschung: neues Werkzeug `tools/scan6.cpp`, Ergebnisse **8.6**.
+  **Phase-4-Plan:** Teil 2 Kern liest ORAS live (Spielstand aus den 58 Block-Objekten im Datei-Layout zusammensetzen →
+  `readSaveORAS` unverändert; Team aus PokeParty, Spielzeit aus PlayTime, Zone aus GameData; KP im Kampf aus BattleMons;
+  `GameModule::ramBase` 0x08000000; Test `live6-test` an den Dumps) · Teil 3 Kampfart + Ergebnis (`findBattles`,
+  `knowsBattleResult`) – braucht Nicos neue Dumps · Teil 4 in Azahar: Session bekommt den Heap (14 MB) als Abbild,
+  erst ganz kopieren und messen (PC ≈ 1 ms), Lesefenster nur, falls Android es braucht; Live-Stand im Log/Entwickler-
+  Menü → Nico testet live. Zone → Ortsname (zonedata aus der .cxi im Generator) in Phase 5/6.
 - **Nicos ORAS-Dumps** (`azahar/fixtures/`, Test-Spielstand, Trainer „Stelltgeein“, Turbo 300 %): `oras-titel`,
-  `oras-spiel`, `oras-spiel-2` (≈ 1 min Spielzeit später), `oras-kampf-start` / `-schaden` (Glaziola Lv. 14 gegen
-  wildes Trasla Lv. 10, KP 20/45 → 16/45), `oras-fang`, `oras-box` (Pantimos Lv. 11 in Box 1 gelegt). Erste Sichtung:
-  Spielstand liegt **nicht** 1:1 am Fundort des Trainernamens (0x08C7D398), Team dort nicht entschlüsselbar; die
-  NTR-Adresse 0x8CFB26C ist leer → Phase 4 braucht einen PK6-Suchlauf in C++. Heap 0x08000000–0x08DEFFFF ist
-  lückenlos (Private + Locked) → als ein Block wie DS-RAM behandelbar.
+  `oras-spiel`, `oras-spiel-2` (≈ 20 s Spielzeit später), `oras-kampf-start` / `-schaden` (Glaziola Lv. 14 gegen
+  wildes Trasla Lv. 10 in der Granithöhle, KP 20/45 → 16/45), `oras-fang` (Trasla → Box 1 Platz 2), `oras-box`
+  (Glaziola in Box 1 gelegt, Team 5). Angefragt: `oras-flucht`, `oras-sieg`, `oras-trainer` + `-trainer-sieg`,
+  `oras-horde`, `oras-ko` + `-ko-danach` (optional `oras-doppel`).
   **Reihenfolge nach Nicos Prioritäten** (14 + ORAS-Plan): Hauptfunktionen und Duo zuerst, Rechner zuletzt.
   Nico spielt **immer mit Turbo (300 %)** → Auslesen nach Bildern takten, nicht nach Zeit. Actions im Azahar-Fork
   bleiben aus (Upstream-Workflows bauen alles); eigener Android-Workflow kommt mit der Android-Phase.
   S2/W2 komplett (Desktop `033cd14b`, Android `0975f336`, ohne eigenes Release).
 - **Offen nebenbei:** Windows-Live-Test der Begegnungen-Seite S2/W2 (Nico: „wird schon passen“). Nicos Test-Run
   (`local/appdata`) hat 7 Begegnungen auf Route 20.
-- **Android:** ROM-Wechsel geht über „Exit“ = neue Activity = neuer `PokeHubController` → offene Seiten sind danach
-  weg. AVD-Duo-Session K9THKC (Partner „Nico“). Startbild: `gen-icon.mjs` (wie das Symbol).
-- **Level-Caps = Höchstlevel im Spiel** (Nico 14.12.2026: „nimm das, was tatsächlich im Spiel so ist“): Generator
-  ersetzt Hub-Werte durch das Ass-Level aus dem Decomp und meldet es (Top Vier S2/W2 56 → 58). Hub bleibt unverändert.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = Nicos Fork, `upstream` = rafaelvcaetano), `master` =
   `0975f336`. Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
 - **Git Desktop:** `C:\dev\pokehub\melonDS` (`origin` = Nicos Fork, `upstream` = melonDS-emu), `master` =
@@ -744,15 +768,7 @@ außer Nico will es ausdrücklich.
   **Azahar nie hart beenden** (`taskkill /F`): halb geschriebener Shader-Cache → beim nächsten Start nur schwarzes
   Bild (passiert 15.12.). Sauber zu: `WM_CLOSE` per `PostMessage` an das Hauptfenster (Test-Config hat
   `confirmClose=false`; sonst fragt Azahar „exit now?“ → Taste Y). Kaputter Cache: `user/shaders/opengl` löschen.
-- **Gen 6 / ORAS-Spielstand (Phase 3, gegen PKHeX geprüft):** PK6 232/260 Byte, Blöcke à 56, Startwert + Sortierung
-  aus der EC (0x00), Kampfwerte auch mit EC; PID 0x18, Wesen 0x1C, 0x1D Schicksal/Geschlecht/Form, EVs 0x1E, Attacken
-  0x5A, IVs 0x74, Name 0x40, OT 0xB0 (UTF-16, ♂/♀ = 0xE08E/F, Ende 0), Ei-/Fangdatum 0xD1/0xD4, Ei-/Fangort 0xD8/0xDA,
-  Ball 0xDC, Fanglevel 0xDD, Team: Status 0xE8, Level 0xEC, KP 0xF0, Werte 0xF2. Shiny XOR < 16. „main“ 0x76000, eine
-  Kopie, Verzeichnis ab 0x75E00 (BEEF, je Block Länge/Nr./CRC16 wie Gen 4). Trainer 0x14000 (TID, SID, Edition @4:
-  26 AS/27 OR, Name @0x48), Team 0x14200 (Anzahl @+6×260), Spielzeit 0x1800, Geld/Orden 0x4208/0x420C, Boxnamen 0x4400,
-  Zone 0x1402, Pension 0x1BC00 (2 × 0x1F0, je 2 Plätze), Boxen 0x33000 (31 × 30 × 232). Starter-Fangort 204
-  (Route 101). Daten: **Namen aus Hub `data-oras.js`** (ROM, z. B. „Pfund“), Werte aus PKHeX `personal_ao` (Basiswerte
-  0 Abweichungen zum Hub), Formen-Reihenfolge `form_order`, Hub-Liste gewinnt (Pikachu-Cosplay).
+- **Gen 6 / ORAS:** Format, Spielstand und RAM in 8.6.
 - HG/SS, D/P = Gen 4 (gleiches PK4, anderes Layout), S/W = Gen 5 wie S2/W2 – nach Bedarf.
 - Startet ein Run mitten im Spiel: Grundstand übernehmen, Tote von Hand markieren.
 
@@ -765,6 +781,10 @@ außer Nico will es ausdrücklich.
 - ROM-Sprache **Deutsch**, **randomisiert** (2). Seiten QML + Material, eigenes Fenster, mobil zuerst; Daten Original +
   ROM mit Schalter. **K.O. = sofort tot, von Hand zurücknehmbar** (03.12.2026). **Regeln nur als Gentlemen's
   Agreement** – die App erzwingt keine Klauseln, zeichnet nur auf und zeigt an (10.1).
+- **Level-Caps = Höchstlevel im Spiel** (Nico 14.12.2026): Generator ersetzt Hub-Werte durch das Ass-Level aus dem
+  Decomp und meldet es (Top Vier S2/W2 56 → 58). Hub bleibt unverändert.
+- Android: ROM-Wechsel geht über „Exit“ = neue Activity = neuer `PokeHubController` → offene Seiten sind danach weg.
+  AVD-Duo-Session K9THKC (Partner „Nico“). Startbild: `gen-icon.mjs` (wie das Symbol).
 
 ### Bekannte Probleme / Grenzen
 - S2/W2: Spitzname-Feld kann Zeichensalat enthalten (Cresselia in Nicos W2-Run, Spiel zeigt „퉤?????????“). Die App
