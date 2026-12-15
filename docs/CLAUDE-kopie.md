@@ -934,41 +934,27 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 15.12.2026 – Block „Begegnungen S2/W2“, Phase 3 von 5 gebaut (nicht committet), Phase 4 = Nicos
-  Live-Test auf Windows** (Plan `C:\Users\Cziec\.claude\plans\distributed-swimming-lecun.md`; Reihenfolge Nico:
-  Begegnungen → Story-Marker S2/W2 → ORAS). Phasen: 1 Mitschnitt ✓ · 2 Kampfausgang + Arten ✓ (live getestet) ·
-  3 Ortsliste · 4 Windows (Seiten brauchen nichts Neues, nur Test) · 5 Android + Release.
-  **Phase 3:** `gen-data-b2w2.mjs` `ROUTE_ORDER` (Hauptweg nach thonky.com, Abstecher inline, Nebengebiete +
-  Nachliga dahinter) → 63 `routes` (alle Orte mit wilden Pokémon, Prüfung im Generator) + 17 `placeAnchors`.
-  **Kern-Fix** `encounters.cpp` (`selfId`): eigenes gefangenes Pokémon ist nie Dupe seiner Erstbegegnung (S2/W2:
-  Fang steht ≈ 1 s vor Kampfende im Spielstand → sperrte sich selbst; gilt auch für Platin). `kampf5-test` prüft
-  jetzt auch Run, Route 20, Sperre, Urteil, Seite. Nicos Test-Run (`local/appdata`) hat 7 Begegnungen auf Route 20
-  (erste: Reshiram besiegt → verpasst).
-  **Phase 1** (`8113a70e`): Entwickler → „Mitschnitt (Kämpfe, Story)“ (`core/recorder`), offline `nuzlocke_check
-  …b2w2-original.json record <dumps…>`. Nicos Sitzung (Befund 8.5 „Kampfausgang“) → Fixtures `w2-fang-*`,
-  `w2-sieg-*`, `w2-flucht-*`, `w2-trainer-*` (`start`/`ergebnis`/`weg`), Log `fixtures/mitschnitt-2026-12-15.log`.
-  **Phase 2** (`651be961`, Android-Kopie `ec5e0b18`): `findBattles` (S2/W2) meldet das Ergebnis im laufenden Kampf (`battleResult`:
-  5 gefangen, 3 geflohen, 4 Gegner geflohen, 0 verloren, 1 nur mit allen Gegner-KP 0 = gewonnen), `BattleWatch`
-  merkt sich das letzte eindeutige (`activeResult`, beendet den Kampf aber erst nach 4 Fehl-Lesungen); Arten:
-  Legendär/N/Traum/getarnt/Zone 518 → `STATUS_LEGENDARY` (= „static“), Angeln/Phänomen/dunkles Gras einzeln normal,
-  Doppel → „double“; `knowsBattleResult` true → Session zeichnet S2/W2-Begegnungen auf. Test `kampf5-test fixtures`.
-- S2/W2 Phasen 1–8 fertig, Release 0.9.0 (`f509e7f6`), Update im AVD geprüft (0.8.0 → 0.9.0 über „Scan app“ →
-  „Install“), Release-Text präzisiert (`e728a8f4`).
+- **Stand 15.12.2026 – Block „Begegnungen S2/W2“ fertig (Phasen 1–5), Release 0.9.1 gepusht** (Android
+  `7f8a08bd`, CI lief beim Schreiben noch). Details Archiv B oben. Windows-Live-Test der Seite steht noch aus (Nico
+  hing an der Pokéwood-Filmszene, „wird schon passen“); Kampfausgang ist live getestet. Werkzeug für die Forschung:
+  Entwickler → „Mitschnitt (Kämpfe, Story)“ (11.2). S2/W2-Regeln: 10.1. Nicos Test-Run (`local/appdata`) hat
+  7 Begegnungen auf Route 20 (erste: Reshiram besiegt → verpasst).
+  **Als Nächstes (Reihenfolge Nico): Story-Marker S2/W2 → ORAS.** Für die Story-Marker: Nico spielt mit Mitschnitt
+  einen Story-Kampf (Rivale/Plasma/Arena), das Log zeigt die gesetzten Flags/Variablen (normaler Trainer setzt
+  z. B. Flag 0x6A0, 8.5); Namen im Decomp pokebw2 nachschlagen, dann `fights[].done` im Generator.
   **Android:** ROM-Wechsel geht über „Exit“ = neue Activity = neuer `PokeHubController` → offene Seiten sind danach
   weg. Im AVD liegen `W2-Run.nds/.sav` in `Download/PokeHub`; AVD-Duo-Session K9THKC (Partner „Nico“).
   Duo: Paare nur im selben Spiel (10). Startbild Android: `gen-icon.mjs` (wie das Symbol).
 - **Level-Caps = Höchstlevel im Spiel** (Nico 14.12.2026: „Der Hub nimmt Daten nicht direkt aus dem Spiel, nimm
   das, was tatsächlich im Spiel so ist“): Generator ersetzt Hub-Werte durch das Ass-Level aus pokebw2 und meldet es
   (Top Vier S2/W2 56 → 58). Hub bleibt unverändert. Platin: Hub = Spiel, nichts ersetzt.
-- **Danach (nächster Block):** genaue Story-Marker S2/W2 für Rivale/Plasma (Variablen benannt im Decomp) – der
-  Mitschnitt zeigt die Flag-/Variablen-Änderungen bei Story-Kämpfen direkt, eigene Trainer-Dumps unnötig.
 - **Offen nebenbei:** 7f Duo-Abnahme mit dem Freund (beide Apps, echte Spielstände) und 6i Abnahme beim Freund –
   warten auf den Freund. Anleitungen für ihn als **Text zum Reinkopieren** (Messenger, `*fett*`), keine Webseite.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), `master` = `ec5e0b18`. Letztes Release **0.9.0** (`f509e7f6`, S2/W2). Ältere Hashes: `git log`.
+  rafaelvcaetano), `master` = `7f8a08bd`. Letztes Release **0.9.1** (`7f8a08bd`, Begegnungen S2/W2). Ältere Hashes: `git log`.
   Jeder Push auf `master` baut die APK (≈ 13 min); neue `versionName` → neues Release (7). Config `core.safecrlf=false`.
 - **Git Desktop:** `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), `master` =
-  `651be961` (Begegnungen S2/W2 Phase 2). **Commit + Push ohne Rückfrage** (2, außer Zerstörerischem). Hub (`PokemonHub-PWA`) nie ändern.
+  Notizen-Commit nach `f4be4c59` (Begegnungen S2/W2 Phase 3). **Commit + Push ohne Rückfrage** (2, außer Zerstörerischem). Hub (`PokemonHub-PWA`) nie ändern.
 - **Wichtig zum Testen:**
   - Testspiel und Nicos echter Platin-Run haben **denselben Trainer** (Nico, 13706/52857) → dieselbe Run-Datei. Nico
     testet mit `scripts\start-pokehub-test.cmd` (APPDATA = `local/appdata`), ich mit `SHOT_APPDATA=<scratchpad>`.
@@ -992,7 +978,7 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
   `romData(emu, original)` Platin + S2/W2), `PokeHubNet` (Bild-Cache), `PokeHubDuo` (Qt WebSockets). QML-Seiten: Home, Team (+ Boxen,
   Schublade), Run, Verlauf, Begegnungen, Duo, Pokédex, Pokémon, Typen, Fangrate, Schaden. Runs in
   `%APPDATA%\PokeHubEmu\runs\<Name>-<TID>-<SID>.json` + `.events.jsonl` (andere Spiele mit Präfix, z. B. `b2w2-…`).
-- **Android** (0.9.0): `app/src/main/cpp/pokehub/PokeHubAndroid.cpp` + `PokeHubJNI.cpp`, Kotlin
+- **Android** (0.9.1): `app/src/main/cpp/pokehub/PokeHubAndroid.cpp` + `PokeHubJNI.cpp`, Kotlin
   `me.magnum.melonds.pokehub` (`PokeHubNative`, `DuoNative`, `DuoTransport`, `ui/`). PokéHub = Vollbild über dem Spiel
   (`PokeHubOverlay`), geöffnet per Pokéball-Taste (`Input.POKEHUB`, auf Controller legbar). Seiten 1:1 nach den
   QML-Seiten. Daten aus der ROM mit Schalter (Platin, S2/W2). In-App-Update über `releases/latest` (7). S2/W2 seit
@@ -1161,7 +1147,7 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
   7. **ROM-Daten** ✓ (15.12., getestet) – Random-ROM lesen (Fundorte, Entwicklungen …), Schalter Original | Aus dem Spiel
   8. **Android** ✓ (15.12., Release 0.9.0, Update im AVD geprüft) – Teil 1 Daten/Modul/Bilder, Teil 2 Seiten Gen 5,
      Teil 3 Duo mit S2/W2, Teil 4 Release 0.9.0, danach Abnahme beim Freund
-  Danach (eigene Blöcke, Nico 15.12.2026): Begegnungen S2/W2 (5 Phasen, läuft), genaue Story-Marker, dann ORAS.
+  Danach (eigene Blöcke, Nico 15.12.2026): Begegnungen S2/W2 ✓ (0.9.1), genaue Story-Marker, dann ORAS.
 - **3DS / Azahar (Nicos Frage 13.12.2026, nur Einschätzung, nicht geplant):** machbar. Kern + Seiten wiederverwendbar;
   Azahar ist aufgebaut wie melonDS (C++-Kern, Qt am PC, Kotlin + C++ auf Android) → gleiche Andockstellen. Neu: zwei
   Forks + Build-Umgebung, Gen-6/7-Format (PK6/PK7, Spielstände – PKHeX; Hub-SaveViewer kann schon ORAS), RAM-Forschung.

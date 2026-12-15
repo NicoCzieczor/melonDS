@@ -43,6 +43,25 @@
 
 ## B. Übergabe-Einträge (alter Abschnitt 15 „Kurz“, neueste oben)
 
+**Begegnungen S2/W2, Phasen 1–5 (15.12.2026, Release 0.9.1 `7f8a08bd`):** Plan
+`C:\Users\Cziec\.claude\plans\distributed-swimming-lecun.md`. Nicos Regeln: 10.1 „S2/W2“.
+- **Phase 1** (`8113a70e`): Entwickler → „Mitschnitt (Kämpfe, Story)“ (`core/recorder`, `GameModule::battleTrace`/
+  `storyLayout`, `Session::setRecording`; offline `nuzlocke_check …b2w2-original.json record <dumps…>`). Nicos
+  Sitzung → Befund 8.5 „Kampfausgang“, Fixtures `w2-fang|sieg|flucht|trainer-start|ergebnis|weg`, Log
+  `fixtures/mitschnitt-2026-12-15.log`.
+- **Phase 2** (`651be961`, von Nico live getestet: gewonnen/geflohen/gefangen/Trainer): `findBattles` (S2/W2)
+  meldet das Ergebnis im laufenden Kampf (`battleResult`: 5 gefangen, 3 geflohen, 4 Gegner geflohen, 0 verloren,
+  1 nur mit allen Gegner-KP 0 = gewonnen), `BattleWatch::activeResult` merkt sich das letzte eindeutige (Ende erst
+  nach 4 Fehl-Lesungen); Legendär/N/Traum/getarnt/Zone 518 → `STATUS_LEGENDARY` („static“), Angeln/Phänomen/
+  dunkles Gras einzeln normal, Doppel „double“; `knowsBattleResult` true. Test `kampf5-test fixtures`.
+- **Phase 3** (`f4be4c59`): `gen-data-b2w2.mjs` `ROUTE_ORDER` (Hauptweg nach thonky.com – Bulbapedia/StrategyWiki
+  blocken Abrufe –, Abstecher inline, Nebengebiete + Nachliga dahinter) → 63 `routes` + 17 `placeAnchors`.
+  Kern-Fix `encounters.cpp` `selfId`: eigener Fang ist nie Dupe seiner Erstbegegnung (S2/W2: Fang ≈ 1 s vor
+  Kampfende im Spielstand). `kampf5-test` prüft Run, Route 20, Sperre, Urteil, Seite.
+- **Phase 4** (Windows): keine Änderung nötig (Seiten ohne Spiel-Sperre); Nico konnte nicht live testen
+  (Pokéwood-Filmszene, wollte nicht speichern) – „wird schon passen“. Foto: „Du bist hier: Vapydro City“.
+- **Phase 5:** Android-Kopie + Probe-Build x86_64, Seite im AVD geprüft, Version 0.9.1, Release-Text.
+
 **S2/W2 Phase 8 von 8 – Android (15.12.2026, Teile 1–3 von Nico getestet, Release 0.9.0 `f509e7f6`):**
 **Teil 1** (Android `55cb6164`): Kotlin gibt alle `*-original.json` an den Kern (`addDataFile`), `PokeHubAndroid.cpp`
 lädt je Datei + Edition bei Bedarf (`originalData`, Platin immer „platinum“), S2/W2-Modul frei, ROM-Daten für jedes
