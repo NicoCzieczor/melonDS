@@ -43,6 +43,7 @@
 #include "nuzlocke/core/game_platinum.h"
 #include "nuzlocke/core/games.h"
 #include "nuzlocke/core/pokedex.h"
+#include "nuzlocke/core/ram3ds.h"
 #include "nuzlocke/core/hub_views.h"
 #include "nuzlocke/core/save_b2w2.h"
 #include "nuzlocke/core/locator.h"
@@ -3609,8 +3610,81 @@ static int checkB2w2(const GameData& all, const std::string& file)
     return fails ? 1 : 0;
 }
 
+// 3DS-RAM-Dump (Azahar-Fork, ram3ds.h) ansehen: Bereichsliste, optional suchen – Text (UTF-16 wie in Gen-6-Spielständen)
+// oder mit 0x… ein u32-Wert (z. B. Zeiger auf eine Adresse). Braucht keine Spieldaten:
+//   nuzlocke_check dump3ds <datei.ram3ds> [text | 0xWERT]
+int dump3ds(const char* file, const char* needle)
+{
+    ram3ds::Dump dump;
+    std::string error;
+    if (!ram3ds::read(file, dump, &error))
+    {
+        std::cerr << error << "\n";
+        return 1;
+    }
+    char line[160];
+    std::snprintf(line, sizeof(line), "Title-ID %016llX, %zu Bereiche, %.1f MB", (unsigned long long)dump.titleId,
+                  dump.regions.size(), dump.totalBytes() / 1048576.0);
+    std::cout << line << "\n";
+    for (const ram3ds::Region& r : dump.regions)
+    {
+        std::snprintf(line, sizeof(line), "  %08X-%08X  %8.2f MB  %-10s %c%c%c", r.base, r.base + r.size() - 1,
+                      r.size() / 1048576.0, ram3ds::stateName(r.state), r.perms & 1 ? 'r' : '-', r.perms & 2 ? 'w' : '-',
+                      r.perms & 4 ? 'x' : '-');
+        std::cout << line << "\n";
+    }
+    if (!needle)
+        return 0;
+
+    // Suchmuster: 0x… = u32 Little Endian (4-Byte-ausgerichtet), sonst Text als UTF-16LE (nur BMP)
+    std::vector<uint8_t> pattern;
+    const std::string n = needle;
+    const bool value = n.size() > 2 && n[0] == '0' && (n[1] == 'x' || n[1] == 'X');
+    if (value)
+    {
+        const uint32_t v = uint32_t(std::stoul(n.substr(2), nullptr, 16));
+        for (int i = 0; i < 4; i++)
+            pattern.push_back(uint8_t(v >> (8 * i)));
+    }
+    else
+    {
+        for (size_t i = 0; i < n.size();)
+        {
+            const uint8_t c = uint8_t(n[i]);
+            uint32_t cp = c;
+            int extra = c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+            cp = extra == 2 ? c & 0x0F : extra == 1 ? c & 0x1F : c;
+            for (int k = 1; k <= extra && i + k < n.size(); k++)
+                cp = cp << 6 | (uint8_t(n[i + k]) & 0x3F);
+            i += 1 + extra;
+            pattern.push_back(uint8_t(cp));
+            pattern.push_back(uint8_t(cp >> 8));
+        }
+    }
+    int hits = 0;
+    for (const ram3ds::Region& r : dump.regions)
+    {
+        const size_t step = value ? 4 : 2;
+        for (size_t off = 0; off + pattern.size() <= r.data.size(); off += step)
+        {
+            if (std::memcmp(r.data.data() + off, pattern.data(), pattern.size()) != 0)
+                continue;
+            if (++hits <= 200)
+            {
+                std::snprintf(line, sizeof(line), "  Treffer %08X (%s +0x%zX)", uint32_t(r.base + off),
+                              ram3ds::stateName(r.state), off);
+                std::cout << line << "\n";
+            }
+        }
+    }
+    std::cout << hits << " Treffer" << (hits > 200 ? " (nur die ersten 200 gezeigt)" : "") << "\n";
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
+    if (argc >= 3 && std::string(argv[1]) == "dump3ds")
+        return dump3ds(argv[2], argc >= 4 ? argv[3] : nullptr);
     if (argc < 3)
     {
         std::cerr << "Aufruf: nuzlocke_check <daten.json> types\n";
