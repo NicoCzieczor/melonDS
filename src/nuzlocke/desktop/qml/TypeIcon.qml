@@ -10,7 +10,7 @@ Item {
     implicitWidth: size
     implicitHeight: size
 
-    readonly property var pos: Theme.typeIcons[typeId] ?? [0, 0, 108, 108]
+    readonly property var pos: Theme.typeIcon(typeId)
     readonly property real f: size / 144          // Symbol ist in der Grafik etwa 144 px groß
 
     Rectangle {

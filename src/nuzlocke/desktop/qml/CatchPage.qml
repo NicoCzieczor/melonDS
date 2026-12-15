@@ -98,7 +98,9 @@ Page {
                         Layout.preferredHeight: 80
                         source: page.mon ? Theme.spriteUrl(page.mon.sprite) : ""
                         asynchronous: true
-                        smooth: false
+                        sourceSize: Theme.smoothSprites ? Qt.size(160, 160) : Qt.size(0, 0)
+                        smooth: Theme.smoothSprites
+                        mipmap: Theme.smoothSprites
                         fillMode: Image.PreserveAspectFit
                     }
                     ColumnLayout {

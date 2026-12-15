@@ -39,7 +39,9 @@ ColumnLayout {
             Layout.preferredHeight: 64
             source: picker.info ? Theme.spriteUrl(picker.info.sprite) : ""
             asynchronous: true
-            smooth: false
+            sourceSize: Theme.smoothSprites ? Qt.size(128, 128) : Qt.size(0, 0)
+            smooth: Theme.smoothSprites
+            mipmap: Theme.smoothSprites
             fillMode: Image.PreserveAspectFit
         }
         ColumnLayout {

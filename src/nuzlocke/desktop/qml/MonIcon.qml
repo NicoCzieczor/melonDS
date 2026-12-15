@@ -9,6 +9,7 @@ Image {
     property bool grey: false
     width: 40 * scaleFactor
     height: 30 * scaleFactor
+    asynchronous: true
     smooth: false
     fillMode: Image.PreserveAspectFit
     source: Theme.iconUrl(mon.sprite || mon.species)

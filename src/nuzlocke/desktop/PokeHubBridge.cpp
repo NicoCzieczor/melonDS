@@ -102,26 +102,31 @@ void PokeHubBridge::pollLive()
         buildRunLog();
     }
     // Level-Cap hängt am Team (live) und an den Toten (Run)
+    const QVariantMap feat = features();
     if (liveDirty || runDirty)
     {
         buildRunMap();
-        buildRunPage();
+        if (feat.value("run", true).toBool())
+            buildRunPage();
         emit runChanged();
     }
     // Begegnungen: Ort (live), Run, laufender Kampf, Sperren des Soul-Link-Partners (Duo)
-    const uint64_t br = session ? session->battleRevision() : 0;
-    pokehub::DuoOps* duo = host ? host->duo() : nullptr;
-    const uint64_t dr = duo ? duo->host().revision() : 0;
-    if (liveDirty || runDirty || br != battleSeen || dr != routesDuoSeen)
+    if (feat.value("routes", true).toBool())
     {
-        battleSeen = br;
-        routesDuoSeen = dr;
-        const nuzlocke::GameData* d = data();
-        const std::shared_ptr<const nuzlocke::LiveBattle> battle = session ? session->battle() : nullptr;
-        const nuzlocke::duo::Host::PartnerBlocks partner = duo ? duo->host().partnerBlocks() : nuzlocke::duo::Host::PartnerBlocks();
-        routesMap = d ? toVariantMap(views::routes(*d, runState.get(), liveContents.get(), battle.get(), &partner.blocked, partner.name))
-                      : QVariantMap();
-        emit routesChanged();
+        const uint64_t br = session ? session->battleRevision() : 0;
+        pokehub::DuoOps* duo = host ? host->duo() : nullptr;
+        const uint64_t dr = duo ? duo->host().revision() : 0;
+        if (liveDirty || runDirty || br != battleSeen || dr != routesDuoSeen)
+        {
+            battleSeen = br;
+            routesDuoSeen = dr;
+            const nuzlocke::GameData* d = data();
+            const std::shared_ptr<const nuzlocke::LiveBattle> battle = session ? session->battle() : nullptr;
+            const nuzlocke::duo::Host::PartnerBlocks partner = duo ? duo->host().partnerBlocks() : nuzlocke::duo::Host::PartnerBlocks();
+            routesMap = d ? toVariantMap(views::routes(*d, runState.get(), liveContents.get(), battle.get(), &partner.blocked, partner.name))
+                          : QVariantMap();
+            emit routesChanged();
+        }
     }
     pollDuo();
 }

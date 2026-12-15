@@ -206,7 +206,8 @@ bool PokeHubPanel::ensureCreated()
         }
     });
 
-    nuzlocke::Log::write("PokéHub-Oberfläche geladen (" + std::to_string(timer.elapsed()) + " ms)");
+    nuzlocke::Log::write("PokéHub-Oberfläche geladen (" + std::to_string(timer.elapsed()) + " ms, Grafik-API "
+                         + std::to_string(int(QQuickWindow::graphicsApi())) + ")");
     return true;
 }
 

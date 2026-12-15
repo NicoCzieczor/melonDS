@@ -571,13 +571,17 @@ außer Nico will es ausdrücklich.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 15.12.2026: ORAS – Phase 5 von 10, Teil 2 von 3 (QML-Oberfläche von melonDS entkoppelt) gebaut, wartet auf Nicos Kurztest.**
-  Phasen 1–4 + Phase 5 Teil 1 (`f57e7249` / `06a81b5dd` / `a8b20eb8`: Zonen → Ortsnamen) gepusht.
-  **Phase 5 Teil 2 (lokal in `melonDS`, nicht committet):** `PokeHubHost.h` (`pokehub::Host` + `DuoOps`) kapselt alle
-  Emulator-Zugriffe; `PokeHubPanel`, `PokeHubBridge`, `PokeHubJson`, `PokeHubNet` und `pokehub_ui.qrc` sind jetzt
-  komplett frei von melonDS-Headern. `HomePage.qml` / `MenuRow.qml` / `TeamPage.qml` / `DuoPage.qml` blenden über
-  `Hub.features` unfertige Seiten sauber aus. `PokeHubEmu.exe` (DS) gebaut und per `shot.sh` (Home + Team, 0 QML-Fehler)
-  geprüft. **Danach:** Teil 3 bringt das PokéHub-Fenster direkt in `PokéHub 3DS` (Team & Boxen + Verlauf live).
+- **Stand 15.12.2026: ORAS – Phase 5 von 10 komplett fertig & von Nico live getestet (300 % Turbo).**
+  Nächster Schritt: **ORAS – Phase 6 von 10 (Begegnungen)** — zuerst ORAS-Regeln mit Nico klären (Horden, DexNav,
+  Statics/Geschenke/Eier, Höhlen-Ebenen), dann `routes[]` & `placeAnchors[]` in `gen-data-oras.mjs` (150 wilde Zonen
+  schon aus `a/0/1/3` extrahiert) + `routes: true` in `AzaharHost::features()`.
+  **Was in Phase 5 gebaut & abgenommen wurde:**
+  - Teil 1: Zonen → Ortsnamen aus `.cxi` GARC `a/0/1/3` (536 Zonen, 150 wild), Tod mit Ortsname.
+  - Teil 2: QML-Oberfläche über `PokeHubHost.h` von melonDS entkoppelt, `Hub.features` blendet unfertige Seiten aus.
+  - Teil 3: Gemeinsames QML-PokéHub-Fenster in `PokeHub3DS.exe` (`AzaharHost` + `PokeHubPanel`, `Strg+P` konfliktfrei
+    gegen Azahars Screenshot-Shortcut, `windeployqt6 --qmldir`), Pokémon-HOME-Sprites (wie Hub, mit ORAS-Fallback &
+    `smooth`/`mipmap`), Gen-6-Fee (`#f08cd0`), Seiten-Caching/Vorwärmen (`team`, `history`) und reiner GPU-`XAnimator`-
+    Slide im `StackView` (**144 FPS** auch bei laufendem ORAS auf 300 % Turbo; `OpacityAnimator` im `StackView` meiden).
 - **Nicos ORAS-Dumps** (`azahar/fixtures/`, Test-Spielstand „Stelltgeein“, Turbo 300 %): `oras-titel`, `-spiel`,
   `-spiel-2`, `-kampf-start`/`-schaden` (Glaziola Lv 14 gegen wildes Trasla Lv 10, Granithöhle, KP 20 → 16), `-fang`
   (Trasla → Box 1 Platz 2), `-box` (Glaziola in Box 1, Team 5); zweite Reihe: `-flucht`, `-sieg` (beide danach, Zone
@@ -592,7 +596,7 @@ außer Nico will es ausdrücklich.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = Nicos Fork, `upstream` = rafaelvcaetano), `master` =
   `a8b20eb8`. Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
 - **Git Desktop:** `C:\dev\pokehub\melonDS` (`origin` = Nicos Fork, `upstream` = melonDS-emu), `master` =
-  `f57e7249` (ORAS Phase 5 Teil 1). Azahar `master` = `06a81b5dd`. Hub (`PokemonHub-PWA`) nie ändern.
+  `7b940230` (ORAS Phase 5 Teil 2). Azahar `master` = `06a81b5dd`. Hub (`PokemonHub-PWA`) nie ändern.
 - **Testen:** Auf dem Titelbild legt die App keinen Run an (Spielzeit steht) → Fotos mit `shot.sh` schreiben nie in
   Nicos Runs. Run-Ordner ohne `APPDATA` (Start aus MSYS2) → `%USERPROFILE%\AppData\Roaming`. Live-Daten (Team, Kampf)
   kann nur Nico testen (ich habe keinen Controller); Aussehen prüfe ich per Foto mit Vorschau-Haken
@@ -658,6 +662,9 @@ außer Nico will es ausdrücklich.
   Funktion der Seite (`page.chooseMove(modelData)`).
 - `qmllint` (`/c/msys64/ucrt64/bin/qmllint.exe`): Meldungen `import`/`unqualified`/`comma` ignorieren;
   `HistoryPage.qml` `parent.modelData` (Loader) ist harmlos.
+- **`StackView`-Übergänge:** Material-`NumberAnimation` ruckelt unter Azahar (300 % Turbo, 35–70 ms Lücken);
+  `OpacityAnimator` im `StackView` bleibt beim Aus-/Einblenden teils auf `0` hängen (leeres Fenster). Reiner
+  GPU-`XAnimator` (`clip: true`, + Reset in `onVisibleChanged`) läuft mit vollen 144 FPS sauber durch.
 
 ### Werkzeuge & Abläufe
 - Starten: `scripts/start-pokehub.cmd`, Tests `scripts/start-pokehub-test.cmd` (APPDATA `local/appdata`). Log:
@@ -746,8 +753,8 @@ außer Nico will es ausdrücklich.
   `Bosse/bosses-oras.json`, `SaveViewer/tools/build-oras-data.js`.
 - **ORAS-Plan** (umgestellt 15.12.2026 nach Nicos Prioritäten, 14): 1 Fork + Build ✓ · 2 Andocken + RAM-Dump-Menü ✓
   (Windows; Nico macht Dumps) · 3 Gen 6 im Kern ✓ (PK6, .main gegen PKHeX, `GameModule`, Daten nur fürs Nötige: Namen,
-  Orte, Familien) · 4 RAM-Forschung/Locator (einmal suchen, dann nur Spielstand lesen; Live-Team, Spielzeit, Ort,
-  Kampf mit Gegner/Ergebnis/KP) · 5 Windows live (PokéHub-Fenster: Team & Boxen, Verlauf, Fang/Tod) ·
+  Orte, Familien) · 4 RAM-Forschung/Locator ✓ (einmal suchen, dann nur Spielstand lesen; Live-Team, Spielzeit, Ort,
+  Kampf mit Gegner/Ergebnis/KP) · 5 Windows live ✓ (PokéHub-Fenster: Team & Boxen, Verlauf, Fang/Tod) ·
   6 Begegnungen (ORAS-Regeln mit Nico/Freund klären: Horden, DexNav, Statics) · 7 Duo (Windows, mit
   `duo-partner.mjs` testen) · 8 Android-App (Kern + Compose-Seiten Team/Verlauf/Begegnungen/Duo, eigene CI,
   Release + In-App-Update) → **Meilenstein: Run kann starten** · 9 Run-Seite (Orden, Level-Caps, Bosse) ·

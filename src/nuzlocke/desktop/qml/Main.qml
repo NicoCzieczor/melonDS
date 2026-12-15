@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import PokeHub
 
 ApplicationWindow {
     id: root
@@ -13,6 +14,13 @@ ApplicationWindow {
     visible: false
     title: "PokéHub"
     color: Theme.bg
+    // Falls das Fenster mitten in einer GPU-Animation ausgeblendet wurde: beim Wiederöffnen sicher sichtbar in der Mitte
+    onVisibleChanged: {
+        if (visible && stack.currentItem) {
+            stack.currentItem.x = 0
+            stack.currentItem.opacity = 1
+        }
+    }
 
     Material.theme: Material.Dark
     Material.accent: Theme.accent
@@ -65,14 +73,24 @@ ApplicationWindow {
     StackView {
         id: stack
         anchors.fill: parent
+        clip: true
         initialItem: HomePage {
             onOpenPage: (key, title, step) => root.openPage(key, { title: title, step: step })
         }
+        // Reiner GPU-Slide (XAnimator wie in Qt Quick Basic/StackView – ohne OpacityAnimator, damit nichts auf 0 hängenbleibt):
+        // läuft komplett auf dem Render-Thread mit vollen 144 Hz, auch wenn ORAS im Hintergrund mit 300 % Turbo läuft.
+        pushEnter: Transition { XAnimator { from: stack.width; to: 0; duration: 220; easing.type: Easing.OutCubic } }
+        pushExit: Transition { XAnimator { from: 0; to: -stack.width; duration: 220; easing.type: Easing.OutCubic } }
+        popEnter: Transition { XAnimator { from: -stack.width; to: 0; duration: 220; easing.type: Easing.OutCubic } }
+        popExit: Transition { XAnimator { from: 0; to: stack.width; duration: 220; easing.type: Easing.OutCubic } }
     }
 
     // Fertige Seiten; alles andere zeigt den Platzhalter
     readonly property var pages: ({ types: typesPage, pokedex: pokedexPage, pokemon: pokemonPage, catch: catchPage, damage: damagePage,
                                     team: teamPage, history: historyPage, run: runPage, duo: duoPage, routes: routesPage })
+    // Häufig geöffnete Seiten (Team, Verlauf …) einmal anlegen und wiederverwenden, statt bei jedem Klick neu zu bauen
+    property var cachedPages: ({})
+    readonly property var cacheKeys: ["team", "history"]
     Component { id: routesPage; RoutesPage { } }
     Component { id: duoPage; DuoPage { } }
     Component { id: runPage; RunPage { } }
@@ -85,13 +103,33 @@ ApplicationWindow {
     Component { id: damagePage; DamagePage { } }
     Component { id: placeholder; PlaceholderPage { } }
 
+    // Team-Seite kurz nach dem Start im Hintergrund vorwärmen, damit schon der allererste Klick ohne Ruckler aufgeht
+    Timer {
+        interval: 400
+        running: true
+        onTriggered: {
+            if (!root.cachedPages.team && (!Hub.features || Hub.features.team !== false)) {
+                const inst = teamPage.createObject(stack, { visible: false })
+                if (inst) root.cachedPages.team = inst
+            }
+        }
+    }
+
     // Seite öffnen. props: Eigenschaften der Seite (für Platzhalter: title, step). Auch für Bildschirmfotos aus C++.
     function openPage(key, props) {
         const page = pages[key]
-        if (page)
-            stack.push(page, props && !props.step ? props : {})
-        else
+        const customProps = props && !props.step && Object.keys(props).length > 0
+        if (page) {
+            if (!customProps && cacheKeys.indexOf(key) >= 0) {
+                if (!cachedPages[key])
+                    cachedPages[key] = page.createObject(stack, { visible: false })
+                stack.push(cachedPages[key])
+            } else {
+                stack.push(page, customProps ? props : {})
+            }
+        } else {
             stack.push(placeholder, Object.assign({ iconSource: "qrc:/pokehub/icons/" + key + ".svg" }, props || {}))
+        }
     }
 
     // Esc / Maus-Zurücktaste: eine Seite zurück, auf der Startseite zurück zum Spiel.

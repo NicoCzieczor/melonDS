@@ -74,7 +74,9 @@ Page {
                         height: 160
                         source: Theme.spriteUrl(page.info.sprite, page.female && page.info.hasFemale)
                         asynchronous: true
-                        smooth: false        // Pixelgrafik scharf auf das Doppelte vergrößern
+                        sourceSize: Theme.smoothSprites ? Qt.size(320, 320) : Qt.size(0, 0)
+                        smooth: Theme.smoothSprites        // Gen 4/5 scharfe Pixel, Gen 6+ weiche HOME-Bilder
+                        mipmap: Theme.smoothSprites
                         fillMode: Image.PreserveAspectFit
                     }
                     Segmented {

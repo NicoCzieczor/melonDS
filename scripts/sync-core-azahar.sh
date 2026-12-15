@@ -21,8 +21,16 @@ if [ ! -d "$(dirname "$DEST")/pokehub3ds" ]; then
 fi
 
 rm -rf "$DEST"
-mkdir -p "$DEST"
+mkdir -p "$DEST/desktop"
 cp -r "$SRC/CMakeLists.txt" "$SRC/core" "$SRC/third_party" "$SRC/data" "$DEST/"
+# Emulator-unabhängige QML-Oberfläche (gleiche Seiten für DS und 3DS, über PokeHubHost angebunden)
+cp "$SRC/desktop/PokeHubHost.h" \
+   "$SRC/desktop/PokeHubPanel.h" "$SRC/desktop/PokeHubPanel.cpp" \
+   "$SRC/desktop/PokeHubBridge.h" "$SRC/desktop/PokeHubBridge.cpp" \
+   "$SRC/desktop/PokeHubJson.h" "$SRC/desktop/PokeHubJson.cpp" \
+   "$SRC/desktop/PokeHubNet.h" "$SRC/desktop/PokeHubNet.cpp" \
+   "$SRC/desktop/pokehub_ui.qrc" "$DEST/desktop/"
+cp -r "$SRC/desktop/qml" "$SRC/desktop/icons" "$DEST/desktop/"
 
 STAND="$(git -C "$FORK" log -1 --format='%h vom %ad' --date=short)"
 if [ -n "$(git -C "$FORK" status --porcelain -- src/nuzlocke)" ]; then

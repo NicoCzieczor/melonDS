@@ -29,7 +29,7 @@ Page {
     function deathOf(mon) { return mon && page.run.dead ? page.run.dead[mon.key] : undefined }
     readonly property var duoLinks: Hub.duoLinks
 
-    Component.onCompleted: Hub.refreshLoadedGame()
+    StackView.onDeactivated: detail.close()
 
     // ── Kein Stand: kurzer Hinweis statt leerer Seite ──
     ColumnLayout {
@@ -337,9 +337,19 @@ Page {
                     Image {
                         Layout.preferredWidth: 96
                         Layout.preferredHeight: 96
+                        asynchronous: true
                         source: detailColumn.m.egg ? "" : Theme.spriteUrl(detailColumn.m.sprite, detailColumn.m.female)
-                        smooth: false
+                        sourceSize: Theme.smoothSprites ? Qt.size(192, 192) : Qt.size(0, 0)
+                        smooth: Theme.smoothSprites
+                        mipmap: Theme.smoothSprites
                         fillMode: Image.PreserveAspectFit
+                        onStatusChanged: {
+                            if (status === Image.Error && !detailColumn.m.egg) {
+                                const fb = Theme.spriteFallbackUrl(detailColumn.m.sprite, detailColumn.m.female)
+                                if (fb !== "" && String(source) !== fb)
+                                    source = fb
+                            }
+                        }
                         layer.enabled: detailColumn.m.fainted === true || page.deathOf(detailColumn.m) !== undefined
                         layer.effect: MultiEffect { saturation: -1.0; brightness: -0.15 }
                     }

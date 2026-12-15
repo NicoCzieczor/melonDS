@@ -57,18 +57,32 @@ QtObject {
         [3, 3, 116, 95.5],    // Eis
         [3, 1, 112, 108],     // Drache
         [1, 1, 106, 107],     // Unlicht
-        [4, 3, 104, 96]       // ??? (Mitte geschätzt)
+        [4, 3, 104, 96]       // ??? (Gen 4/5; in Gen 6 ist 17 = Fee → typeIcon())
     ]
+    function typeIcon(t) {
+        if (t === 17 && Hub.generation >= 6) return [4, 1, 104, 108]   // Fee in Types.png
+        return typeIcons[t] ?? [0, 0, 108, 108]
+    }
 
     // Pokémon-Sprites des angezeigten Spiels (PokeAPI, wie im Hub online geladen und zwischengespeichert; Ordner kommt
     // aus den Spieldaten: Platin generation-iv/platinum, S2/W2 generation-v/black-white). Formen haben eigene
     // PokeAPI-Nummern (z. B. 10007 = Giratina-Urform).
     // id: Zahl oder Name („392“, „10007“, „493-flying“, „201-b“). female: weibliches Sprite (nur Grundform)
+    // Gen 6+ nutzt hochauflösende Pokémon-HOME-Renderbilder (weich skalieren); Gen 4/5 = Pixel-Art (scharfe Pixel)
+    readonly property bool smoothSprites: Hub.generation >= 6
     function spriteUrl(id, female) {
         const name = String(id ?? "")
         if (name === "" || name === "0" || name === "undefined" || !Hub.spriteBase)
             return ""
         return Hub.spriteBase + (female ? "female/" : "") + name + ".png"
+    }
+    // Rückfall für seltene Gen-6-Formen ohne HOME-Bild (z. B. Cosplay-Pikachu → ORAS-Sprite)
+    function spriteFallbackUrl(id, female) {
+        const name = String(id ?? "")
+        if (name === "" || name === "0" || name === "undefined" || Hub.generation < 6)
+            return ""
+        return "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-vi/omega-ruby-alpha-sapphire/"
+             + (female ? "female/" : "") + name + ".png"
     }
     // Kleine Pokémon-Symbole wie im Team-Menü (PokeAPI generation-vii/icons, wie Hub SaveViewer ICON_SPR).
     // 40 × 30 Pixel – nur in ganzen Vielfachen zeigen (smooth: false), sonst verschwimmen die Pixel
@@ -111,7 +125,10 @@ QtObject {
     // so passen Plakette und Symbol zusammen. Reihenfolge 0 Normal … 16 Unlicht, 17 ???
     readonly property var typeColors: ["#eeece1", "#d84f19", "#baa6fc", "#cc49e2", "#e5ba60", "#b47307", "#9bce2f",
         "#6c3eca", "#9ba1a8", "#eb2e26", "#0784e7", "#21a34c", "#f4e411", "#fd509a", "#87dbec", "#ccb001", "#1f495f", "#68a190"]
-    function typeColor(t) { return t >= 0 && t < typeColors.length ? typeColors[t] : "#888888" }
+    function typeColor(t) {
+        if (t === 17 && Hub.generation >= 6) return "#f08cd0"   // Fee (Gen 6)
+        return t >= 0 && t < typeColors.length ? typeColors[t] : "#888888"
+    }
     // Schrift auf einer farbigen Fläche: dunkel auf hellen Farben (Elektro, Eis …), sonst weiß
     function onColor(c) {
         const col = Qt.color(c)

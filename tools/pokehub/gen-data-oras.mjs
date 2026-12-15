@@ -392,7 +392,8 @@ const data = {
   gameName: 'Omega Rubin / Alpha Saphir',
   variants: { omegaruby: 'Omega Rubin', alphasapphire: 'Alpha Saphir' },
   generation: 6,
-  sprites: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-vi/omega-ruby-alpha-sapphire/',
+  // Große Bilder wie im Hub (SaveViewer/hub-save.js): 3D-Renderbilder aus Pokémon HOME (weich skaliert)
+  sprites: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/',
   generatedBy: 'tools/pokehub/gen-data-oras.mjs',
   types, typeChart, eggGroups, growthRates, expTables, natures, machines: [], items, abilities, moves, metLocations, maps, species,
 };

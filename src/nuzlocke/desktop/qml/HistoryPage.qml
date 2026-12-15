@@ -104,11 +104,21 @@ Page {
                 Image {
                     Layout.preferredWidth: 64
                     Layout.preferredHeight: 64
-                    smooth: card.badge          // Orden-Bilder sind groß und glatt, Sprites Pixelgrafik
+                    asynchronous: true
+                    smooth: card.badge || (card.e.species > 0 && Theme.smoothSprites)
+                    mipmap: card.badge || (card.e.species > 0 && Theme.smoothSprites)
+                    sourceSize: !card.badge && card.e.species > 0 && Theme.smoothSprites ? Qt.size(128, 128) : Qt.size(0, 0)
                     fillMode: Image.PreserveAspectFit
                     source: card.badge ? (card.e.badgeImage || "")
                           : card.e.species === undefined ? ""
                           : card.e.species === 0 ? Theme.iconUrl("egg") : Theme.spriteUrl(card.e.species)
+                    onStatusChanged: {
+                        if (status === Image.Error && !card.badge && card.e.species > 0) {
+                            const fb = Theme.spriteFallbackUrl(card.e.species)
+                            if (fb !== "" && String(source) !== fb)
+                                source = fb
+                        }
+                    }
                     layer.enabled: card.dead
                     layer.effect: MultiEffect { saturation: -1.0; brightness: -0.1 }
                 }
