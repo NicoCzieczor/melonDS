@@ -43,6 +43,15 @@
 
 ## B. Übergabe-Einträge (alter Abschnitt 15 „Kurz“, neueste oben)
 
+**S2/W2 Phase 6 von 8 – Run-Seite (14.12.2026, getestet, committet `708b2bcc` + gepusht, Kern-Kopie Android
+`d3463b74`, kein Release):** 23 Story-Kämpfe in `b2w2-original.json` (Liste `STORY` in `gen-data-b2w2.mjs`, Rest aus
+pokebw2-Skripten/ROM: Rivale ×4, Achromas ×2, Violaceus ×2 (Tessera mit Rivale als Partner), Finstertyp, G-Cis,
+8 Arenen, Top Vier, Lilia). „Geschafft“: Arenen = Orden, Top Vier = Liga-Flags, Lilia = durchgespielt-Flag, erster
+Rivale = Team, alle anderen über die Orden (`fightsDoneFrom` in `save_block`). Rivale heißt wie im Spielstand (Nico:
+„Melvin“, Vorschlag „Matisse“). Trainer-Bilder S2/W2 von Pokémon Showdown, Orden PokeAPI 34–42; Adressen kommen aus
+dem Kern (`trainerSprites`/`badgeImages` in beiden Datendateien, QML ohne feste URLs). Tests `save5-test`/`live5-test`
+erweitert.
+
 **Git-Stand beim Aufräumen (14.12.2026, mit Hash-Verlauf):**
 - **Git Android:** Fork `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
   rafaelvcaetano). `master` auf GitHub = `1f0bd101` S2/W2 Phase 5 (Kern-Kopie, Android bleibt bei Platin, kein Release, 14.12.; davor `1f0410f7` S2/W2 Phase 3 (Kern-Kopie PK5 + Spielstand, kein Release, 14.12.; davor `03c76bdf` S2/W2 Phase 2 Teil 2 (Kern-Kopie Rechner Gen 5, kein Release, 15.12.; davor `a3560573` Teil 1 (Kern-Kopie mit b2w2-Daten, kein Release, 14.12.; davor `a0d7d22b` S2/W2 Phase 1; `674a284a` Release 0.8.4 Erklärung falsch entwickelt; `54f61267` 0.8.3; `9d26afe4` 0.8.2 Symbol „Spielkarte“; davor 0.8.1 `b2cfda7b`, 0.8.0 `f179d876`), lokal ausgecheckt: `master`. Fork-Config `core.safecrlf=false`.

@@ -65,15 +65,15 @@ const nuzlocke::GameData* originalData()
     return originalData(nuzlocke::platinumModule().dataFile());
 }
 
-const nuzlocke::GameData* romData(EmuInstance* inst, std::string* summary)
+const nuzlocke::GameData* romData(EmuInstance* inst, const nuzlocke::GameData* original, std::string* summary)
 {
-    // Zwischenspeicher: dieselbe ROM (gleicher Fingerabdruck der gelesenen Dateien) wird nur einmal gelesen.
-    // Der Zeiger bleibt gültig, bis romData mit einer anderen ROM aufgerufen wird.
+    // Zwischenspeicher: dieselbe ROM (gleicher Fingerabdruck der gelesenen Dateien) mit denselben Originaldaten wird
+    // nur einmal gelesen. Der Zeiger bleibt gültig, bis romData mit einer anderen ROM aufgerufen wird.
     static std::unique_ptr<nuzlocke::GameData> cached;
     static uint64_t cachedPrint = 0;
+    static const nuzlocke::GameData* cachedOriginal = nullptr;
     static std::string cachedSummary;
 
-    const nuzlocke::GameData* original = originalData();
     melonDS::NDS* nds = inst ? inst->getNDS() : nullptr;
     auto* cart = nds ? nds->NDSCartSlot.GetCart() : nullptr;
     if (!original || !cart || !cart->GetROM() || cart->GetROMLength() < 0x200)
@@ -82,9 +82,10 @@ const nuzlocke::GameData* romData(EmuInstance* inst, std::string* summary)
     const uint64_t print = nuzlocke::romDataFingerprint(cart->GetROM(), cart->GetROMLength());
     if (!print)
         return nullptr;
-    if (print != cachedPrint)
+    if (print != cachedPrint || original != cachedOriginal)
     {
         cachedPrint = print;
+        cachedOriginal = original;
         cachedSummary.clear();
         QElapsedTimer timer;
         timer.start();
@@ -95,16 +96,7 @@ const nuzlocke::GameData* romData(EmuInstance* inst, std::string* summary)
             nuzlocke::Log::write("ROM-Daten nicht gelesen: " + error);
         else
         {
-            std::vector<std::string> parts;
-            // „Anders als im Original: bei 490 Pokémon die Fundorte, bei 33 Pokémon die Entwicklungen“
-            auto count = [](int n) { return "bei " + std::to_string(n) + " Pokémon die "; };
-            if (rep.speciesChanged) parts.push_back(count(rep.speciesChanged) + "Werte, Typen oder Fähigkeiten");
-            if (rep.learnsetsChanged) parts.push_back(count(rep.learnsetsChanged) + "Level-Attacken");
-            if (rep.evolutionsChanged) parts.push_back(count(rep.evolutionsChanged) + "Entwicklungen");
-            if (rep.wildChanged) parts.push_back(count(rep.wildChanged) + "Fundorte");
-            if (rep.movesChanged) parts.push_back(std::to_string(rep.movesChanged) + " Attacken selbst (Typ, Stärke …)");
-            for (size_t i = 0; i < parts.size(); i++)
-                cachedSummary += (i ? ", " : "") + parts[i];
+            cachedSummary = nuzlocke::romDataSummary(rep);
             nuzlocke::Log::write("ROM-Daten gelesen (" + rep.gameCode + ", " + std::to_string(timer.elapsed()) + " ms): "
                                  + (cachedSummary.empty() ? "wie das Original" : cachedSummary));
         }

@@ -228,12 +228,126 @@ static int checkRom(const GameData& data, const char* romFile)
             std::cerr << id << " " << a.de << ": stats " << (a.stats != b.stats) << " types " << (a.types != b.types) << " abil " << (a.abilities != b.abilities) << "(" << a.abilities.size() << "/" << b.abilities.size() << ") catch " << (a.catchRate != b.catchRate) << " exp " << (a.baseExp != b.baseExp) << " gender " << (a.gender != b.gender) << " growth " << (a.growth != b.growth) << " egg " << (a.eggGroups != b.eggGroups) << "(" << a.eggGroups.size() << "/" << b.eggGroups.size() << ")\n";
         if (!firstWild && a.wild.size() != b.wild.size())
             firstWild = id;
+        if (std::getenv("POKEHUB_DIFF"))
+        {
+            auto tm = [](std::vector<int> t) { std::sort(t.begin(), t.end()); return t; };
+            if (a.learnset.level != b.learnset.level)
+                std::cerr << id << " " << a.de << ": Level-Attacken " << a.learnset.level.size() << " / " << b.learnset.level.size() << "\n";
+            if (tm(a.learnset.tm) != tm(b.learnset.tm))
+                std::cerr << id << " " << a.de << ": TM " << a.learnset.tm.size() << " / " << b.learnset.tm.size() << "\n";
+            auto evo = [&](const std::vector<Evolution>& list) {
+                std::string s;
+                for (const auto& e : list)
+                    s += " " + e.method + "(" + std::to_string(e.level ? e.level : e.item ? e.item : e.move ? e.move : e.species)
+                         + ")→" + data.species[e.to].de;
+                return s;
+            };
+            if (evo(a.evolutions) != evo(b.evolutions))
+                std::cerr << id << " " << a.de << ":" << evo(a.evolutions) << "  ⇒ " << evo(b.evolutions) << "\n";
+            if (a.heightDm != b.heightDm || a.weightHg != b.weightHg)
+                std::cerr << id << " " << a.de << ": Größe/Gewicht\n";
+        }
     }
     std::cout << "{\"code\":\"" << rep.gameCode << "\",\"species\":" << rep.speciesChanged << ",\"learnsets\":" << rep.learnsetsChanged
               << ",\"evolutions\":" << rep.evolutionsChanged << ",\"moves\":" << rep.movesChanged << ",\"wild\":" << rep.wildChanged
               << ",\"evYield\":" << ev << ",\"heldItems\":" << held << ",\"hatch\":" << hatch << ",\"friendship\":" << friend_
               << ",\"forms\":" << forms << ",\"firstWildDiff\":" << firstWild << "}\n";
     return 0;
+}
+
+// S2/W2 aus der ROM lesen (S2/W2 Phase 7): Die saubere deutsche Weiß-2-ROM muss exakt die Originaldaten ergeben,
+// Nicos Random-ROM vom Juni 2025 die bekannten Änderungen. data: b2w2-original.json#white2
+static int checkRom5(const GameData& data, const char* cleanFile, const char* randomFile)
+{
+    int fails = 0;
+    auto expect = [&](bool ok, const std::string& what) {
+        std::cout << (ok ? "  ok      " : "  FEHLER  ") << what << "\n";
+        fails += !ok;
+    };
+    auto load = [](const char* file) {
+        std::ifstream in(file, std::ios::binary);
+        return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    };
+    auto evoText = [&](const SpeciesInfo& s) {
+        std::string out;
+        for (const auto& e : s.evolutions)
+            out += e.method + ":" + std::to_string(e.level) + "/" + std::to_string(e.item) + "/" + std::to_string(e.species)
+                   + "→" + std::to_string(e.to) + " ";
+        return out;
+    };
+
+    const std::vector<uint8_t> clean = load(cleanFile);
+    RomDataReport rep;
+    std::string error;
+    auto d = gameDataFromRom(data, clean.data(), clean.size(), &rep, &error);
+    expect(d != nullptr, "Saubere ROM lesbar " + error);
+    if (d)
+    {
+        expect(rep.gameCode == "IRDD" && !rep.speciesChanged && !rep.learnsetsChanged && !rep.evolutionsChanged
+                   && !rep.movesChanged && !rep.wildChanged && romDataSummary(rep).empty(),
+               "Saubere ROM = Originaldaten (Bericht leer)");
+        // Alles, was der Bericht nicht zählt, einzeln – auch Reihenfolge und Jahreszeiten der Fundorte
+        int diff = 0;
+        for (int id = 1; id <= data.speciesCount(); id++)
+        {
+            const SpeciesInfo& a = data.species[id];
+            const SpeciesInfo& b = d->species[id];
+            bool same = a.evYield == b.evYield && a.heldItems == b.heldItems && a.hatchCycles == b.hatchCycles
+                        && a.friendship == b.friendship && a.heightDm == b.heightDm && a.weightHg == b.weightHg
+                        && a.hiddenAbility == b.hiddenAbility && a.wild.size() == b.wild.size();
+            for (size_t f = 0; same && f < a.forms.size(); f++)
+                same = a.forms[f].stats == b.forms[f].stats && a.forms[f].types == b.forms[f].types
+                       && a.forms[f].abilities == b.forms[f].abilities && a.forms[f].hiddenAbility == b.forms[f].hiddenAbility
+                       && a.forms[f].learnset.level == b.forms[f].learnset.level;
+            diff += !same;
+        }
+        expect(diff == 0, "… auch Formen, versteckte Fähigkeit, Größe, Items, Anzahl Fundorte (" + std::to_string(diff) + " anders)");
+        int moves = 0;
+        for (int id = 1; id <= data.moveCount(); id++)
+            moves += data.moves[id].contact != d->moves[id].contact || data.moves[id].effectChance != d->moves[id].effectChance;
+        expect(moves == 0, "… Attacken: Kontakt und Effekt-Chance (" + std::to_string(moves) + " anders)");
+        expect(d->species[386].forms.size() == 3 && d->species[386].forms[0].stats == std::array<int, 6>{50, 180, 20, 180, 20, 150},
+               "Deoxys-Angriffsform aus der Form-Datei");
+    }
+
+    const std::vector<uint8_t> random = load(randomFile);
+    rep = {};
+    d = gameDataFromRom(data, random.data(), random.size(), &rep, &error);
+    expect(d != nullptr, "Random-ROM lesbar " + error);
+    if (d)
+    {
+        expect(!rep.speciesChanged && !rep.learnsetsChanged && rep.evolutionsChanged == 21 && !rep.movesChanged
+                   && rep.wildChanged == 610,
+               "Random-ROM: 21 Entwicklungen, 610 Fundorte anders (" + romDataSummary(rep) + ")");
+        expect(evoText(d->species[64]) == "level:37/0/0→65 ", "Kadabra: Level 37 statt Tausch (" + evoText(d->species[64]) + ")");
+        expect(evoText(d->species[588]) == "level_species_in_party:0/0/616→589 ",
+               "Laukaps: mit Schnuthelm im Team (" + evoText(d->species[588]) + ")");
+        expect(evoText(data.species[588]) == "trade_with_species:0/0/616→589 ", "… Original: Tausch gegen Schnuthelm");
+        int wild = 0;
+        for (int id = 1; id <= d->speciesCount(); id++)
+            wild += !d->species[id].wild.empty();
+        expect(wild > 300, "Random-ROM: " + std::to_string(wild) + " Pokémon wild anzutreffen");
+        // Der Randomizer macht aus „Tausch mit Item“ zwei Einträge (tagsüber + nachts) → ein Weg, ohne Tageszeit
+        expect(evolutionPaths(*d, 95).size() == 1 && describeEvolutionsTo(*d, d->species[95], 208) == "Lv.-Up, trägt Metallmantel",
+               "Onix: ein Weg „" + describeEvolutionsTo(*d, d->species[95], 208) + "“");
+        expect(evolutionPaths(*d, 366).size() == 2 && describeEvolutionsTo(*d, d->species[366], 367) == "Lv.-Up, trägt Abysszahn",
+               "Perlu: zwei Wege, „" + describeEvolutionsTo(*d, d->species[366], 367) + "“");
+    }
+    expect(evolutionPaths(data, 349).size() == 1, "Original Barschwa: ein Weg zu Milotic „"
+                                                       + describeEvolutionsTo(data, data.species[349], 350) + "“");
+
+    // Edition muss passen: Weiß-2-ROM mit Schwarz-2-Daten → Fehler statt falscher Fundorte
+    std::ifstream file(std::getenv("POKEHUB_B2W2_JSON") ? std::getenv("POKEHUB_B2W2_JSON") : "src/nuzlocke/data/b2w2-original.json");
+    std::stringstream buf;
+    buf << file.rdbuf();
+    auto black = GameData::fromJson(buf.str(), &error, "black2");
+    expect(black && !gameDataFromRom(*black, clean.data(), clean.size(), nullptr, &error) && error.find("passen nicht") != std::string::npos,
+           "Weiß-2-ROM mit Schwarz-2-Daten: abgelehnt");
+    expect(romDataFingerprint(clean.data(), clean.size()) != romDataFingerprint(random.data(), random.size()),
+           "Fingerabdruck unterscheidet die beiden ROMs");
+
+    std::cout << (fails ? std::to_string(fails) + " FEHLER\n" : "Alles ok\n");
+    return fails ? 1 : 0;
 }
 
 // Pokémon als JSON – Feldnamen wie readPK4 in Hub pt-save.js, damit check-save.mjs direkt vergleichen kann
@@ -3472,6 +3586,8 @@ int main(int argc, char** argv)
         return checkDuoClient();
     if (what == "b2w2-test")
         return checkB2w2(*data, dataFile);
+    if (what == "rom5-test" && argc >= 5)
+        return checkRom5(*data, argv[3], argv[4]);
     if (what == "save5-test")
         return checkSave5(*data, argc >= 4 ? argv[3] : nullptr);
     if (what == "live5-test" && argc >= 4)

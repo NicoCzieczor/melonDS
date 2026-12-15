@@ -359,9 +359,9 @@ void PokeHubBridge::refreshLoadedGame()
             // PokéHub kann das Spiel live lesen (es gibt ein Spielmodul)
             {"supported", nuzlocke::moduleForCode(code.toStdString()) != nullptr},
         };
-        // Daten aus der ROM gibt es (noch) nur für Platin
-        if (hasData && game.key == "platinum")
-            romNow = pokehub::romData(emu, &summary);
+        // Daten aus der ROM (Platin, S2/W2 – für andere Spiele liefert romData nichts)
+        if (hasData)
+            romNow = pokehub::romData(emu, original, &summary);
     }
     // Ohne geladenes Spiel bleiben die Daten des zuletzt geladenen stehen (Spiel nur beendet, nicht gewechselt)
     if (cart && original != gameData)

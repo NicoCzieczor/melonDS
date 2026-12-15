@@ -556,6 +556,9 @@ Quellen: PKHeX (`PK5.cs`, `SAV5B2W2.cs`, `SaveBlockAccessor5B2W2.cs`, `Substruct
   0x967 Anissa, 0x968 Astor, 0x969 Eugen, 0x96A Kattlea (Liga-Eingang löscht sie, wie Platin). **Achtung:**
   `EVENT_FLAG_BEAT_CHEREN_ASPERTIA_GYM` (0x96E) ist in Nicos Stand trotz Orden **nicht** gesetzt, obwohl das Skript es
   setzt → BEAT_*-Arena-Flags nicht als Marker nehmen; die Variablen passen (`…BIANCA_CHEREN_REUNION_STATE` = 4).
+- **ROM (Phase 7, `core/rom_data`):** Archive nach Nummer als Pfad `a/<H>/<Z>/<E>` (pokebw2 `include/constants/arc.h`):
+  16 Personal (Formen ab Feld `formFile` @28, Anzahl @32), 18 Level-Attacken, 19 Entwicklungen, 21 Attacken,
+  127 wilde Pokémon (je Edition eigene ROM-Datei). Formate im Kopf von `rom_data.h`/`.cpp`.
 - Im RAM hält das Spiel den Bereich laut Decomp in **einem** Puffer (`SaveData::data`) – ob 1:1 wie bei Platin, klärt
   Phase 4 (Dumps). `readSaveB2W2` bekommt deshalb den Bereich als Ganzes.
   **Decomp (14.12.2026, `src/gfl/save/save_backup_system.c`, `save_data.c`, `system/save_data/save_data_save_control.c`):**
@@ -915,27 +918,32 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 14.12.2026 – S2/W2 Phase 6 von 8 (Run-Seite) fertig** (getestet, committet + gepusht, Kern-Kopie Android
-  mitgepusht, kein Release). **Nächster Schritt: Phase 7 – ROM-Daten** (Random-ROM lesen wie Platin `romData`).
-  23 Story-Kämpfe in `b2w2-original.json` (Liste `STORY` in `gen-data-b2w2.mjs`, Rest aus pokebw2-Skripten/ROM:
-  Rivale ×4, Achromas ×2, Violaceus ×2 (Tessera mit Rivale als Partner), Finstertyp, G-Cis, 8 Arenen, Top Vier,
-  Lilia). „Geschafft“: Arenen = Orden, Top Vier = Liga-Flags, Lilia = durchgespielt-Flag, erster Rivale = Team, alle
-  anderen über die Orden (`fightsDoneFrom` in `save_block`). Rivale heißt wie im Spielstand (Nico: „Melvin“, Vorschlag
-  „Matisse“). Trainer-Bilder S2/W2 von Pokémon Showdown, Orden PokeAPI 34–42; Adressen kommen jetzt aus dem Kern
-  (`trainerSprites`/`badgeImages` in beiden Datendateien, QML ohne feste URLs). Tests `save5-test`/`live5-test` erweitert.
+- **Stand 15.12.2026 – S2/W2 Phase 7 von 8 (ROM-Daten) fertig** (von Nico getestet, committet + gepusht, Kern-Kopie
+  Android mitgepusht, kein Release). **Nächster Schritt: Phase 8 – Android** (Merkzettel unten; groß → in Teile
+  schneiden, vorher kurz planen). Gebaut in 7: `rom_data` liest S2/W2 (`a/0/1/6` Personal 76 Byte + Formen ab `formFile`,
+  `a/0/1/8` Level-Attacken, `a/0/1/9` Entwicklungen – Gen-5-Nummern = PKHeX `EvolutionType` 0–27, `a/0/2/1` Attacken
+  36 Byte, `a/1/2/7` wilde Pokémon mit Jahreszeiten). TM-Bits laufen TM01–TM95, dann VM01–VM06 (pokebw2
+  `PML_ItemGetTMBitMask`, nicht die Item-Reihenfolge). Saubere `Weiss2-DE.nds` ergibt **exakt** `b2w2-original.json`;
+  `W2-Run.nds`: 21 Entwicklungen, 610 Fundorte, Items anders. Edition muss zu den Originaldaten passen, sonst Fehler.
+  Windows: `romData(emu, original)` für jedes Spiel, Text aus `romDataSummary` (Kern). Dazu: Entwicklungen zum selben
+  Ziel = ein Weg, Tag+Nacht gleiche Bedingung = ohne Tageszeit, sonst „oder“ (`describeEvolutionsTo`, gilt auch
+  Platin); Fundort-Methode bricht um („Superangel (Blasen)“ überlappte).
 - **Level-Caps = Höchstlevel im Spiel** (Nico 14.12.2026: „Der Hub nimmt Daten nicht direkt aus dem Spiel, nimm
   das, was tatsächlich im Spiel so ist“): Generator ersetzt Hub-Werte durch das Ass-Level aus pokebw2 und meldet es
   (Top Vier S2/W2 56 → 58). Hub bleibt unverändert. Platin: Hub = Spiel, nichts ersetzt.
 - **Für Phase 8 gemerkt:** Android nutzt noch feste Platin-Bild-URLs in `HubSprites.kt`/`RunPage.kt` → auf
-  `sprite`/`badgeImage`/`image` aus dem Kern umstellen. Genaue Story-Marker für Rivale/Plasma (Variablen gibt es
-  benannt im Decomp) erst später mit Nicos Trainer-Dumps.
+  `sprite`/`badgeImage`/`image` aus dem Kern umstellen. ROM-Daten in `PokeHubAndroid.cpp`: Bedingung
+  `game.key == original->game` lässt S2/W2 nicht durch (key `white2`, game `b2w2`) → Originaldaten je Spiel + Edition
+  laden; eigenes `romSummary` durch Kern-`romDataSummary` ersetzen. Fundort-Methoden in `PokemonPage.kt` auf lange
+  Gen-5-Namen prüfen. Genaue Story-Marker für Rivale/Plasma (Variablen gibt es benannt im Decomp) erst später mit
+  Nicos Trainer-Dumps.
 - **Offen nebenbei:** 7f Duo-Abnahme mit dem Freund (beide Apps, echte Spielstände) und 6i Abnahme beim Freund –
   warten auf den Freund. Anleitungen für ihn als **Text zum Reinkopieren** (Messenger, `*fett*`), keine Webseite.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), `master` = `1f0bd101`. Letztes Release **0.8.4** (`674a284a`). Ältere Hashes: `git log`.
+  rafaelvcaetano), `master` = `d3463b74` (Kern-Kopie Phase 6). Letztes Release **0.8.4** (`674a284a`). Ältere Hashes: `git log`.
   Jeder Push auf `master` baut die APK (≈ 13 min); neue `versionName` → neues Release (7). Config `core.safecrlf=false`.
 - **Git Desktop:** `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), `master` =
-  `43489947` (Aufräumen; davor `b16d4dd5` S2/W2 Phase 5). **Commit + Push ohne Rückfrage** (2, außer Zerstörerischem). Hub (`PokemonHub-PWA`) nie ändern.
+  `708b2bcc` (S2/W2 Phase 6). **Commit + Push ohne Rückfrage** (2, außer Zerstörerischem). Hub (`PokemonHub-PWA`) nie ändern.
 - **Wichtig zum Testen:**
   - Testspiel und Nicos echter Platin-Run haben **denselben Trainer** (Nico, 13706/52857) → dieselbe Run-Datei. Nico
     testet mit `scripts\start-pokehub-test.cmd` (APPDATA = `local/appdata`), ich mit `SHOT_APPDATA=<scratchpad>`.
@@ -956,7 +964,7 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 - **Windows** `src/nuzlocke/desktop/`: `PokeHub` (Menü, Strg+P, Entwickler: RAM-Dump, Log, Live-Spielstand),
   `PokeHubPanel` (QML-Fenster 412 × 860 rechts neben dem Spiel, Tasten per Event-Filter, Foto-Modus), `PokeHubBridge`
   (QML-Singleton `Hub`: Kern-JSON → QVariant über `PokeHubJson`), `PokeHubData` (`originalData(datei, edition)`,
-  `romData` nur Platin), `PokeHubNet` (Bild-Cache), `PokeHubDuo` (Qt WebSockets). QML-Seiten: Home, Team (+ Boxen,
+  `romData(emu, original)` Platin + S2/W2), `PokeHubNet` (Bild-Cache), `PokeHubDuo` (Qt WebSockets). QML-Seiten: Home, Team (+ Boxen,
   Schublade), Run, Verlauf, Begegnungen, Duo, Pokédex, Pokémon, Typen, Fangrate, Schaden. Runs in
   `%APPDATA%\PokeHubEmu\runs\<Name>-<TID>-<SID>.json` + `.events.jsonl` (andere Spiele mit Präfix, z. B. `b2w2-…`).
 - **Android** (0.8.4): `app/src/main/cpp/pokehub/PokeHubAndroid.cpp` + `PokeHubJNI.cpp`, Kotlin
@@ -969,7 +977,7 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 - **Begegnungen** (Phase 8, Platin): `battle`, `encounters` (Regeln 10.1), Daten `routes[]`/`placeAnchors[]`/`maps[]`,
   Seite „Begegnungen“, Android zusätzlich kleines Schild über dem Spiel. „Falsch entwickelt“ → tot (10.1).
 - **S2/W2** (Phasen in „Mehrere Spiele“): Nachschlage-Seiten + Rechner Gen 5, PK5 + Spielstand (8.5), live (Team,
-  Boxen, Fänge, Tode mit Ort, KP im Kampf), Run-Seite – noch ohne Begegnungen, Duo, Android.
+  Boxen, Fänge, Tode mit Ort, KP im Kampf), Run-Seite, Daten aus der ROM – noch ohne Begegnungen, Duo, Android.
 - **App-Symbol** „Spielkarte“: `tools/pokehub/gen-icon.mjs` erzeugt Windows-.ico/PNGs und Android-Symbole (Archiv C
   „App-Symbol“; CMake merkt eine neue .ico nicht → `build/…/res/melon.rc.obj` löschen).
 - **Test-Werkzeuge:** `nuzlocke_check` (Tests in „Werkzeuge & Abläufe“), Testpartner fürs Duo
@@ -1044,7 +1052,9 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
   `fights-test ../testspiel/Platin-Random-2026-10-27-0054.sav fixtures`, `duo-test ../testspiel/…sav`, `duoclient-test`,
   `games-test fixtures/test-phase1.bin`, dazu `encounter-test`, `map-test fixtures`, `kampf-test fixtures` und mit
   `src/nuzlocke/data/b2w2-original.json` statt Platin `b2w2-test`, `save5-test ../testspiel/w2/W2-Run-main.sav` und
-  `live5-test fixtures ../testspiel/w2/W2-Run-main.sav` (S2/W2 live an Nicos `w2-*`-Dumps, `tools/live5_test.cpp`);
+  `live5-test fixtures ../testspiel/w2/W2-Run-main.sav` (S2/W2 live an Nicos `w2-*`-Dumps, `tools/live5_test.cpp`),
+  mit `…b2w2-original.json#white2` `rom5-test ../testspiel/w2/Weiss2-DE.nds ../testspiel/w2/W2-Run.nds` (ROM-Daten;
+  einzelne ROM ansehen: `… rom <nds>`, mit `POKEHUB_DIFF=1` je Pokémon, was anders ist);
   S2/W2-Spielstand gegen PKHeX `node tools/pokehub/check-save5.mjs <.sav>` bzw. `--random 20 <vorlage.sav>`;
   Hub-Gegenproben `node tools/pokehub/check-save.mjs --hub … <.sav> [--ram …] [--random 40 <vorlage.sav>]`,
   `node tools/pokehub/check-soullink.mjs --hub … [anzahl] [seed]` und die alten
@@ -1121,7 +1131,7 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
   4. **RAM-Forschung** ✓ (14.12., Befunde 8.5 „RAM“; Trainer-Dumps folgen) – wo liegt der Spielstand, Kampf-Kopien
   5. **Live** ✓ (14.12., getestet) – S2/W2-Modul im Locator: Team/Boxen live, Fänge, Tode, Verlauf
   6. **Run-Seite** ✓ (14.12., getestet) – Orden, Level-Caps, Story-Kämpfe über Orden + Liga-Flags
-  7. **ROM-Daten** – Random-ROM lesen (Fundorte, Entwicklungen …), Schalter Original | Aus dem Spiel
+  7. **ROM-Daten** ✓ (15.12., getestet) – Random-ROM lesen (Fundorte, Entwicklungen …), Schalter Original | Aus dem Spiel
   8. **Android** – Sync, Release, Abnahme beim Freund
   Danach (nicht mitgezählt): Begegnungen/Kampf-Erkennung, genaue Story-Marker.
 - **3DS / Azahar (Nicos Frage 13.12.2026, nur Einschätzung, nicht geplant):** machbar. Kern + Seiten wiederverwendbar;

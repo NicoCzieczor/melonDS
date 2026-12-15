@@ -3,7 +3,8 @@
 // Zugriff auf die Spieldaten in der Desktop-App:
 //  - Originaldaten je Spiel, in die .exe eingebaut (qrc:/pokehub/data/<datei>, z. B. pt-original.json,
 //    b2w2-original.json), beim ersten Zugriff einmal geladen und dann bis zum Programmende im Speicher
-//  - Daten aus der im Emulator geladenen ROM (Platin, auch randomisiert), bei Bedarf gelesen und zwischengespeichert
+//  - Daten aus der im Emulator geladenen ROM (Platin, S2/W2, auch randomisiert), bei Bedarf gelesen und
+//    zwischengespeichert
 
 #pragma once
 
@@ -22,11 +23,12 @@ const nuzlocke::GameData* originalData(const std::string& file, const std::strin
 // Platin-Originaldaten (Standard der Seiten, solange es keine anderen gibt)
 const nuzlocke::GameData* originalData();
 
-// Daten aus der ROM des Emulators. nullptr, wenn keine Platin-ROM geladen ist oder sie nicht lesbar ist.
+// Daten aus der ROM des Emulators (Platin, Schwarz 2 / Weiß 2). original: Originaldaten des geladenen Spiels
+// (originalData(GameId::dataFile, GameId::key)). nullptr, wenn die ROM nicht dazu passt oder nicht lesbar ist.
 // summary: kurze Beschreibung, was anders ist als im Original („490 Pokémon mit anderen Fundorten …“), leer = nichts.
 // Der zurückgegebene Zeiger bleibt gültig, bis romData mit einer anderen ROM aufgerufen wird (auch wenn die ROM
 // inzwischen entladen ist – die Daten sind eine Kopie).
 // Nur im UI-Thread benutzen (die ROM ändert sich nur beim Laden eines Spiels, und das passiert auch dort).
-const nuzlocke::GameData* romData(EmuInstance* inst, std::string* summary = nullptr);
+const nuzlocke::GameData* romData(EmuInstance* inst, const nuzlocke::GameData* original, std::string* summary = nullptr);
 
 } // namespace pokehub

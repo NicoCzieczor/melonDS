@@ -402,9 +402,11 @@ Page {
                                 Layout.fillWidth: true
                                 spacing: 8
                                 Label {
-                                    Layout.preferredWidth: 78
+                                    // Gen 5 hat lange Methoden („Superangel (Blasen)“) → umbrechen statt überlappen
+                                    Layout.preferredWidth: 84
                                     Layout.alignment: Qt.AlignTop
                                     text: modelData.label
+                                    wrapMode: Text.WordWrap
                                     font.pixelSize: 12
                                     font.weight: Font.Bold
                                     color: Theme.accent
