@@ -374,8 +374,11 @@ Quellen: PKHeX (`PK6.cs`, `SAV6AO`, `SaveBlockAccessor6AO`), Hub `oras-save.js`;
     Zonen-Daten), **+0x7C eigenes PokeParty*, +0x80 Gegner-PokeParty*, +0x8C MyStatus-Objekt***, +0xA0 Trainer-Daten*
     (+8 = 720, ID? ungeprüft), +0xAC GameData*, +0xB0 MyItem-Objekt* (Erkennung: +0x8C/+0xAC/+0xB0), +0x148 Preisgeld?,
     **+0x14C u8 Ergebnis** wie S2/W2 (0 Niederlage, 1 Sieg – im Kampf schon 1 –, 3 Flucht, 5 Fang; 2/4 ungesehen).
-    Nach dem Kampf: Team-Zeiger 0, Zustand 2, Rest mit Ergebnis bleibt bis zum nächsten Kampf (BattleWatch erkennt ihn
-    an der Stelle). Stelle wechselt (Wild 0x08803BA4, Trainer 0x08803C04). Kampf legt 3 eigene PokeParty-Kopien an.
+    Nach dem Kampf: ORAS räumt erst die BattleMons ab, kopiert dann die neuen KP ins Live-Team (`Locator::heldBattle`
+    überbrückt diese Lücke, solange `BattleSetup` noch steht und das Live-Team unverändert ist), nullt dann die
+    Team-Zeiger (Ergebnis steht schon in `+0x14C`, Zustand noch 1 → `findBattleSetups` zählt Zustand 1 **und** 2 bei
+    Zeiger = 0 als Rest) und setzt erst ~0,5–1 s später Zustand 2. Rest bleibt bis zum nächsten Kampf liegen. Stelle
+    wechselt (Wild 0x08803BA4, Trainer 0x08803C04). Kampf legt 3 eigene PokeParty-Kopien an.
     Wildes Pokémon hat TID/SID des Spielers. Horde = wild mit ≥ 2 Gegnern → vorläufig `DOUBLES` (Regeln Phase 6);
     Statics/Legendäre, Trainer-Doppel: noch kein Merkmal bekannt.
     **Live-KP in BattleMons** (wie S2/W2): +0 PokemonParam* (Kampf-Kopie), +0xC Art, +0xE KP max, +0x10 KP, +0x18
@@ -568,16 +571,15 @@ außer Nico will es ausdrücklich.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 15.12.2026: ORAS – Phase 4 von 10, Teil 3 von 4 abgenommen & gepusht; Teil 4 in Arbeit.**
-  Phasen 2/3 gepusht; `azahar/src/pokehub3ds/` (`RegisterWork(FrameEnd)`, Menü „PokéHub → Entwickler“ RAM-Dump/Log),
-  Dump-Format `core/ram3ds`. Teil 1 Forschung (`257d1c87`, `tools/scan6.cpp`, Ergebnisse **8.6**). Teil 2 (Kern liest
-  ORAS live: `game_oras`, `ram3ds::heapImage`, Locator `livePartyOffset`/`ramBase`, `live6-test`) abgenommen & gepusht
-  (`85f7b3ce`). **Teil 3 (Kampfart, Ort, Ergebnis):** `findBattles` (BattleSetup laufend + Rest), `knowsBattleResult`
-  true, `BattleWatch` erkennt Reste ohne Team-Zeiger an der Stelle, `describeBattle` nennt Fangort, Test `kampf6-test`
-  grün, von Nico abgenommen.
-  **Nächster Schritt – Teil 4 in Azahar:** Session bekommt den Heap (14 MB) als Abbild (`onFrameCopy` / `pokehub3ds`),
-  erst ganz kopieren und messen (PC ≈ 1 ms), Lesefenster nur, falls Android es braucht; Live-Stand und Kämpfe ins Log
-  → Nico testet live. Zone → Ortsname (zonedata aus der .cxi) in Phase 5/6.
+- **Stand 15.12.2026: ORAS – Phase 4 von 10 komplett fertig & gepusht. Nächster Schritt: Phase 5 (PokéHub-Fenster in PokéHub 3DS).**
+  Phasen 1–4 fertig: `azahar/src/pokehub3ds/` (`RegisterWork(FrameEnd)`, Heap-Kopie über `Session::onFrameCopy`,
+  `oras-original.json` als Qt-Ressource, Run-Ordner `user/pokehub/runs`, Entwickler-Menü „Live-Spielstand…“,
+  „Mitschnitt“, RAM-Dump/Log). Live-Test bei 300 % Turbo abgenommen: Heap-Kopie 13,9 MB in 1,2–1,3 ms Ø, Scan ≈ 5 ms,
+  Fang/Tod/Verlauf, Kampfausgang (`gefangen`/`geflohen` auch bei `BS_STATE=1` mit genullten Team-Zeigern) und
+  KP-Übergang ohne Rücksprung (`Locator::heldBattle`).
+  **Nächster Schritt – Phase 5:** PokéHub-Fenster (QML: Team & Boxen, Verlauf) aus `melonDS/src/nuzlocke/desktop/`
+  ohne melonDS-Abhängigkeit in `PokéHub 3DS` nutzbar machen, unfertige Seiten auf der Startseite für ORAS ausblenden,
+  plus Zone → Ortsname (`zonedata` aus der `.cxi`) in `gen-data-oras.mjs` ergänzen.
 - **Nicos ORAS-Dumps** (`azahar/fixtures/`, Test-Spielstand „Stelltgeein“, Turbo 300 %): `oras-titel`, `-spiel`,
   `-spiel-2`, `-kampf-start`/`-schaden` (Glaziola Lv 14 gegen wildes Trasla Lv 10, Granithöhle, KP 20 → 16), `-fang`
   (Trasla → Box 1 Platz 2), `-box` (Glaziola in Box 1, Team 5); zweite Reihe: `-flucht`, `-sieg` (beide danach, Zone
@@ -590,9 +592,9 @@ außer Nico will es ausdrücklich.
 - **Offen nebenbei:** Windows-Live-Test der Begegnungen-Seite S2/W2 (Nico: „wird schon passen“). Nicos Test-Run
   (`local/appdata`) hat 7 Begegnungen auf Route 20.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = Nicos Fork, `upstream` = rafaelvcaetano), `master` =
-  `a3964b53`. Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
+  `9228d8af`. Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
 - **Git Desktop:** `C:\dev\pokehub\melonDS` (`origin` = Nicos Fork, `upstream` = melonDS-emu), `master` =
-  `85f7b3ce` (ORAS Phase 4 Teil 2). Hub (`PokemonHub-PWA`) nie ändern.
+  `1421f410` (ORAS Phase 4 Teil 3). Azahar `master` = `86e4b3bcb`. Hub (`PokemonHub-PWA`) nie ändern.
 - **Testen:** Auf dem Titelbild legt die App keinen Run an (Spielzeit steht) → Fotos mit `shot.sh` schreiben nie in
   Nicos Runs. Run-Ordner ohne `APPDATA` (Start aus MSYS2) → `%USERPROFILE%\AppData\Roaming`. Live-Daten (Team, Kampf)
   kann nur Nico testen (ich habe keinen Controller); Aussehen prüfe ich per Foto mit Vorschau-Haken

@@ -8,11 +8,13 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <map>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "nuzlocke/core/battle.h"
@@ -25,6 +27,7 @@
 #include "nuzlocke/core/ram3ds.h"
 #include "nuzlocke/core/run_state.h"
 #include "nuzlocke/core/save_oras.h"
+#include "nuzlocke/core/session.h"
 #include "nuzlocke/core/tracker.h"
 
 using namespace nuzlocke;
@@ -450,6 +453,100 @@ int checkKampf6(const GameData& data, const char* dir)
                        && k.result == battle::PlayerFled,
                    "K.O.-Kampf (Ort 210): wildes Pokémon Lv 5, danach geflohen – „" + describeBattle(data, k) + "“");
         }
+    }
+
+    // ── Live-Übergang am Kampfende (Nicos Mitschnitt 15.12.): Team-Zeiger 0 bei BS_STATE = 1 + BattleMons vor Live-Team weg ──
+    {
+        // 1. Rest mit BS_STATE = 1 (ORAS nullt erst die Team-Zeiger, BS_STATE wird erst ≈ 0,5 s später 2)
+        std::vector<uint8_t> fangEarly = heap["fang"];
+        const auto s = oras::findSave(fangEarly.data(), fangEarly.size());
+        const auto rests = s ? oras::findBattleSetups(fangEarly.data(), fangEarly.size(), *s) : std::vector<oras::BattleSetupRef>{};
+        if (rests.size() == 1)
+            fangEarly[rests[0].offset + oras::BS_STATE] = uint8_t(oras::BS_STATE_RUNNING);
+        Locator loc(M);
+        BattleWatch watch(M);
+        uint64_t frame = 0;
+        std::shared_ptr<const LiveBattle> ended;
+        auto feed = [&](const std::vector<uint8_t>& buf, int times) {
+            for (int i = 0; i < times; i++)
+            {
+                loc.update(buf.data(), buf.size(), frame += 15);
+                if (watch.update(buf.data(), buf.size(), loc.parties()) && watch.ended())
+                    ended = watch.ended();
+            }
+        };
+        feed(heap["spiel"], 2);
+        feed(heap["kampf-schaden"], 2);
+        feed(fangEarly, 2);
+        expect(ended && ended->result == battle::Captured,
+               "Kampfende mit BS_STATE=1 (Team-Zeiger 0): Ergebnis sofort „gefangen“ statt unbekannt");
+
+        // 2. Kampfende-Übergang: BattleMons schon abgeräumt, BattleSetup steht noch, Live-Team noch auf 20/45 → KP springen nicht zurück
+        std::vector<uint8_t> gap = heap["kampf-schaden"];
+        // Alle BattleMon-Strukturen im Abbild entfernen (wie ORAS kurz vor der Rückkopie ins Live-Team)
+        for (size_t o = 0; o + oras::BM_LEVEL + 1 <= gap.size(); o += 4)
+        {
+            const uint32_t p = uint32_t(gap[o]) | (uint32_t(gap[o + 1]) << 8) | (uint32_t(gap[o + 2]) << 16)
+                               | (uint32_t(gap[o + 3]) << 24);
+            const uint16_t sp = uint16_t(gap[o + oras::BM_SPECIES] | (gap[o + oras::BM_SPECIES + 1] << 8));
+            const uint16_t maxHp = uint16_t(gap[o + oras::BM_MAX_HP] | (gap[o + oras::BM_MAX_HP + 1] << 8));
+            if (p >= oras::RAM_BASE && p - oras::RAM_BASE < gap.size() && sp == 471 && maxHp == 45)
+                gap[o + oras::BM_MAX_HP] = 0;
+        }
+        Locator loc2(M);
+        uint64_t f2 = 0;
+        for (int i = 0; i < 2; i++) loc2.update(heap["spiel"].data(), heap["spiel"].size(), f2 += 15);
+        for (int i = 0; i < 2; i++) loc2.update(heap["kampf-schaden"].data(), heap["kampf-schaden"].size(), f2 += 15);
+        for (int i = 0; i < 2; i++) loc2.update(gap.data(), gap.size(), f2 += 15);
+        const auto afterGap = loc2.save() ? std::optional<SaveContents>(readLive(data, *loc2.save())) : std::nullopt;
+        expect(afterGap && afterGap->party.size() == 6 && afterGap->party[0].hp == 16 && loc2.save()->partyFromBattle[0],
+               "Kampfende-Übergang ohne BattleMons: Glaziola bleibt bei 16/45 (kein Rücksprung auf 20/45)");
+        for (int i = 0; i < 2; i++) loc2.update(heap["fang"].data(), heap["fang"].size(), f2 += 15);
+        const auto afterFang = loc2.save() ? std::optional<SaveContents>(readLive(data, *loc2.save())) : std::nullopt;
+        expect(afterFang && afterFang->party[0].hp == 16 && !loc2.save()->partyFromBattle[0],
+               "Nach dem Kampf: Glaziola 16/45 direkt aus dem Live-Team");
+    }
+
+    // ── Session::onFrameCopy: kopiert nur alle READ_EVERY Frames und findet ORAS im Hintergrund-Thread ──
+    {
+        Session sess;
+        sess.setDataProvider([&](const GameModule&) {
+            return std::shared_ptr<const GameData>(&data, [](const GameData*) {});
+        });
+        sess.setGame(&M);
+        int copies = 0;
+        auto push = [&](const std::vector<uint8_t>& buf, int reads) {
+            for (int r = 0; r < reads; r++)
+            {
+                const uint64_t before = sess.live().status.reads;
+                for (uint64_t f = 0; f < Session::READ_EVERY; f++)
+                    sess.onFrameCopy(buf.size(), [&](uint8_t* dst) {
+                        copies++;
+                        std::memcpy(dst, buf.data(), buf.size());
+                    });
+                for (int w = 0; w < 200 && sess.live().status.reads == before; w++)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+        };
+        push(heap["spiel"], 2);
+        push(heap["kampf-start"], 2);
+        push(heap["fang"], 2);
+        for (int w = 0; w < 200 && !sess.run(); w++)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        const auto live = sess.live();
+        const auto run = sess.run();
+        expect(copies == 6, "Session::onFrameCopy kopiert nur bei Lese-Frames (" + std::to_string(copies) + "/6)");
+        expect(live.status.state == LiveState::Live && live.save && run && run->fileStem() == "oras-Stelltgeein-14006-53701",
+               "Session::onFrameCopy findet ORAS live + legt Run an");
+
+        auto fut = sess.requestRamCopy();
+        sess.onFrameCopy(heap["spiel"].size(), [&](uint8_t* dst) {
+            copies++;
+            std::memcpy(dst, heap["spiel"].data(), heap["spiel"].size());
+        });
+        const bool got = fut.wait_for(std::chrono::milliseconds(500)) == std::future_status::ready
+                         && fut.get().size() == heap["spiel"].size();
+        expect(got, "Session::requestRamCopy funktioniert über onFrameCopy");
     }
 
     std::cout << (fails ? std::to_string(fails) + " Fehler" : std::string("Alles ok")) << "\n";
