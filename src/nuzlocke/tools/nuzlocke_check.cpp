@@ -10,6 +10,7 @@
 //                                                          Kampf (BattleSetup, BattleMons), Team-Strukturen
 //   nuzlocke_check <oras.json> scan6 <dump.ram3ds> [hex 0xADR [LÄNGE]]  → Forschung ORAS: alle PK6, Folgen, Zeiger
 //   nuzlocke_check <oras.json> live6-test <azahar/fixtures> [<main>]   → ORAS live an Nicos Dumps (tools/live6_test.cpp)
+//   nuzlocke_check <oras.json> kampf6-test <azahar/fixtures>           → ORAS Kampfart, Ort, Ergebnis (ebenda)
 //   nuzlocke_check <daten.json> locator-test <ram.bin>   → Szenarien für die Auswahl der Live-Kopie (ok/FEHLER)
 //   nuzlocke_check <daten.json> fights-test [<test.sav> [fixtures]]  → Story-Kämpfe: Daten, Marker, Fortschritt, Level-Cap
 //   nuzlocke_check <daten.json> view <name> [<args-json>]   → eine Seiten-Ansicht aus core/hub_views (views::call)
@@ -82,6 +83,7 @@ int checkKampf5(const GameData& data, const char* dir);                         
 int duoPipe(const GameData& data, const char* store, const char* savFile);   // tools/duo_pipe.cpp
 int scanRam6(const GameData& data, const char* file, int argc, char** argv);   // tools/scan6.cpp
 int checkLive6(const GameData& data, const char* dir, const char* mainFile);    // tools/live6_test.cpp
+int checkKampf6(const GameData& data, const char* dir);                          // tools/live6_test.cpp
 int duoPreview(const GameData& data, const char* savFile, const char* outFile, int argc, char** argv);   // ebenda
 
 // Fälle aus einer JSON-Datei: [{ species, level, hp, falseSwipe, status: "none|sleep|other", firstTurn, dark,
@@ -3885,6 +3887,8 @@ int main(int argc, char** argv)
         return checkRam(*data, argv[3]);
     if (what == "scan5" && argc >= 4)
         return scanRam5(*data, argv[3]);
+    if (what == "kampf6-test" && argc >= 4)
+        return checkKampf6(*data, argv[3]);
     if (what == "live6-test" && argc >= 4)
         return checkLive6(*data, argv[3], argc >= 5 ? argv[4] : nullptr);
     if (what == "scan6" && argc >= 4)

@@ -369,10 +369,15 @@ Quellen: PKHeX (`PK6.cs`, `SAV6AO`, `SaveBlockAccessor6AO`), Hub `oras-save.js`;
     Live-Spielzeit = gespeicherte (Block 6) → `canTick` false, kein Run (auch nach Neustart).
   - **PokeParty** = 6 × PokemonParam* + u8 Anzahl. **PokemonParam** (Abstand 0x1E4): vtable, **+4 → PK6-Box-Teil**
     (232 B, verschlüsselt), **+8 → Kampfwerte** (28 B = PK6 0xE8–0x103, verschlüsselt mit EC), live (KP nach dem Kampf).
-  - **Kampf:** BattleSetup (Heap, 0x2B0 B): **+0x7C eigenes PokeParty*, +0x80 Gegner-PokeParty*, +0x8C MyStatus-Objekt***
-    (= Block-17-Objekt, Erkennung), +0x14C Ergebnis? (im Kampf 0x601, nach Fang 5 – mit mehr Dumps prüfen); nach dem
-    Kampf Team-Zeiger 0, Rest bleibt; liegt nicht immer an derselben Stelle (Trainerkampf 0x08803C04, Wildkampf
-    0x08803BA4). Kampf legt 3 eigene PokeParty-Kopien an. Wildes Pokémon hat TID/SID des Spielers.
+  - **Kampf:** BattleSetup (Heap, 0x2B0 B; an 9 Dumps): +0x10 Zustand (1 läuft, 2 vorbei), **+0x30 1 = Trainer**,
+    **+0x4A u16 Ort als Fangort-Nummer** (280 Granithöhle, 210 Route 104, 214 Route 106 → Begegnungen brauchen keine
+    Zonen-Daten), **+0x7C eigenes PokeParty*, +0x80 Gegner-PokeParty*, +0x8C MyStatus-Objekt***, +0xA0 Trainer-Daten*
+    (+8 = 720, ID? ungeprüft), +0xAC GameData*, +0xB0 MyItem-Objekt* (Erkennung: +0x8C/+0xAC/+0xB0), +0x148 Preisgeld?,
+    **+0x14C u8 Ergebnis** wie S2/W2 (0 Niederlage, 1 Sieg – im Kampf schon 1 –, 3 Flucht, 5 Fang; 2/4 ungesehen).
+    Nach dem Kampf: Team-Zeiger 0, Zustand 2, Rest mit Ergebnis bleibt bis zum nächsten Kampf (BattleWatch erkennt ihn
+    an der Stelle). Stelle wechselt (Wild 0x08803BA4, Trainer 0x08803C04). Kampf legt 3 eigene PokeParty-Kopien an.
+    Wildes Pokémon hat TID/SID des Spielers. Horde = wild mit ≥ 2 Gegnern → vorläufig `DOUBLES` (Regeln Phase 6);
+    Statics/Legendäre, Trainer-Doppel: noch kein Merkmal bekannt.
     **Live-KP in BattleMons** (wie S2/W2): +0 PokemonParam* (Kampf-Kopie), +0xC Art, +0xE KP max, +0x10 KP, +0x18
     Level; zwei Sätze, Zeigerliste im Kampfsystem (6 eigene, Anzahl, Gegner). K.O. = KP 0 dort, danach im Live-Team.
 - **Kern (`game_oras`, Phase 4 Teil 2):** `findParties` = Live-PokeParty (+ im Kampf die zwei BattleSetup-Teams),
@@ -563,17 +568,16 @@ außer Nico will es ausdrücklich.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 15.12.2026: ORAS – Phase 4 von 10, Teil 2 von 4 gebaut, Testanleitung gegeben, warte auf Nico.**
-  Phasen 2/3 gepusht (Azahar `42df0325b`, Desktop `c14d9fa4`, Android `8d10fe90`); `azahar/src/pokehub3ds/`
-  (`RegisterWork(FrameEnd)`, Menü „PokéHub → Entwickler“ RAM-Dump/Log), Dump-Format `core/ram3ds`. Teil 1 Forschung
-  gepusht (`257d1c87`, Werkzeug `tools/scan6.cpp`, Ergebnisse **8.6**). **Teil 2 (Kern liest ORAS live) – noch nicht
-  committet:** `game_oras` RAM-Teil, `ram3ds::heapImage`, Locator (`livePartyOffset`, `ramBase`, PK6-KP-Stellen),
-  `recorder`, Test **`live6-test`** (alles ok: Team, Spielzeit, Titelbild, KP im Kampf, Fang, Box, K.O. → Tod Zone 27),
-  `scan6 <dump> live`. Nach Nicos OK: committen, `sync-core-android.sh` + `sync-core-azahar.sh`, beide mitcommitten.
-  **Rest:** Teil 3 Kampfart + Ergebnis (`findBattles`, `knowsBattleResult`; +0x14C prüfen) an den neuen Dumps ·
-  Teil 4 in Azahar: Session bekommt den Heap (14 MB) als Abbild, erst ganz kopieren und messen (PC ≈ 1 ms),
-  Lesefenster nur, falls Android es braucht; Live-Stand im Log → Nico testet live. Zone → Ortsname (zonedata aus der
-  .cxi im Generator) in Phase 5/6.
+- **Stand 15.12.2026: ORAS – Phase 4 von 10, Teil 3 von 4 abgenommen & gepusht; Teil 4 in Arbeit.**
+  Phasen 2/3 gepusht; `azahar/src/pokehub3ds/` (`RegisterWork(FrameEnd)`, Menü „PokéHub → Entwickler“ RAM-Dump/Log),
+  Dump-Format `core/ram3ds`. Teil 1 Forschung (`257d1c87`, `tools/scan6.cpp`, Ergebnisse **8.6**). Teil 2 (Kern liest
+  ORAS live: `game_oras`, `ram3ds::heapImage`, Locator `livePartyOffset`/`ramBase`, `live6-test`) abgenommen & gepusht
+  (`85f7b3ce`). **Teil 3 (Kampfart, Ort, Ergebnis):** `findBattles` (BattleSetup laufend + Rest), `knowsBattleResult`
+  true, `BattleWatch` erkennt Reste ohne Team-Zeiger an der Stelle, `describeBattle` nennt Fangort, Test `kampf6-test`
+  grün, von Nico abgenommen.
+  **Nächster Schritt – Teil 4 in Azahar:** Session bekommt den Heap (14 MB) als Abbild (`onFrameCopy` / `pokehub3ds`),
+  erst ganz kopieren und messen (PC ≈ 1 ms), Lesefenster nur, falls Android es braucht; Live-Stand und Kämpfe ins Log
+  → Nico testet live. Zone → Ortsname (zonedata aus der .cxi) in Phase 5/6.
 - **Nicos ORAS-Dumps** (`azahar/fixtures/`, Test-Spielstand „Stelltgeein“, Turbo 300 %): `oras-titel`, `-spiel`,
   `-spiel-2`, `-kampf-start`/`-schaden` (Glaziola Lv 14 gegen wildes Trasla Lv 10, Granithöhle, KP 20 → 16), `-fang`
   (Trasla → Box 1 Platz 2), `-box` (Glaziola in Box 1, Team 5); zweite Reihe: `-flucht`, `-sieg` (beide danach, Zone
@@ -586,9 +590,9 @@ außer Nico will es ausdrücklich.
 - **Offen nebenbei:** Windows-Live-Test der Begegnungen-Seite S2/W2 (Nico: „wird schon passen“). Nicos Test-Run
   (`local/appdata`) hat 7 Begegnungen auf Route 20.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = Nicos Fork, `upstream` = rafaelvcaetano), `master` =
-  `0975f336`. Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
+  `a3964b53`. Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
 - **Git Desktop:** `C:\dev\pokehub\melonDS` (`origin` = Nicos Fork, `upstream` = melonDS-emu), `master` =
-  `257d1c87` (ORAS Phase 4 Teil 1). Hub (`PokemonHub-PWA`) nie ändern.
+  `85f7b3ce` (ORAS Phase 4 Teil 2). Hub (`PokemonHub-PWA`) nie ändern.
 - **Testen:** Auf dem Titelbild legt die App keinen Run an (Spielzeit steht) → Fotos mit `shot.sh` schreiben nie in
   Nicos Runs. Run-Ordner ohne `APPDATA` (Start aus MSYS2) → `%USERPROFILE%\AppData\Roaming`. Live-Daten (Team, Kampf)
   kann nur Nico testen (ich habe keinen Controller); Aussehen prüfe ich per Foto mit Vorschau-Haken
@@ -679,7 +683,7 @@ außer Nico will es ausdrücklich.
   `src/nuzlocke/data/b2w2-original.json`: `b2w2-test`, `save5-test ../testspiel/w2/W2-Run-main.sav`, `live5-test
   fixtures ../testspiel/w2/W2-Run-main.sav`, `kampf5-test fixtures`; mit `…b2w2-original.json#white2`
   `rom5-test ../testspiel/w2/Weiss2-DE.nds ../testspiel/w2/W2-Run.nds`; mit `…oras-original.json` `save6-test
-  ../testspiel/oras/OR-nach-arena2-2026-12-11.main`, `live6-test ../azahar/fixtures "<Test-main>"` (Test-main =
+  ../testspiel/oras/OR-nach-arena2-2026-12-11.main`, `live6-test ../azahar/fixtures "<Test-main>"`, `kampf6-test ../azahar/fixtures` (Test-main =
   `../testspiel/oras/user/sdmc/Nintendo 3DS/0…0/0…0/title/00040000/0011c400/data/00000001/main`), `scan6 <dump>
   [live|blocks|hex|diff16|pt]` (einzelne ROM: `… rom <nds>`, mit
   `POKEHUB_DIFF=1` je Pokémon). Seiten-JSON: `nuzlocke_check … view speciesDetail '{"id":479,"form":0}'`.

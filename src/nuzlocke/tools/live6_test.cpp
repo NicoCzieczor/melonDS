@@ -15,6 +15,8 @@
 #include <string>
 #include <vector>
 
+#include "nuzlocke/core/battle.h"
+#include "nuzlocke/core/encounters.h"
 #include "nuzlocke/core/game_data.h"
 #include "nuzlocke/core/game_module.h"
 #include "nuzlocke/core/game_oras.h"
@@ -337,6 +339,117 @@ int checkLive6(const GameData& data, const char* dir, const char* mainFile)
         }
         else
             std::cout << "  (K.O.-Dumps fehlen – übersprungen)\n";
+    }
+
+    std::cout << (fails ? std::to_string(fails) + " Fehler" : std::string("Alles ok")) << "\n";
+    return fails ? 1 : 0;
+}
+
+// ORAS Phase 4 Teil 3: Kampfart, Ort und Ergebnis an Nicos Kampf-Dumps (CLAUDE.md 8.6 „Kampf“). Zwei Reihen: die alte
+// (Trasla gefangen, Granithöhle) und die neue vom selben Spielstand aus (Flucht, Sieg, Trainer, K.O. + Flucht).
+// Aufruf: nuzlocke_check <oras-original.json> kampf6-test <azahar/fixtures>
+int checkKampf6(const GameData& data, const char* dir)
+{
+    int fails = 0;
+    auto expect = [&](bool ok, const std::string& what) {
+        std::cout << (ok ? "  ok      " : "  FEHLER  ") << what << "\n";
+        fails += !ok;
+    };
+    const GameModule& M = orasModule();
+    expect(M.knowsBattleResult(), "ORAS kennt den Kampfausgang");
+
+    std::map<std::string, std::vector<uint8_t>> heap;
+    for (const char* n : {"spiel", "kampf-start", "kampf-schaden", "fang", "flucht", "sieg", "trainer", "trainer-sieg",
+                          "ko", "ko-danach"})
+    {
+        ram3ds::Dump d;
+        std::string error;
+        if (!ram3ds::read(std::string(dir) + "/oras-" + n + ".ram3ds", d, &error))
+        {
+            expect(false, std::string("Dump oras-") + n + ".ram3ds lesbar: " + error);
+            return 1;
+        }
+        heap[n] = ram3ds::heapImage(d);
+    }
+
+    // ── Reste nach dem Kampf: Ergebnis und Ort direkt ──
+    auto rest = [&](const char* n) {
+        const auto cands = M.findBattles(heap[n].data(), heap[n].size(), M.findParties(heap[n].data(), heap[n].size()));
+        return cands.size() == 1 && !cands[0].active ? cands[0] : BattleCandidate{};
+    };
+    {
+        const BattleCandidate f = rest("fang"), l = rest("flucht"), s = rest("sieg"), t = rest("trainer-sieg");
+        expect(f.rawResult == battle::Captured && l.rawResult == battle::PlayerFled && s.rawResult == battle::Win
+                   && t.rawResult == battle::Win,
+               "Reste nach dem Kampf: Fang → gefangen, Flucht → geflohen, Sieg → gewonnen, Trainer → gewonnen");
+        const NamePair* cave = data.metLocation(f.battle.label);
+        expect(f.battle.label == 280 && l.battle.label == 280 && s.battle.label == 280 && cave,
+               "Ort im Kampf: 280 = " + std::string(cave ? cave->de : "?"));
+        expect(f.battle.wild() && !t.battle.wild(), "Wild/Trainer auch im Rest zu erkennen");
+    }
+
+    // ── Wie im Spiel: Locator + BattleWatch + Run, jeder Dump mehrmals gelesen ──
+    auto series = [&](const std::vector<std::pair<const char*, int>>& steps) {
+        Locator loc(M);
+        BattleWatch watch(M);
+        uint64_t frame = 0;
+        std::vector<std::shared_ptr<const LiveBattle>> started, ended;
+        for (const auto& [n, times] : steps)
+            for (int i = 0; i < times; i++)
+            {
+                loc.update(heap[n].data(), heap[n].size(), frame += 15);
+                if (watch.update(heap[n].data(), heap[n].size(), loc.parties()))
+                {
+                    if (watch.current() && (started.empty() || started.back() != watch.current()))
+                        started.push_back(watch.current());
+                    if (watch.ended())
+                        ended.push_back(watch.ended());
+                }
+            }
+        return std::make_pair(started, ended);
+    };
+    auto foe = [&](const LiveBattle& b, size_t i) -> std::optional<Pokemon> {
+        return i < b.enemies.size() ? readPokemon(data, b.enemies[i].data(), PK6_PARTY_SIZE) : std::nullopt;
+    };
+
+    {
+        const auto [started, ended] = series({{"spiel", 2}, {"kampf-start", 2}, {"kampf-schaden", 2}, {"fang", 6}});
+        expect(started.size() == 1 && ended.size() == 1, "Reihe 1: ein Kampf begonnen und beendet");
+        if (ended.size() == 1)
+        {
+            const LiveBattle& b = *ended[0];
+            const auto m = foe(b, 0);
+            expect(b.wild() && !b.doubles() && b.enemies.size() == 1 && m && m->species == 280 && m->level == 10
+                       && m->key() == "2086f95f-14006-53701" && b.result == battle::Captured && b.map == 0x4E,
+                   "Wildkampf: Trasla Lv 10 (Fang-Schlüssel), Zone 0x4E, gefangen");
+            expect(describeBattle(data, b) == "Wildkampf: Trasla (Lv 10) auf Granithöhle – gefangen",
+                   "Log: „" + describeBattle(data, b) + "“");
+            const auto e = encounterFromBattle(data, b, 1000);
+            expect(e && e->kind == "wild" && e->result == "captured" && e->loc == 280 && e->foes.size() == 1
+                       && e->foes[0].id == "2086f95f-14006-53701",
+                   "Begegnung: wild, gefangen, Ort 280, Trasla");
+        }
+    }
+    {
+        const auto [started, ended] = series({{"flucht", 2}, {"sieg", 2}, {"trainer", 2}, {"trainer-sieg", 6},
+                                              {"ko", 2}, {"ko-danach", 6}});
+        expect(started.size() == 2 && ended.size() == 2,
+               "Reihe 2: Reste von Flucht/Sieg zählen nicht, Trainer und K.O.-Kampf begonnen und beendet ("
+                   + std::to_string(started.size()) + "/" + std::to_string(ended.size()) + ")");
+        if (ended.size() == 2)
+        {
+            const LiveBattle& t = *ended[0];
+            const LiveBattle& k = *ended[1];
+            const auto mt = foe(t, 0), mk = foe(k, 0);
+            expect(!t.wild() && t.label == 214 && mt && mt->species == 428 && mt->level == 13
+                       && t.result == battle::Win && encounterKind(t).empty(),
+                   "Trainerkampf (Ort 214): Schlapor Lv 13, gewonnen, keine Begegnung [Ort " + std::to_string(t.label) + ", Art "
+                       + std::to_string(mt ? mt->species : -1) + ", " + battle::resultName(t.result) + ", Art „"
+                       + encounterKind(t) + "“]");
+            expect(k.wild() && k.label == 210 && mk && mk->level == 5 && mk->key() == "c3582b60-14006-53701"
+                       && k.result == battle::PlayerFled,
+                   "K.O.-Kampf (Ort 210): wildes Pokémon Lv 5, danach geflohen – „" + describeBattle(data, k) + "“");
+        }
     }
 
     std::cout << (fails ? std::to_string(fails) + " Fehler" : std::string("Alles ok")) << "\n";
