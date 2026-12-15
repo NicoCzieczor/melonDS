@@ -10,6 +10,8 @@
  *   node tools/pokehub/duo-partner.mjs --store <datei.json>          Session aus der Datei fortsetzen
  * Optionen:
  *   --sav <datei.sav>   eigene Seite aus diesem Spielstand (Team, Boxen, Pension)
+ *   --data <datei>      Spieldaten (Standard Platin); S2/W2: src/nuzlocke/data/b2w2-original.json#white2 – dann ist
+ *                       --sav ein S2/W2-Spielstand
  *   --store <datei>     Anmeldung + Session merken (sonst nur im Speicher)
  *   --battle            Kampf spielen: Team-Platz 1 verliert alle 2 s KP, nach K.O. wird geheilt
  *   --other             als anderer Trainer „Testpartner“ auftreten (eigene Fänge bekommen andere Schlüssel) – nötig,
@@ -32,7 +34,7 @@ const opt = (name, hasValue = true) => {
   return hasValue ? argv[i + 1] : true;
 };
 const CHECK = fs.existsSync('build/nuzlocke_check.exe') ? 'build/nuzlocke_check.exe' : 'build/nuzlocke_check';
-const DATA = 'src/nuzlocke/data/pt-original.json';
+const DATA = opt('--data') || 'src/nuzlocke/data/pt-original.json';
 const store = opt('--store') || '-';
 const sav = opt('--sav');
 const joinCode = opt('--join');
@@ -48,7 +50,7 @@ if (!create && !joinCode && store === '-') {
 
 const start = Date.now();
 const stamp = () => `[${((Date.now() - start) / 1000).toFixed(1).padStart(6)} s]`;
-if (!fs.existsSync(CHECK) || !fs.existsSync(DATA)) {
+if (!fs.existsSync(CHECK) || !fs.existsSync(DATA.split('#')[0])) {
   console.error(`${CHECK} oder ${DATA} fehlt – im Ordner melonDS starten (cd C:\\dev\\pokehub\\melonDS) und vorher bauen.`);
   process.exit(2);
 }

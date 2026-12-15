@@ -5,7 +5,8 @@
 //   Windows: src/nuzlocke/desktop/icons/app/ → pokehub-emu.svg (Vorlage), pokehub-emu.ico (in der .exe),
 //            app-16/32/48/256/384.png (Fenster-Symbol über qrc, 384 = Startbild im Spielfenster)
 //   Android (mit --android <Pfad zum Android-Fork>): adaptives Symbol – Hintergrund als Vektor, Vordergrund als PNG je
-//            Dichte (Vektoren können kein Leuchten), einfarbig als Vektor – + runde PNGs für Android 7
+//            Dichte (Vektoren können kein Leuchten), einfarbig als Vektor – + runde PNGs für Android 7, dazu das
+//            Startbild (Splash, Nico 15.12.2026: statt der melonDS-Melone): Symbol ohne Kachel auf dunklem Blau
 // Aufruf (aus dem Desktop-Fork): node tools/pokehub/gen-icon.mjs [--android ../melonDS-android] [--preview <ordner>]
 // Braucht rsvg-convert aus MSYS2 (C:\msys64\ucrt64\bin).
 
@@ -255,6 +256,19 @@ if (ai > 0) {
     render(svgAndroidRound(), size, join(dir, 'pokehub_launcher.png'));
     console.log(`  ${dir}/pokehub_launcher{,_foreground}.png`);
   }
+  // Startbild: Android 12+ zeigt das Bild ohne Hintergrund auf 288 dp, sichtbar ist ein Kreis von 192 dp – dasselbe
+  // Verhältnis wie beim adaptiven Vordergrund (72 von 108), daher dasselbe Bild. Eine Dichte reicht (xxhdpi, 864 px).
+  const splash = join(res, 'drawable-xxhdpi/pokehub_splash.png');
+  mkdirSync(dirname(splash), { recursive: true });
+  render(svgAndroidForeground(), 288 * 3, splash);
+  console.log('  ' + splash);
+  write(join(res, 'values/pokehub_splash.xml'), `<?xml version="1.0" encoding="utf-8"?>
+<!-- PokéHub Emu – erzeugt von tools/pokehub/gen-icon.mjs im Desktop-Fork, nicht von Hand ändern -->
+<resources>
+    <!-- Startbild: Mitte des Symbol-Hintergrunds -->
+    <color name="pokehub_splash_background">${argb(BACKGROUND[1][1])}</color>
+</resources>
+`);
 }
 rmSync(tmp, { recursive: true, force: true });
 console.log(`Fertig (Android: Maßstab ${SCALE}, Versatz ${SHIFT}).`);

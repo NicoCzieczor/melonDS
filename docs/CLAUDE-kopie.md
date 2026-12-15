@@ -709,6 +709,8 @@ Android-App. Paarbildung als C++-Port (`soul_link`), Sync über einen eigenen Cl
   neues Token → Event `access_token`. Broadcast `live` = `{slot, battle, party: [{key, hp, maxHp, status, lv}]}`.
   Speichern: echte Änderung der eigenen Seite nach 2 s, nur KP/Status spätestens nach 30 s, Spielzeit allein nie,
   Pins nach 0,4 s. Neue Kennung (Refresh-Token weg) → erst nach 2½ min mit `p_takeover` den eigenen alten Platz holen.
+- **Mehrere Spiele (S2/W2 Phase 8 Teil 3):** Paare nur, wenn beide dasselbe Spiel spielen (`duo::sameGame` über
+  `Side::game`, S2 und W2 = „b2w2“) – sonst keine Paare, kein Soul-Link-Tod, Hinweis auf der Duo-Seite. Arten bis 649.
 - **Supabase/Cloudflare antwortet zeitweise mit 526** (Invalid SSL certificate) – am 07.12. zweimal hintereinander
   beim Anmelden, curl/Node kurz danach ok. Client behandelt 5xx wie „kein Netz“; Erstellen/Beitreten versucht es
   2× still nach 1,5 s, sonst Fehler „offline“.
@@ -920,14 +922,20 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 15.12.2026 – S2/W2 Phase 8 von 8 (Android), Teil 1 von 4 gebaut, wartet auf Nicos Test** (nicht
-  committet; Phase 7 ✓, Details Archiv B). Teile: **1** Android lädt S2/W2 (Daten je Spiel, Modul, ROM-Daten,
-  Bilder aus dem Kern) · **2** Seiten auf Gen 5 (Fangrate `conditions`/`dexSteps`, Schaden `atkStat`/`defStat`,
-  Fundort-Methoden in `PokemonPage.kt`, Spielwechsel bei offener Seite wie QML, Hinweis auf „Begegnungen“) · **3** Duo
-  mit S2/W2 (Kern: Artgrenze 493 → je Spiel, Daten des geladenen Spiels statt Platin – Windows `PokeHubDuo` und
-  Android `duoTick`; beide müssen dasselbe Spiel spielen) · **4** Release 0.9.0 + Text für den Freund.
-  Teil 1 im AVD selbst geprüft (W2-Run: Team, Run mit Showdown-Trainern + Orden, Verlauf, Pokédex 649 mit S/W-Sprites,
-  Wechsel W2 → Platin). Im AVD liegen jetzt `W2-Run.nds/.sav` in `Download/PokeHub`; meine W2-Test-Run-Datei gelöscht.
+- **Stand 15.12.2026 – S2/W2 Phase 8 von 8 (Android), Teil 3 von 4 gebaut, wartet auf Nicos Test** (nicht
+  committet; Teil 1 ✓ `55cb6164`, Teil 2 ✓ `d06c1395`, beide Android, kein Release). Teile: **1** ✓ Android lädt S2/W2 ·
+  **2** ✓ Seiten auf Gen 5 (Fangrate `conditions`/`dexSteps`, Schaden `atkStat`/`defStat`, Begegnungen-Hinweis) ·
+  **3** Duo mit S2/W2: `duo_state` Artgrenze 649/Box 23 (`MAX_SPECIES`/`MAX_BOX`), `duo::sameGame` (Side::game,
+  „b2w2“ für S2 und W2) → verschiedene Spiele = `computeLinks` leer, `duoLinks` null, `duoPage.mismatch` = Hinweis,
+  Partner-Sperren ignoriert; `duoStarter` über `GameModule::starterMetLocation`; Duo-Tick mit den Daten des geladenen
+  Spiels (Windows `PokeHubDuo::tick`, Android `duoTick`); Hinweis in `DuoPage.qml`/`DuoPage.kt`; `duo_pipe` liest
+  S2/W2-.sav, `duo-partner.mjs --data <datei#edition>`. Dazu **Startbild Android** (Nico): Spielkarte auf dunklem Blau
+  statt Melone (`gen-icon.mjs` → `drawable-xxhdpi/pokehub_splash.png` + `values/pokehub_splash.xml`, `styles.xml`
+  SplashTheme). Geprüft: `save5-test` +3 (Seite mit Galapaflos 564 übersteht JSON, 4 Paare, Platin-Partner → Hinweis),
+  alle Kern-Tests ok, NDK-clang ok, echt gegen Supabase (2× `duo-partner` W2 → 4 Paare), AVD (W2 ↔ Platin-Partner →
+  Hinweis), Windows-Fotos (`duo-preview` W2: Paare; Partner Platin: Hinweis). **4** Release 0.9.0 + Text für den Freund.
+  **Android:** ROM-Wechsel geht über „Exit“ = neue Activity = neuer `PokeHubController` → offene Seiten sind danach
+  weg. Im AVD liegen `W2-Run.nds/.sav` in `Download/PokeHub`; AVD-Duo-Session K9THKC (Partner „Nico“).
 - **Level-Caps = Höchstlevel im Spiel** (Nico 14.12.2026: „Der Hub nimmt Daten nicht direkt aus dem Spiel, nimm
   das, was tatsächlich im Spiel so ist“): Generator ersetzt Hub-Werte durch das Ass-Level aus pokebw2 und meldet es
   (Top Vier S2/W2 56 → 58). Hub bleibt unverändert. Platin: Hub = Spiel, nichts ersetzt.

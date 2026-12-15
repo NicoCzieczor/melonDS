@@ -25,6 +25,7 @@
 //           {"a":"status",…} bei jeder sichtbaren Änderung · {"a":"log","text"}
 
 #include <fstream>
+#include <optional>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -36,6 +37,7 @@
 #include "nuzlocke/core/hub_views.h"
 #include "nuzlocke/core/log.h"
 #include "nuzlocke/core/run_state.h"
+#include "nuzlocke/core/save_b2w2.h"
 #include "nuzlocke/core/save_block.h"
 
 using json = nlohmann::json;
@@ -46,6 +48,24 @@ namespace {
 void out(const json& j)
 {
     std::cout << j.dump() << std::endl;   // sofort raus (Node liest zeilenweise)
+}
+
+// .sav des Spiels der Daten lesen (Gen 5: S2/W2, sonst Platin). nullopt = kein Spielstand dieses Spiels
+std::optional<SaveContents> readSavFile(const GameData& data, const char* savFile)
+{
+    std::ifstream in(savFile, std::ios::binary);
+    const std::vector<uint8_t> file((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (data.generation >= 5)
+    {
+        const auto f = readSaveFileB2W2(file.data(), file.size());
+        if (!f)
+            return std::nullopt;
+        return readSaveB2W2(data, f->save.data());
+    }
+    const auto blocks = findSaveFileBlocks(file.data(), file.size());
+    if (!blocks)
+        return std::nullopt;
+    return readSaveBlocks(data, file.data() + blocks->general, file.data() + blocks->storage);
 }
 
 json statusJson(const duo::Client& c)
@@ -80,15 +100,13 @@ int duoPipe(const GameData& data, const char* store, const char* savFile)
     bool haveSide = false;
     if (savFile)
     {
-        std::ifstream in(savFile, std::ios::binary);
-        const std::vector<uint8_t> file((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        const auto blocks = findSaveFileBlocks(file.data(), file.size());
-        if (!blocks)
+        const auto read = readSavFile(data, savFile);
+        if (!read)
         {
             std::cerr << "Spielstand nicht lesbar: " << savFile << "\n";
             return 2;
         }
-        const SaveContents live = readSaveBlocks(data, file.data() + blocks->general, file.data() + blocks->storage);
+        const SaveContents& live = *read;
         side = duo::buildSide(live, nullptr);
         // Gesperrte Arten wie in der App (Phase 8): der Spielstand als Grundstand eines Runs → alle Familien Dupe
         RunTracker run;
@@ -278,7 +296,7 @@ int duoPipe(const GameData& data, const char* store, const char* savFile)
         else if (haveSide && t == "block")
         {
             const int species = in.value("species", 0);
-            if (species >= 1 && species <= 493)
+            if (species >= 1 && species <= data.speciesCount())
             {
                 side.blocked.push_back({species, "Test-Sperre", {species}});
                 client.setMySide(side, battle);
@@ -315,15 +333,13 @@ int duoPipe(const GameData& data, const char* store, const char* savFile)
 // führt Paar-Knöpfe darauf aus (POKEHUB_SHOT_DUO=<aus.json>, statt der echten Verbindung).
 int duoPreview(const GameData& data, const char* savFile, const char* outFile, int argc, char** argv)
 {
-    std::ifstream in(savFile, std::ios::binary);
-    const std::vector<uint8_t> file((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    const auto blocks = findSaveFileBlocks(file.data(), file.size());
-    if (!blocks)
+    const auto read = readSavFile(data, savFile);
+    if (!read)
     {
         std::cerr << "Spielstand nicht lesbar: " << savFile << "\n";
         return 2;
     }
-    const SaveContents live = readSaveBlocks(data, file.data() + blocks->general, file.data() + blocks->storage);
+    const SaveContents& live = *read;
     duo::Side me = duo::buildSide(live, nullptr);
     duo::Side partner = me;
     {

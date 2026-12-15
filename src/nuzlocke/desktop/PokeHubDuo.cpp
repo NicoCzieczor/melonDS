@@ -4,6 +4,8 @@
 #include "nuzlocke/desktop/PokeHubDuo.h"
 #include "nuzlocke/desktop/PokeHub.h"
 #include "nuzlocke/desktop/PokeHubData.h"
+#include "nuzlocke/core/game_module.h"
+#include "nuzlocke/core/games.h"
 #include "nuzlocke/core/log.h"
 
 #include <QCoreApplication>
@@ -57,9 +59,14 @@ nuzlocke::Session* PokeHubDuo::session() const
 
 void PokeHubDuo::tick()
 {
-    // Original-Daten wie der Run-Worker – die geteilte Seite enthält nur Nummern, keine Namen
-    host_->tick(QDateTime::currentMSecsSinceEpoch(), session(), pokehub::originalData(),
-                emu ? pokehub::gameCodeFor(emu) : std::string());
+    // Original-Daten des geladenen Spiels wie der Run-Worker (S2/W2: Edition wie in der Bridge, sonst läge die Datei
+    // zweimal im Speicher) – die geteilte Seite enthält nur Nummern, keine Namen. Spiel ohne Modul → Platin (duo_host
+    // baut dann ohnehin keine eigene Seite).
+    const std::string code = emu ? pokehub::gameCodeFor(emu) : std::string();
+    const nuzlocke::GameId game = nuzlocke::identifyGame(code);
+    const nuzlocke::GameData* data = nuzlocke::moduleForCode(code) && !game.dataFile.empty()
+                                     ? pokehub::originalData(game.dataFile, game.key) : pokehub::originalData();
+    host_->tick(QDateTime::currentMSecsSinceEpoch(), session(), data, code);
     drain();
 }
 

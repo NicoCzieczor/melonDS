@@ -207,6 +207,11 @@ Page {
                     spacing: Theme.gap
                     // Partner zuerst (sein Team ist das Neue), dann das eigene
                     Hint {
+                        visible: !!page.duo.mismatch
+                        text: page.duo.mismatch || ""
+                        color: Theme.warning
+                    }
+                    Hint {
                         visible: !page.duo.partner
                         text: "Schick deinem Partner den Code (oben, antippen kopiert). Sobald er beitritt, erscheint hier sein Team."
                     }
@@ -389,6 +394,8 @@ Page {
     function waitText() {
         if (page.hasLinks)
             return ""
+        if (page.duo.mismatch)   // verschiedene Spiele → keine Paare (Kern: duo::sameGame)
+            return page.duo.mismatch
         return !page.duo.partner ? "Sobald dein Partner beigetreten ist, siehst du hier eure Paare."
                                  : "Lade deinen Spielstand im Spiel („Weiter“) – dann erscheinen eure Paare."
     }

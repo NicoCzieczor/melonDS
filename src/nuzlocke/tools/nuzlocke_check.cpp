@@ -3220,6 +3220,36 @@ static int checkSave5(const GameData& data, const char* savFile)
         ar.insert(ar.end(), file.begin(), file.begin() + long(b2w2::SAVE_RAW_SIZE));
         expect(partyKeys(ar) == keys, "Action-Replay-Datei (0xA4 Byte Kopf)");
     }
+    // Duo (S2/W2 Phase 8 Teil 3): Seite mit Arten über 493 übersteht das Teilen; Paare nur im selben Spiel
+    {
+        const auto g = readSaveFileB2W2(file.data(), file.size());
+        const SaveContents live = readSaveB2W2(data, g->save.data());
+        const duo::Side side = duo::buildSide(live, nullptr);
+        const auto back = duo::sideFromJson(duo::sideToJson(side));
+        bool high = false;
+        for (const duo::Mon& m : side.mons)
+            high = high || m.species > 493;
+        expect(high && back && back->mons.size() == side.mons.size() && back->game == "b2w2",
+               "Duo-Seite: alle " + std::to_string(side.mons.size()) + " Pokémon (auch Arten über 493) überstehen das Teilen, Spiel b2w2");
+        // Partner: gleicher Spielstand mit anderer Kennung → gleiche Fangorte → Paare
+        duo::Side partner = side;
+        partner.name = "Testpartner";
+        partner.tid = 11111;
+        partner.sid = 22222;
+        for (duo::Mon& m : partner.mons)
+            m.key = m.key.substr(0, m.key.find('-')) + "-11111-22222";
+        duo::Shared sh;
+        sh.sides[0] = side;
+        sh.sides[1] = partner;
+        const size_t pairs = duo::computeLinks(sh).result.pairs.size();
+        expect(duo::sameGame(sh) && pairs > 0 && views::duoPage(data, nlohmann::json::object(), sh, 1, nullptr)["mismatch"] == "",
+               "Duo: beide S2/W2 → " + std::to_string(pairs) + " Paare, kein Hinweis");
+        sh.sides[1]->game = "platinum";
+        const nlohmann::json page = views::duoPage(data, nlohmann::json::object(), sh, 1, nullptr);
+        expect(!duo::sameGame(sh) && duo::computeLinks(sh).result.pairs.empty() && views::duoLinks(data, sh, 1).is_null()
+               && page["mismatch"].get<std::string>().find("Testpartner spielt Platin, du Schwarz 2 / Weiß 2") == 0,
+               "Duo: Partner spielt Platin → keine Paare, Hinweis „" + page["mismatch"].get<std::string>().substr(0, 50) + " …“");
+    }
 
     std::cout << (fails ? "FEHLER: " + std::to_string(fails) : std::string("Alles ok")) << "\n";
     return fails ? 1 : 0;
