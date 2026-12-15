@@ -3,6 +3,7 @@
 #include "nuzlocke/desktop/PokeHub.h"
 #include "nuzlocke/desktop/PokeHubData.h"
 #include "nuzlocke/desktop/PokeHubDuo.h"
+#include "nuzlocke/desktop/PokeHubHost.h"
 #include "nuzlocke/desktop/PokeHubLiveDialog.h"
 #include "nuzlocke/desktop/PokeHubLogDialog.h"
 #include "nuzlocke/desktop/PokeHubPanel.h"
@@ -150,6 +151,53 @@ void showLive(MainWindow* window)
     dialog->activateWindow();
 }
 
+// Verbindet das emulator-unabhängige PokéHub-Fenster mit diesem melonDS-Hauptfenster
+class MelonHost final : public QObject, public pokehub::Host
+{
+public:
+    explicit MelonHost(MainWindow* w) : QObject(w), win(w) {}
+
+    bool emuIsActive() const override
+    {
+        EmuInstance* inst = win ? win->getEmuInstance() : nullptr;
+        return inst && inst->getEmuThread() && inst->getEmuThread()->emuIsActive();
+    }
+    std::string gameCode() const override
+    {
+        EmuInstance* inst = win ? win->getEmuInstance() : nullptr;
+        if (!inst)
+            return {};
+        if (const std::string c = gameCodeFor(inst); !c.empty())
+            return c;
+        melonDS::NDS* nds = inst->getNDS();
+        const auto* cart = nds ? nds->NDSCartSlot.GetCart() : nullptr;
+        return cart ? std::string(cart->GetHeader().GameCode, 4) : std::string();
+    }
+    nuzlocke::Session* session() const override
+    {
+        return win ? sessionFor(win->getEmuInstance()) : nullptr;
+    }
+    const nuzlocke::GameData* defaultData() const override
+    {
+        return pokehub::originalData();
+    }
+    const nuzlocke::GameData* originalData(const std::string& file, const std::string& variant) const override
+    {
+        return pokehub::originalData(file, variant);
+    }
+    const nuzlocke::GameData* romData(const nuzlocke::GameData* original, std::string* summary) const override
+    {
+        return win ? pokehub::romData(win->getEmuInstance(), original, summary) : nullptr;
+    }
+    pokehub::DuoOps* duo() const override
+    {
+        return PokeHubDuo::instance();
+    }
+
+private:
+    MainWindow* win;
+};
+
 } // namespace
 
 nuzlocke::Session* sessionFor(EmuInstance* inst)
@@ -247,7 +295,8 @@ void addMenu(MainWindow* window, QMenuBar* menubar)
     QMenu* menu = menubar->addMenu("PokéHub");
 
     // Das PokéHub-Fenster gehört zum Hauptfenster (wird mit ihm gelöscht) und lädt kurz nach dem Start im Hintergrund
-    auto* panel = new PokeHubPanel(window);
+    auto* host = new MelonHost(window);
+    auto* panel = new PokeHubPanel(window, host);
     QTimer::singleShot(1500, panel, &PokeHubPanel::preload);
 
     QAction* actOpen = menu->addAction("PokéHub öffnen");

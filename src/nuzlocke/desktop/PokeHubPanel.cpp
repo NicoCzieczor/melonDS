@@ -1,14 +1,15 @@
 // PokéHub Emu – Teil des melonDS-Forks, GPL-3.0
 
 #include "nuzlocke/desktop/PokeHubPanel.h"
-#include "nuzlocke/desktop/PokeHubData.h"
 #include "nuzlocke/desktop/PokeHubBridge.h"
+#include "nuzlocke/desktop/PokeHubHost.h"
 #include "nuzlocke/desktop/PokeHubNet.h"
 #include "nuzlocke/core/log.h"
 
 #include <algorithm>
 #include <functional>
 
+#include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QKeyEvent>
@@ -19,8 +20,13 @@
 #include <QQuickWindow>
 #include <QScreen>
 #include <QTimer>
+#include <QWidget>
 
-#include "Window.h"
+// Statische Bibliothek (Azahar) → QML-/Icon-Ressourcen explizit anmelden (muss im globalen Namespace stehen)
+static void initPokehubUiResources()
+{
+    Q_INIT_RESOURCE(pokehub_ui);
+}
 
 namespace {
 
@@ -31,7 +37,7 @@ constexpr int kGap = 12;
 
 } // namespace
 
-PokeHubPanel::PokeHubPanel(MainWindow* window) : QObject(window), mainWindow(window)
+PokeHubPanel::PokeHubPanel(QWidget* window, pokehub::Host* h) : QObject(window), mainWindow(window), host(h)
 {
 }
 
@@ -59,9 +65,9 @@ void PokeHubPanel::preload()
             quickWindow->show();
         }
         // Mit ROM gestartet (scripts/shot.sh … rom=<Datei>) → deren Daten wie beim Öffnen von PokéHub lesen
-        if (mainWindow)
+        if (host)
         {
-            PokeHubBridge::instance()->setEmuInstance(mainWindow->getEmuInstance());
+            PokeHubBridge::instance()->setHost(host);
             PokeHubBridge::instance()->refreshLoadedGame();
         }
         if (qEnvironmentVariableIsSet("POKEHUB_SHOT_SOURCE"))
@@ -145,9 +151,14 @@ bool PokeHubPanel::ensureCreated()
     if (engine)
         return quickWindow != nullptr;
 
+    initPokehubUiResources();
+
     // Spieldaten zuerst (die Seiten brauchen sie). Fehler stehen im Log, die Oberfläche lädt trotzdem.
-    pokehub::originalData();
+    if (host)
+        host->defaultData();
     PokeHubBridge::registerForQml();
+    if (host)
+        PokeHubBridge::instance()->setHost(host);
 
     QElapsedTimer timer;
     timer.start();
@@ -178,9 +189,9 @@ bool PokeHubPanel::ensureCreated()
 
     // Beim Aktivieren das geladene Spiel neu lesen (z. B. nach einem ROM-Wechsel bei offenem PokéHub)
     connect(quickWindow, &QWindow::activeChanged, this, [this] {
-        if (quickWindow && quickWindow->isActive() && mainWindow)
+        if (quickWindow && quickWindow->isActive() && host)
         {
-            PokeHubBridge::instance()->setEmuInstance(mainWindow->getEmuInstance());
+            PokeHubBridge::instance()->setHost(host);
             PokeHubBridge::instance()->refreshLoadedGame();
         }
     });
@@ -250,8 +261,11 @@ void PokeHubPanel::open()
         placed = true;
     }
     // Welches Spiel ist geladen? (Daten und Texte hängen davon ab)
-    PokeHubBridge::instance()->setEmuInstance(mainWindow->getEmuInstance());
-    PokeHubBridge::instance()->refreshLoadedGame();
+    if (host)
+    {
+        PokeHubBridge::instance()->setHost(host);
+        PokeHubBridge::instance()->refreshLoadedGame();
+    }
     quickWindow->show();
     quickWindow->raise();
     quickWindow->requestActivate();

@@ -26,7 +26,15 @@ ItemDelegate {
             anchors.leftMargin: Theme.pad + 44
             height: 1
             color: Theme.line
-            visible: row.parent && row.parent.children[row.parent.children.length - 1] !== row
+            // Trennlinie zum nächsten sichtbaren Eintrag (nicht beim letzten sichtbaren)
+            visible: {
+                if (!row.parent) return false
+                const list = row.parent.children
+                let last = null
+                for (let i = 0; i < list.length; i++)
+                    if (list[i].visible) last = list[i]
+                return last !== row
+            }
         }
     }
 

@@ -14,7 +14,7 @@
 #include <QVariantMap>
 
 namespace nuzlocke { class GameData; class Session; struct LiveSave; struct Pokemon; struct RunState; struct SaveContents; }
-class EmuInstance;
+namespace pokehub { class Host; }
 
 class PokeHubBridge : public QObject
 {
@@ -41,6 +41,8 @@ class PokeHubBridge : public QObject
     Q_PROPERTY(QString romSummary READ romSummary NOTIFY dataChanged)
     // „Originaldaten“ / „Daten aus dem Spiel“
     Q_PROPERTY(QString dataLabel READ dataLabel NOTIFY dataChanged)
+    // Welche Seiten die Startseite anzeigt (Nico 15.12.2026: noch nicht fertige Seiten je Spiel ausblenden)
+    Q_PROPERTY(QVariantMap features READ features NOTIFY dataChanged)
     // Zählt bei jedem Datenwechsel hoch. QML-Bindungen, die Hub-Methoden aufrufen, lesen sie mit
     // (z. B. „(Hub.revision, Hub.speciesDetail(id, form))“), damit sie beim Umschalten neu rechnen.
     Q_PROPERTY(int revision READ revision NOTIFY dataChanged)
@@ -79,8 +81,8 @@ public:
     static void registerForQml();
     static PokeHubBridge* instance();
 
-    // Welches Emulator-Fenster gerade PokéHub zeigt (für das geladene Spiel)
-    void setEmuInstance(EmuInstance* inst);
+    // Aktiver Emulator-Host (melonDS oder Azahar), der Session, Spielcode und Spieldaten liefert
+    void setHost(pokehub::Host* host);
     // Geladenes Spiel neu lesen (beim Öffnen von PokéHub, nach ROM-Wechsel)
     Q_INVOKABLE void refreshLoadedGame();
 
@@ -97,6 +99,7 @@ public:
     bool romAvailable() const { return rom != nullptr; }
     QString romSummary() const { return romText; }
     QString dataLabel() const;
+    QVariantMap features() const;
     int revision() const { return rev; }
     QVariantMap live() const { return liveMap; }
     int liveRevision() const { return liveRev; }
@@ -211,7 +214,7 @@ private:
     uint64_t duoSeen = UINT64_MAX, duoLinksSeen = UINT64_MAX;
     int duoDataRev = -1, duoLinksDataRev = -1;
 
-    EmuInstance* emu = nullptr;
+    pokehub::Host* host = nullptr;
     QVariantMap loaded;
     const nuzlocke::GameData* gameData = nullptr; // Originaldaten des geladenen Spiels (nullptr = keins/keine → Platin)
     const nuzlocke::GameData* rom = nullptr;    // gehört pokehub::romData (Zwischenspeicher)

@@ -536,7 +536,7 @@ Page {
 
                 Button {
                     Layout.alignment: Qt.AlignHCenter
-                    visible: !detailColumn.m.egg
+                    visible: !detailColumn.m.egg && (!Hub.features || Hub.features.pokedex !== false)
                     text: "Im Pokédex ansehen"
                     flat: true
                     onClicked: {

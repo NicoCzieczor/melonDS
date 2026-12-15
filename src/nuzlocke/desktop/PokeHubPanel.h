@@ -9,16 +9,17 @@
 #include <QObject>
 #include <QPointer>
 
-class MainWindow;
+class QWidget;
 class QQmlApplicationEngine;
 class QQuickWindow;
+namespace pokehub { class Host; }
 
 class PokeHubPanel : public QObject
 {
     Q_OBJECT
 
 public:
-    explicit PokeHubPanel(MainWindow* window);
+    PokeHubPanel(QWidget* window, pokehub::Host* host);
 
     // Einmal im Hintergrund laden, damit das erste Öffnen nicht hakt
     void preload();
@@ -34,7 +35,8 @@ private:
     bool ensureCreated();
     void placeNextToGame();
 
-    MainWindow* mainWindow;
+    QWidget* mainWindow;
+    pokehub::Host* host;
     QQmlApplicationEngine* engine = nullptr;
     QPointer<QQuickWindow> quickWindow;
     bool placed = false;

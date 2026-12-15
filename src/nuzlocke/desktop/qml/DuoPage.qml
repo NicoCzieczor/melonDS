@@ -1407,6 +1407,7 @@ Page {
                 }
                 SheetButton {
                     visible: pairSheet.pickKey === "" && !!pairSheet.pokedex && !pairSheet.pokedex.egg
+                             && (!Hub.features || Hub.features.pokedex !== false)
                     text: "Im Pokédex ansehen"
                     onClicked: {
                         const m = pairSheet.pokedex

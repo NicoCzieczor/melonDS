@@ -18,6 +18,7 @@
 #include <QString>
 
 #include "nuzlocke/core/duo_host.h"
+#include "nuzlocke/desktop/PokeHubHost.h"
 
 class EmuInstance;
 class QNetworkAccessManager;
@@ -26,23 +27,23 @@ class QTimer;
 class QWebSocket;
 namespace nuzlocke { class Session; }
 
-class PokeHubDuo : public QObject
+class PokeHubDuo : public QObject, public pokehub::DuoOps
 {
 public:
     // Einmal beim ersten Hauptfenster: Duo für das Spiel dieser Instanz (Anmeldung/Session in %APPDATA%\PokeHubEmu\duo.json)
     static void start(EmuInstance* inst);
     static PokeHubDuo* instance();   // nullptr vor start()
 
-    nuzlocke::duo::Host& host() { return *host_; }
+    nuzlocke::duo::Host& host() override { return *host_; }
     nuzlocke::Session* session() const;   // Spiel, dessen Seite geteilt wird
 
     // Bedienung (danach gleich ausführen, was der Kern will)
-    void create();
-    void join(const QString& code);
-    void leave();
-    void clearError();
-    bool linkAction(const QString& act, const QString& a, const QString& b);
-    bool fateAction(const QString& act, const QString& a, const QString& b);
+    void create() override;
+    void join(const QString& code) override;
+    void leave() override;
+    void clearError() override;
+    bool linkAction(const QString& act, const QString& a, const QString& b) override;
+    bool fateAction(const QString& act, const QString& a, const QString& b) override;
 
 private:
     PokeHubDuo(EmuInstance* inst, const QString& storePath, QObject* parent);

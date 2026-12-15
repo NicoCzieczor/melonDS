@@ -23,13 +23,15 @@ target_sources(melonDS PRIVATE
     "${POKEHUB_DESKTOP_DIR}/PokeHubData.cpp"
     "${POKEHUB_DESKTOP_DIR}/PokeHubDuo.h"
     "${POKEHUB_DESKTOP_DIR}/PokeHubDuo.cpp"
+    "${POKEHUB_DESKTOP_DIR}/PokeHubHost.h"
     "${POKEHUB_DESKTOP_DIR}/PokeHubBridge.h"
     "${POKEHUB_DESKTOP_DIR}/PokeHubBridge.cpp"
     "${POKEHUB_DESKTOP_DIR}/PokeHubJson.h"
     "${POKEHUB_DESKTOP_DIR}/PokeHubJson.cpp"
     "${POKEHUB_DESKTOP_DIR}/PokeHubNet.h"
     "${POKEHUB_DESKTOP_DIR}/PokeHubNet.cpp"
-    "${POKEHUB_DESKTOP_DIR}/pokehub.qrc"     # QML-Seiten und Symbole, werden in die .exe eingebaut
+    "${POKEHUB_DESKTOP_DIR}/pokehub_ui.qrc"  # QML-Seiten und Symbole (gemeinsam für DS und 3DS)
+    "${POKEHUB_DESKTOP_DIR}/pokehub.qrc"     # DS-Spieldaten (Platin, S2/W2)
 )
 target_link_libraries(melonDS PRIVATE nuzlocke_core Qt6::Qml Qt6::Quick Qt6::Network Qt6::WebSockets)
 

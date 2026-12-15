@@ -12,6 +12,10 @@ Page {
     // key = Name des Symbols/der Seite, step = Ausbaustufe (nur für die Platzhalter)
     signal openPage(string key, string title, string step)
 
+    // Unfertige Seiten eines Spiels ausblenden statt halb anzeigen (Nico 15.12.2026)
+    readonly property var feat: Hub.features || ({})
+    function has(key) { return feat[key] !== false }
+
     Flickable {
         anchors.fill: parent
         contentHeight: column.implicitHeight + 2 * Theme.pad
@@ -89,10 +93,15 @@ Page {
                 }
             }
 
-            SectionLabel { text: "Mein Spiel" }
+            SectionLabel {
+                text: "Mein Spiel"
+                visible: page.has("team") || page.has("run") || page.has("history") || page.has("routes")
+            }
             MenuWindow {
                 Layout.fillWidth: true
+                visible: page.has("team") || page.has("run") || page.has("history") || page.has("routes")
                 MenuRow {
+                    visible: page.has("team")
                     iconSource: "qrc:/pokehub/icons/team.svg"
                     title: "Team"
                     description: Hub.live.state === "live" && Hub.live.party
@@ -101,6 +110,7 @@ Page {
                     onClicked: page.openPage("team", title, "3c")
                 }
                 MenuRow {
+                    visible: page.has("run")
                     readonly property var rp: Hub.runPage || ({})
                     readonly property var nextFight: rp.hasRun && rp.fights && rp.next < rp.fights.length ? rp.fights[rp.next] : null
                     iconSource: "qrc:/pokehub/icons/run.svg"
@@ -111,12 +121,14 @@ Page {
                     onClicked: page.openPage("run", title, "5")
                 }
                 MenuRow {
+                    visible: page.has("history")
                     iconSource: "qrc:/pokehub/icons/history.svg"
                     title: "Verlauf"
                     description: "Fänge, Tode und Entwicklungen dieses Runs."
                     onClicked: page.openPage("history", title, "4c")
                 }
                 MenuRow {
+                    visible: page.has("routes")
                     iconSource: "qrc:/pokehub/icons/routes.svg"
                     title: "Begegnungen"
                     description: "Erstbegegnung je Route und gesperrte Arten."
@@ -124,10 +136,12 @@ Page {
                 }
             }
 
-            SectionLabel { text: "Soul Link" }
+            SectionLabel { text: "Soul Link"; visible: page.has("duo") }
             MenuWindow {
                 Layout.fillWidth: true
+                visible: page.has("duo")
                 MenuRow {
+                    visible: page.has("duo")
                     // Ohne Session kurze Erklärung, sonst mit wem und ob er da ist
                     readonly property var duo: Hub.duo || ({})
                     readonly property var status: duo.status || ({})
@@ -141,10 +155,12 @@ Page {
                 }
             }
 
-            SectionLabel { text: "Nachschlagen" }
+            SectionLabel { text: "Nachschlagen"; visible: page.has("pokedex") }
             MenuWindow {
                 Layout.fillWidth: true
+                visible: page.has("pokedex")
                 MenuRow {
+                    visible: page.has("pokedex")
                     iconSource: "qrc:/pokehub/icons/pokedex.svg"
                     title: "Pokédex"
                     description: "Werte, Attacken, Fundorte und Entwicklungen."
@@ -152,22 +168,29 @@ Page {
                 }
             }
 
-            SectionLabel { text: "Rechner" }
+            SectionLabel {
+                text: "Rechner"
+                visible: page.has("types") || page.has("catch") || page.has("damage")
+            }
             MenuWindow {
                 Layout.fillWidth: true
+                visible: page.has("types") || page.has("catch") || page.has("damage")
                 MenuRow {
+                    visible: page.has("types")
                     iconSource: "qrc:/pokehub/icons/types.svg"
                     title: "Typen"
                     description: "Typ-Effektivität für jede Kombination."
                     onClicked: page.openPage("types", title, "2c")
                 }
                 MenuRow {
+                    visible: page.has("catch")
                     iconSource: "qrc:/pokehub/icons/catch.svg"
                     title: "Fangrate"
                     description: "Fangchance für jeden Ball je nach Pokémon und Lage."
                     onClicked: page.openPage("catch", title, "2e")
                 }
                 MenuRow {
+                    visible: page.has("damage")
                     iconSource: "qrc:/pokehub/icons/damage.svg"
                     title: "Schaden"
                     description: "Schaden, KO-Chancen und Volltreffer berechnen."

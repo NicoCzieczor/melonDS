@@ -4,10 +4,9 @@
 // (PokeHubJson) und QML Bescheid geben. Android benutzt dieselben Kern-Funktionen.
 
 #include "nuzlocke/desktop/PokeHubBridge.h"
-#include "nuzlocke/desktop/PokeHub.h"
-#include "nuzlocke/desktop/PokeHubData.h"
-#include "nuzlocke/desktop/PokeHubDuo.h"
+#include "nuzlocke/desktop/PokeHubHost.h"
 #include "nuzlocke/desktop/PokeHubJson.h"
+#include "nuzlocke/core/duo_host.h"
 #include "nuzlocke/core/duo_state.h"
 #include "nuzlocke/core/game_data.h"
 #include "nuzlocke/core/game_module.h"
@@ -18,11 +17,6 @@
 #include "nuzlocke/core/save_block.h"
 #include "nuzlocke/core/session.h"
 #include "nuzlocke/core/type_calc.h"
-
-#include "EmuInstance.h"
-#include "EmuThread.h"
-#include "NDS.h"
-#include "NDSCart.h"
 
 #include <QClipboard>
 #include <QCoreApplication>
@@ -64,7 +58,7 @@ PokeHubBridge::PokeHubBridge(QObject* parent) : QObject(parent)
             const int hash = spec.indexOf('#');
             const std::string file = (hash < 0 ? spec : spec.left(hash)).toStdString();
             const std::string variant = hash < 0 ? std::string() : spec.mid(hash + 1).toStdString();
-            if (const nuzlocke::GameData* d = pokehub::originalData(file, variant))
+            if (const nuzlocke::GameData* d = host ? host->originalData(file, variant) : nullptr)
             {
                 gameData = d;
                 rom = nullptr;
@@ -80,12 +74,12 @@ void PokeHubBridge::pollLive()
 {
     // ROM gewechselt → geladenes Spiel neu lesen, auch bei offenem PokéHub ohne Klick (vorher nur beim Aktivieren des
     // Fensters – nach Weiß 2 → Platin stand bis zum nächsten Klick „Nur Platin“, Nicos Test 13.12.2026). Den Spielcode
-    // merkt sich der Emu-Thread nach jedem Frame; ändert er sich, ist die neue Cart schon geladen.
-    const std::string code = emu ? pokehub::gameCodeFor(emu) : std::string();
+    // merkt sich der Host; ändert er sich, ist das neue Spiel schon geladen.
+    const std::string code = host ? host->gameCode() : std::string();
     if (!code.empty() && QString::fromLatin1(code.data(), int(code.size())) != loaded.value("code").toString())
         refreshLoadedGame();
 
-    nuzlocke::Session* session = emu ? pokehub::sessionFor(emu) : nullptr;
+    nuzlocke::Session* session = host ? host->session() : nullptr;
     const bool liveDirty = refreshLive(session);
     // Run (Tote, Protokoll): neu, wenn die Session einen neuen Stand hat oder die Daten wechseln
     const uint64_t rr = session ? session->runRevision() : 0;
@@ -116,7 +110,7 @@ void PokeHubBridge::pollLive()
     }
     // Begegnungen: Ort (live), Run, laufender Kampf, Sperren des Soul-Link-Partners (Duo)
     const uint64_t br = session ? session->battleRevision() : 0;
-    PokeHubDuo* duo = PokeHubDuo::instance();
+    pokehub::DuoOps* duo = host ? host->duo() : nullptr;
     const uint64_t dr = duo ? duo->host().revision() : 0;
     if (liveDirty || runDirty || br != battleSeen || dr != routesDuoSeen)
     {
@@ -166,33 +160,33 @@ void PokeHubBridge::pollDuo()
         return;
     }
 
-    PokeHubDuo* duo = PokeHubDuo::instance();
+    pokehub::DuoOps* duo = host ? host->duo() : nullptr;
     const nuzlocke::GameData* d = data();
     if (!duo || !d)
         return;
-    nuzlocke::duo::Host& host = duo->host();
-    const uint64_t r = host.revision();
+    nuzlocke::duo::Host& duoHost = duo->host();
+    const uint64_t r = duoHost.revision();
     if (r != duoSeen || rev != duoDataRev)
     {
         duoSeen = r;
         duoDataRev = rev;
-        duoMap = toVariantMap(host.page(*d, uint64_t(rev)));
+        duoMap = toVariantMap(duoHost.page(*d, uint64_t(rev)));
         emit duoChanged();
     }
-    const uint64_t lr = host.linksRevision(*d, uint64_t(rev));
+    const uint64_t lr = duoHost.linksRevision(*d, uint64_t(rev));
     if (lr != duoLinksSeen || rev != duoLinksDataRev)
     {
         duoLinksSeen = lr;
         duoLinksDataRev = rev;
-        duoLinksVar = pokehub::toVariant(host.links(*d, uint64_t(rev)));
+        duoLinksVar = pokehub::toVariant(duoHost.links(*d, uint64_t(rev)));
         emit duoLinksChanged();
     }
 }
 
-void PokeHubBridge::duoCreate() { if (PokeHubDuo* duo = PokeHubDuo::instance()) duo->create(); }
-void PokeHubBridge::duoJoin(const QString& code) { if (PokeHubDuo* duo = PokeHubDuo::instance()) duo->join(code); }
-void PokeHubBridge::duoLeave() { if (PokeHubDuo* duo = PokeHubDuo::instance()) duo->leave(); }
-void PokeHubBridge::duoClearError() { if (PokeHubDuo* duo = PokeHubDuo::instance()) duo->clearError(); }
+void PokeHubBridge::duoCreate() { if (pokehub::DuoOps* duo = host ? host->duo() : nullptr) duo->create(); }
+void PokeHubBridge::duoJoin(const QString& code) { if (pokehub::DuoOps* duo = host ? host->duo() : nullptr) duo->join(code); }
+void PokeHubBridge::duoLeave() { if (pokehub::DuoOps* duo = host ? host->duo() : nullptr) duo->leave(); }
+void PokeHubBridge::duoClearError() { if (pokehub::DuoOps* duo = host ? host->duo() : nullptr) duo->clearError(); }
 
 bool PokeHubBridge::duoLinkAction(const QString& act, const QString& a, const QString& b)
 {
@@ -209,7 +203,7 @@ bool PokeHubBridge::duoLinkAction(const QString& act, const QString& a, const QS
         pollDuo();
         return true;
     }
-    PokeHubDuo* duo = PokeHubDuo::instance();
+    pokehub::DuoOps* duo = host ? host->duo() : nullptr;
     return duo && duo->linkAction(act, a, b);
 }
 
@@ -220,7 +214,7 @@ bool PokeHubBridge::duoFateAction(const QString& act, const QString& a, const QS
         nuzlocke::Log::write("Vorschau: Tod " + act.toStdString() + " " + a.toStdString() + " " + b.toStdString());
         return true;
     }
-    PokeHubDuo* duo = PokeHubDuo::instance();
+    pokehub::DuoOps* duo = host ? host->duo() : nullptr;
     return duo && duo->fateAction(act, a, b);
 }
 
@@ -231,7 +225,7 @@ QVariantMap PokeHubBridge::duoPick(const QString& key) const
         const nuzlocke::GameData* d = data();
         return d ? toVariantMap(views::duoPick(*d, duoPreview->shared, duoPreview->mySlot, key.toStdString())) : QVariantMap();
     }
-    PokeHubDuo* duo = PokeHubDuo::instance();
+    pokehub::DuoOps* duo = host ? host->duo() : nullptr;
     const nuzlocke::GameData* d = data();
     return duo && d ? toVariantMap(duo->host().pick(*d, key.toStdString())) : QVariantMap();
 }
@@ -244,7 +238,7 @@ void PokeHubBridge::copyText(const QString& text) const
 
 bool PokeHubBridge::refreshLive(nuzlocke::Session* session)
 {
-    const bool running = emu && emu->getEmuThread() && emu->getEmuThread()->emuIsActive();
+    const bool running = host && host->emuIsActive();
     const nuzlocke::Session::Live l = session ? session->live() : nuzlocke::Session::Live{};
 
     QString state;
@@ -299,7 +293,7 @@ void PokeHubBridge::buildRunPage()
 
 void PokeHubBridge::reviveMon(const QString& key)
 {
-    if (nuzlocke::Session* s = emu ? pokehub::sessionFor(emu) : nullptr)
+    if (nuzlocke::Session* s = host ? host->session() : nullptr)
         s->reviveMon(key.toStdString());
 }
 
@@ -331,9 +325,13 @@ PokeHubBridge* PokeHubBridge::instance()
     return g_bridge;
 }
 
-void PokeHubBridge::setEmuInstance(EmuInstance* inst)
+void PokeHubBridge::setHost(pokehub::Host* h)
 {
-    emu = inst;
+    if (host == h)
+        return;
+    host = h;
+    rev++;
+    emit dataChanged();
 }
 
 void PokeHubBridge::refreshLoadedGame()
@@ -342,14 +340,14 @@ void PokeHubBridge::refreshLoadedGame()
     const nuzlocke::GameData* original = nullptr;
     const nuzlocke::GameData* romNow = nullptr;
     std::string summary;
-    melonDS::NDS* nds = emu ? emu->getNDS() : nullptr;
-    auto* cart = nds ? nds->NDSCartSlot.GetCart() : nullptr;
-    if (cart)
+    const std::string codeStr = host ? host->gameCode() : std::string();
+    const bool hasGame = !codeStr.empty();
+    if (hasGame)
     {
-        const QString code = QString::fromLatin1(cart->GetHeader().GameCode, 4);
-        const nuzlocke::GameId game = nuzlocke::identifyGame(code.toStdString());
-        // Originaldaten des Spiels (S2/W2: eine Datei, die Edition wählt die wilden Pokémon)
-        original = game.dataFile.empty() ? nullptr : pokehub::originalData(game.dataFile, game.key);
+        const QString code = QString::fromLatin1(codeStr.data(), int(codeStr.size()));
+        const nuzlocke::GameId game = nuzlocke::identifyGame(codeStr);
+        // Originaldaten des Spiels (S2/W2, ORAS: eine Datei, die Edition wählt Name / wilde Pokémon)
+        original = game.dataFile.empty() || !host ? nullptr : host->originalData(game.dataFile, game.key);
         const bool hasData = original != nullptr;
         now = {
             {"code", code},
@@ -357,14 +355,14 @@ void PokeHubBridge::refreshLoadedGame()
             {"name", game.key.empty() ? QStringLiteral("kein Pokémon-Spiel") : qs(game.nameDe)},
             {"hasData", hasData},
             // PokéHub kann das Spiel live lesen (es gibt ein Spielmodul)
-            {"supported", nuzlocke::moduleForCode(code.toStdString()) != nullptr},
+            {"supported", nuzlocke::moduleForCode(codeStr) != nullptr},
         };
         // Daten aus der ROM (Platin, S2/W2 – für andere Spiele liefert romData nichts)
-        if (hasData)
-            romNow = pokehub::romData(emu, original, &summary);
+        if (hasData && host)
+            romNow = host->romData(original, &summary);
     }
     // Ohne geladenes Spiel bleiben die Daten des zuletzt geladenen stehen (Spiel nur beendet, nicht gewechselt)
-    if (cart && original != gameData)
+    if (hasGame && original != gameData)
     {
         gameData = original;
         rev++;
@@ -380,7 +378,7 @@ void PokeHubBridge::refreshLoadedGame()
         emit loadedGameChanged();
     }
     // Ohne geladenes Spiel bleiben die zuletzt gelesenen ROM-Daten stehen (Spiel nur beendet, nicht gewechselt)
-    if (!cart)
+    if (!hasGame)
         return;
     const QString text = qs(summary);
     if (romNow != rom || text != romText)
@@ -411,6 +409,17 @@ QString PokeHubBridge::dataLabel() const
     return useRom && rom ? QStringLiteral("Daten aus dem Spiel") : QStringLiteral("Originaldaten");
 }
 
+QVariantMap PokeHubBridge::features() const
+{
+    if (host)
+        return host->features();
+    return {
+        {QStringLiteral("team"), true},    {QStringLiteral("run"), true},    {QStringLiteral("history"), true},
+        {QStringLiteral("routes"), true},  {QStringLiteral("duo"), true},    {QStringLiteral("pokedex"), true},
+        {QStringLiteral("types"), true},   {QStringLiteral("catch"), true},  {QStringLiteral("damage"), true},
+    };
+}
+
 QString PokeHubBridge::gameName() const
 {
     const nuzlocke::GameData* d = data();
@@ -421,8 +430,8 @@ const nuzlocke::GameData* PokeHubBridge::data() const
 {
     if (useRom && rom)
         return rom;
-    // Spiel ohne eigene Daten (Diamant …) oder keins geladen: Platin
-    return gameData ? gameData : pokehub::originalData();
+    // Spiel ohne eigene Daten (Diamant …) oder keins geladen: Standarddaten des Hosts (DS: Platin, 3DS: ORAS)
+    return gameData ? gameData : (host ? host->defaultData() : nullptr);
 }
 
 int PokeHubBridge::generation() const
