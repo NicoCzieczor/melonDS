@@ -43,6 +43,16 @@
 
 ## B. Übergabe-Einträge (alter Abschnitt 15 „Kurz“, neueste oben)
 
+**S2/W2 Phase 7 von 8 – ROM-Daten (15.12.2026, getestet, committet `41fcfe1f` + gepusht, Kern-Kopie Android
+`c369007c`, kein Release):** `rom_data` liest S2/W2 (`a/0/1/6` Personal 76 Byte + Formen ab `formFile`,
+`a/0/1/8` Level-Attacken, `a/0/1/9` Entwicklungen – Gen-5-Nummern = PKHeX `EvolutionType` 0–27, `a/0/2/1` Attacken
+36 Byte, `a/1/2/7` wilde Pokémon mit Jahreszeiten). TM-Bits laufen TM01–TM95, dann VM01–VM06 (pokebw2
+`PML_ItemGetTMBitMask`, nicht die Item-Reihenfolge). Saubere `Weiss2-DE.nds` ergibt **exakt** `b2w2-original.json`;
+`W2-Run.nds`: 21 Entwicklungen, 610 Fundorte, Items anders. Edition muss zu den Originaldaten passen, sonst Fehler.
+Windows: `romData(emu, original)` für jedes Spiel, Text aus `romDataSummary` (Kern). Dazu: Entwicklungen zum selben
+Ziel = ein Weg, Tag+Nacht gleiche Bedingung = ohne Tageszeit, sonst „oder“ (`describeEvolutionsTo`, gilt auch
+Platin); Fundort-Methode bricht um („Superangel (Blasen)“ überlappte).
+
 **S2/W2 Phase 6 von 8 – Run-Seite (14.12.2026, getestet, committet `708b2bcc` + gepusht, Kern-Kopie Android
 `d3463b74`, kein Release):** 23 Story-Kämpfe in `b2w2-original.json` (Liste `STORY` in `gen-data-b2w2.mjs`, Rest aus
 pokebw2-Skripten/ROM: Rivale ×4, Achromas ×2, Violaceus ×2 (Tessera mit Rivale als Partner), Finstertyp, G-Cis,

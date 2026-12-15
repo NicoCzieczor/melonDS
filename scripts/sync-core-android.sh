@@ -37,7 +37,7 @@ NICHT hier bearbeiten. Änderungen im Desktop-Fork machen und dort
     scripts/sync-core-android.sh
 ausführen – das ersetzt diesen Ordner komplett.
 
-data/pt-original.json wird von app/build.gradle.kts als Asset in die App gepackt.
+data/*-original.json werden von app/build.gradle.kts als Assets in die App gepackt.
 EOF
 
 echo "Kern kopiert nach $DEST"
