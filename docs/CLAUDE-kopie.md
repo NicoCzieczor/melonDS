@@ -599,6 +599,12 @@ Quellen: PKHeX (`PK5.cs`, `SAV5B2W2.cs`, `SaveBlockAccessor5B2W2.cs`, `Substruct
     Kopien → nur gelten lassen, wenn `PartyPkm*` auf ein gültiges Pokémon gleicher Art zeigt (besser: nur solange ein
     BattleSetup da ist). Status im Kampf steckt in `conditions[]` (noch nicht ausgewertet).
   - Nach dem Kampf übernimmt der Spielstand das Ergebnis (Pantimos 0/37) → Tod wie bei Platin aus dem Spielstand.
+  - **Kampfausgang (Mitschnitt 15.12.2026, `fixtures/auto-kampf-*`):** `BattleSetup.result` (+0xA8, Decomp
+    `BATTLE_RESULT_*`: 0 Niederlage, 1 Sieg, 2 Remis, 3 Flucht, 4 Gegner flieht, 5 Fang) steht **schon im Kampf
+    auf 1** und bleibt bei einem Sieg 1 (dann Gegner-KP 0 in den BattleMons). Fang → 5 ≈ 7 s vor dem Ende (Pokédex,
+    Spitzname; `capturedSlot` +0xAC = 0), Flucht → 3 ≈ 1 s vorher, danach ist das Setup weg. Der Fang steht im
+    selben Lesevorgang im Spielstand-Team, in dem das Setup verschwindet. Trainerkampf = Art 1; nach dem Sieg über
+    einen normalen Trainer (Kramurx, Route 20) wird **Flag 0x6A0** gesetzt (Trainer-Flags – für die Story-Marker).
 
 ## 9. Erkennungslogik (tracker)
 
@@ -764,6 +770,10 @@ Für „Erstbegegnung automatisch“ (Phase 8). Die App **zeigt an, erzwingt nic
   Fang (Dupe). **Großmoor** = ein Ort, nur die erste Begegnung zählt. **Verpasste Endstufe** einer verzweigten
   Familie → allgemeine Regel, ganze Reihe weg (Ausnahme nur für den Stamm). **Rotom/Kryppuk** (kein Static-Bit im
   Spiel) zählen wie normale Wildkämpfe – passt so.
+- **S2/W2 (Nico, 15.12.2026):** Phänomene (rauschendes Gras, Staubwolken, Wasserblasen, Flugschatten) **zählen
+  ganz normal** als Erstbegegnung. **Verborgene Lichtungen = frei wie Statics** (im Spiel ein gemeinsamer Ort,
+  Zone 518 `hidden_grotto`). Ortsliste in Story-Reihenfolge baue ich selbst im Generator (Hub-Liste veraltet, Hub
+  bleibt unverändert). Doppelkämpfe im dunklen Gras zählen nicht (allgemeine Regel unten).
 - **Shinys darf man immer fangen.** Im Soul Link darf ein Shiny **frei mit jedem Pokémon gelinkt** werden – aber
   **sobald der Link steht, nicht mehr ändern** → braucht in Phase 7 eine eigene Funktion (Partner frei wählen, dann
   festgeschrieben; Pins in 10 dafür sperren).
@@ -784,6 +794,8 @@ Für „Erstbegegnung automatisch“ (Phase 8). Die App **zeigt an, erzwingt nic
 2. **Dev-Menü im Desktop-Fork** (Menü „PokéHub → Entwickler“; ✓ = gebaut):
    - ✓ „RAM-Dump speichern“ → fragt nur nach einem Namen → `fixtures/<name>.bin` (4 MB Main-RAM). ✓ „Log anzeigen“.
    - ✓ „Live-Spielstand…“ (`PokeHubLiveDialog`): Adresse, Kopien, Trainer, Team mit KP/„(Kampf)“, Pension, Boxen, Lesedauer.
+   - ✓ „Mitschnitt (Kämpfe, Story)“ (`core/recorder`, 15.12.2026, bisher nur S2/W2): Nico spielt einfach, Log +
+     Auto-Dumps zeigen Kampf-Struktur, Fang im Spielstand und Flag-/Variablen-Änderungen. Jeder Start aus.
    - Noch nicht gebaut: „RAM-Snapshot A/B + Diff“ wie Cheat Engine (geänderte u8/u16/u32, Filter gleich/geändert/gestiegen/
      gefallen/= Wert) – für die Map-ID (Phase 8): Snapshot auf Route 201 → nach Route 202 laufen → „geändert“ → zurück → „gleich wie A“.
 3. **Unit-Tests ohne Emulator:** ✓ in `nuzlocke_check` (eigene kleine `expect`-Prüfungen, kein Framework): `locator-test`,
@@ -922,19 +934,26 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 15.12.2026 – S2/W2 FERTIG (Phasen 1–8).** Release 0.9.0 (`f509e7f6`) – In-App-Update im AVD von mir
-  durchgespielt: echte App 0.8.0 → Dialog → Update → Play Protect „Scan app“ → „Install“ → 0.9.0, Neustart ohne
-  Dialog, W2 läuft, PokéHub zeigt „Weiß 2 · Daten aus dem Spiel“. Release-Text dazu präzisiert (`e728a8f4`).
-  **Als Nächstes: Nico entscheidet den nächsten Block** – Begegnungen S2/W2 (meine Empfehlung, vor ihrem S2/W2-Run
-  nötig), genaue Story-Marker S2/W2 (braucht Trainer-Dumps), ORAS (3DS, groß) oder 7f/6i mit dem Freund.
+- **Stand 15.12.2026 – Block „Begegnungen S2/W2“, Phase 1 von 5 fertig + ausgewertet** (Plan
+  `C:\Users\Cziec\.claude\plans\distributed-swimming-lecun.md`; Reihenfolge Nico: Begegnungen → Story-Marker S2/W2 →
+  ORAS). Phasen: 1 Mitschnitt ✓ · 2 Kern Kampfausgang + Arten · 3 Daten Orte · 4 Windows · 5 Android + Release.
+  **Phase 1:** Entwickler → „Mitschnitt (Kämpfe, Story)“ (`core/recorder`, `GameModule::battleTrace`/`storyLayout`,
+  `Session::setRecording`), offline `nuzlocke_check …b2w2-original.json record <dumps…>`. Nicos Sitzung (Befund
+  8.5 „Kampfausgang“): Fixtures `auto-kampf-01` Fang Chaneira, `-02` Sieg Azumarill, `-03` Flucht Reshiram, `-04`
+  Trainer Kramurx (je `start`/`ergebnisN`/`weg`), Log `fixtures/mitschnitt-2026-12-15.log`.
+  **Als Nächstes Phase 2:** `findBattles` liefert das Ergebnis im laufenden Kampf (5 → gefangen, 3 → geflohen,
+  4 → Gegner geflohen, 0 → verloren, 1 + alle Gegner-KP 0 → gewonnen), BattleWatch merkt sich das letzte;
+  Flags → Arten; `knowsBattleResult` true; Test an `auto-kampf-*`.
+- S2/W2 Phasen 1–8 fertig, Release 0.9.0 (`f509e7f6`), Update im AVD geprüft (0.8.0 → 0.9.0 über „Scan app“ →
+  „Install“), Release-Text präzisiert (`e728a8f4`).
   **Android:** ROM-Wechsel geht über „Exit“ = neue Activity = neuer `PokeHubController` → offene Seiten sind danach
   weg. Im AVD liegen `W2-Run.nds/.sav` in `Download/PokeHub`; AVD-Duo-Session K9THKC (Partner „Nico“).
   Duo: Paare nur im selben Spiel (10). Startbild Android: `gen-icon.mjs` (wie das Symbol).
 - **Level-Caps = Höchstlevel im Spiel** (Nico 14.12.2026: „Der Hub nimmt Daten nicht direkt aus dem Spiel, nimm
   das, was tatsächlich im Spiel so ist“): Generator ersetzt Hub-Werte durch das Ass-Level aus pokebw2 und meldet es
   (Top Vier S2/W2 56 → 58). Hub bleibt unverändert. Platin: Hub = Spiel, nichts ersetzt.
-- **Später (nach Phase 8):** genaue Story-Marker für Rivale/Plasma (Variablen gibt es benannt im Decomp) mit Nicos
-  Trainer-Dumps; Begegnungen/Kampf-Erkennung S2/W2.
+- **Danach (nächster Block):** genaue Story-Marker S2/W2 für Rivale/Plasma (Variablen benannt im Decomp) – der
+  Mitschnitt zeigt die Flag-/Variablen-Änderungen bei Story-Kämpfen direkt, eigene Trainer-Dumps unnötig.
 - **Offen nebenbei:** 7f Duo-Abnahme mit dem Freund (beide Apps, echte Spielstände) und 6i Abnahme beim Freund –
   warten auf den Freund. Anleitungen für ihn als **Text zum Reinkopieren** (Messenger, `*fett*`), keine Webseite.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
@@ -1132,7 +1151,7 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
   7. **ROM-Daten** ✓ (15.12., getestet) – Random-ROM lesen (Fundorte, Entwicklungen …), Schalter Original | Aus dem Spiel
   8. **Android** ✓ (15.12., Release 0.9.0, Update im AVD geprüft) – Teil 1 Daten/Modul/Bilder, Teil 2 Seiten Gen 5,
      Teil 3 Duo mit S2/W2, Teil 4 Release 0.9.0, danach Abnahme beim Freund
-  Danach (nicht mitgezählt): Begegnungen/Kampf-Erkennung, genaue Story-Marker.
+  Danach (eigene Blöcke, Nico 15.12.2026): Begegnungen S2/W2 (5 Phasen, läuft), genaue Story-Marker, dann ORAS.
 - **3DS / Azahar (Nicos Frage 13.12.2026, nur Einschätzung, nicht geplant):** machbar. Kern + Seiten wiederverwendbar;
   Azahar ist aufgebaut wie melonDS (C++-Kern, Qt am PC, Kotlin + C++ auf Android) → gleiche Andockstellen. Neu: zwei
   Forks + Build-Umgebung, Gen-6/7-Format (PK6/PK7, Spielstände – PKHeX; Hub-SaveViewer kann schon ORAS), RAM-Forschung.

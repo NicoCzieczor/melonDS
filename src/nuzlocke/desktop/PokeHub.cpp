@@ -265,6 +265,19 @@ void addMenu(MainWindow* window, QMenuBar* menubar)
 
     QAction* actLog = dev->addAction("Log anzeigen");
     QObject::connect(actLog, &QAction::triggered, window, [window] { showLog(window); });
+
+    // Forschung: Kampf-Struktur und Skript-Flags ins Log, automatische Dumps (recorder.h). Nicht gespeichert – jeder
+    // Start beginnt ohne.
+    dev->addSeparator();
+    QAction* actRecord = dev->addAction("Mitschnitt (Kämpfe, Story)");
+    actRecord->setCheckable(true);
+    const nuzlocke::Session* recSession = sessionFor(window->getEmuInstance());
+    actRecord->setChecked(recSession && recSession->isRecording());
+    QObject::connect(actRecord, &QAction::toggled, window, [window](bool on) {
+        if (nuzlocke::Session* s = sessionFor(window->getEmuInstance()))
+            s->setRecording(on);
+        window->getEmuInstance()->osdAddMessage(0, on ? "Mitschnitt an" : "Mitschnitt aus");
+    });
 }
 
 } // namespace pokehub

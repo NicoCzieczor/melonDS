@@ -45,7 +45,9 @@
 #include "nuzlocke/core/hub_views.h"
 #include "nuzlocke/core/save_b2w2.h"
 #include "nuzlocke/core/locator.h"
+#include "nuzlocke/core/log.h"
 #include "nuzlocke/core/pk4.h"
+#include "nuzlocke/core/recorder.h"
 #include "nuzlocke/core/rom_data.h"
 #include "nuzlocke/core/run_state.h"
 #include "nuzlocke/core/save_block.h"
@@ -486,6 +488,36 @@ static std::string hexAddr(size_t v)
 }
 
 // RAM-Dump: alle Kopien des Spielstands, Dauer der Suche und was der Locator nach zwei Lesevorgängen liefert
+// Mitschnitt (recorder.h) über eine Reihe von Dumps – jeder Dump zweimal gelesen wie im Spiel, Log nach stdout, ohne
+// Dumps. Spiel: das Modul, dessen Daten geladen sind.
+static int recordDumps(const GameData& data, int count, char** files)
+{
+    const GameModule& game = data.generation == 5 ? B2W2 : PT;
+    Log::setEcho([](const std::string& text) { std::cout << text << "\n"; });
+    Locator loc(game);
+    Recorder rec;
+    uint64_t frame = 0;
+    for (int i = 0; i < count; i++)
+    {
+        const std::vector<uint8_t> ram = readFile(files[i]);
+        if (ram.empty())
+        {
+            std::cerr << "Datei nicht lesbar: " << files[i] << "\n";
+            return 2;
+        }
+        std::cout << "── " << files[i] << "\n";
+        for (int k = 0; k < 2; k++)
+        {
+            frame += 15;
+            loc.update(ram.data(), ram.size(), frame);
+            const std::shared_ptr<const LiveSave> save = loc.save();
+            rec.update(game, &data, ram.data(), ram.size(), loc.parties(), save.get(), frame, "");
+        }
+    }
+    Log::setEcho(nullptr);
+    return 0;
+}
+
 static int checkRam(const GameData& data, const char* file)
 {
     const std::vector<uint8_t> ram = readFile(file);
@@ -3592,6 +3624,8 @@ int main(int argc, char** argv)
         return checkRam(*data, argv[3]);
     if (what == "scan5" && argc >= 4)
         return scanRam5(*data, argv[3]);
+    if (what == "record" && argc >= 4)
+        return recordDumps(*data, argc - 3, argv + 3);
     if (what == "locator-test" && argc >= 4)
         return checkLocator(argv[3]);
     if (what == "battle-test" && argc >= 4)
