@@ -3127,7 +3127,7 @@ static int checkSave5(const GameData& data, const char* savFile)
     // Story-Kämpfe: Daten, Fortschritt aus Orden/Liga-Flags/„durchgespielt“, Run-Seite
     {
         expect(data.fights.size() == 23 && data.fights[0].done.kind == StoryMarker::Party && data.fights[2].badge == 0
-                   && data.fights[2].cap == 0 && data.fights[13].badge == 7 && data.fights[13].cap == 7
+                   && data.fights[2].cap == 0 && data.fights[14].badge == 7 && data.fights[14].cap == 7
                    && data.fights[18].done.kind == StoryMarker::Flag && data.fights[18].done.id == 0x967
                    && data.fights[22].cap == 12
                    && data.levelCaps[8].cap == 58 && data.levelCaps[12].cap == 59 && data.fights[22].done.kind == StoryMarker::Flag
@@ -3141,16 +3141,45 @@ static int checkSave5(const GameData& data, const char* savFile)
             for (bool b : d) out += b ? '1' : '0';
             return out;
         };
+        // Story-Marker (Zustands-Variablen der Orte, gen-data-b2w2.mjs): Nummern aus pokebw2 generated/vars.txt
+        auto isVar = [&](size_t i, const char* key, int id, int min) {
+            const Fight& x = data.fights[i];
+            return x.key == key && x.done.kind == StoryMarker::Var && x.done.id == id && x.done.min == min;
+        };
+        expect(isVar(1, "RIVAL_FLOCCESY_RANCH", 0x40A7, 1) && isVar(5, "COLRESS_ROUTE_4", 0x40B6, 3)
+                   && isVar(9, "RIVAL_UNDELLA_TOWN", 0x40CD, 1) && isVar(10, "ZINZOLIN_LACUNOSA_TOWN", 0x40CE, 3)
+                   && isVar(12, "ZINZOLIN_OPELUCID_CITY", 0x40D7, 6) && isVar(13, "SHADOW_OPELUCID_CITY", 0x40D8, 2)
+                   && isVar(15, "COLRESS_PLASMA_FRIGATE", 0x40F3, 3) && isVar(16, "GHETSIS_GIANT_CHASM", 0x4072, 4)
+                   && isVar(17, "RIVAL_VICTORY_ROAD", 0x4124, 1) && data.fights[11].key == "LEADER_DRAYDEN",
+               "Marker: Ranch ≥ 1, Achromas Route 4 ≥ 3, Ondula ≥ 1, Tessera ≥ 3, Lysander, dann vereiste Stadt: Violaceus "
+               "≥ 6, Finstertyp ≥ 2, Fregatte ≥ 3, Riesengrotte ≥ 4, Siegesstraße ≥ 1");
         expect(doneList(s.fightsDone) == "11100000000000000000000" && nextFight(s.fightsDone) == 3
                    && capFrom(data, 3) && capFrom(data, 3)->cap == 18,
-               "Nicos Stand: Rivale, Dausing-Hof (vor Cheren, über den Orden), Cheren → nächster Kampf Mica, Cap 18");
+               "Nicos Stand: Rivale, Dausing-Hof (Variable 5), Cheren → nächster Kampf Mica, Cap 18");
         std::vector<uint8_t> b = f->save;
+        auto setVar = [&](int nr, int v) {
+            b[b2w2::EVENT_VARS + size_t(nr - b2w2::EVENT_VAR_FIRST) * 2] = uint8_t(v);
+            b[b2w2::EVENT_VARS + size_t(nr - b2w2::EVENT_VAR_FIRST) * 2 + 1] = uint8_t(v >> 8);
+        };
         b[b2w2::BADGES] = 0x7F;   // sieben Orden bis Lysander
         const SaveContents s7 = readSaveB2W2(data, b.data());
-        expect(doneList(s7.fightsDone) == "11111111111100000000000" && nextFight(s7.fightsDone) == 12,
-               "7 Orden: alles bis Lysander geschafft (auch Rivale/Achromas/Violaceus dazwischen), nächster Finstertyp");
+        expect(doneList(s7.fightsDone) == "11111011100100000000000" && nextFight(s7.fightsDone) == 5,
+               "7 Orden ohne Variablen: Arenen geschafft, Achromas/Ondula/Tessera nicht (Orden zählen nicht mehr mit)");
+        setVar(0x40B6, 3);   // Achromas Route 4
+        setVar(0x40CD, 1);   // Rivale Ondula
+        setVar(0x40CE, 3);   // Violaceus Tessera
+        setVar(0x40D7, 5);   // vereiste Stadt: drei Rüpel besiegt
+        expect(doneList(readSaveB2W2(data, b.data()).fightsDone) == "11111111111100000000000"
+                   && nextFight(readSaveB2W2(data, b.data()).fightsDone) == 12,
+               "Variablen gesetzt: alles bis Lysander, Rüpel allein reichen nicht → nächster Violaceus (Twindrake City)");
+        setVar(0x40D7, 6);   // Violaceus besiegt
+        expect(nextFight(readSaveB2W2(data, b.data()).fightsDone) == 13, "Violaceus ≥ 6 → nächster Finstertyp");
+        setVar(0x40D8, 2);   // Schatten-Triade besiegt
+        expect(nextFight(readSaveB2W2(data, b.data()).fightsDone) == 14
+                   && capFrom(data, 14) && capFrom(data, 14)->cap == 51,
+               "Finstertyp ≥ 2 → nächster Benson, Cap 51");
         b[b2w2::EVENT_FLAGS + 0x967 / 8] |= 1 << (0x967 % 8);   // Anissa besiegt (Liga-Flag)
-        expect(doneList(readSaveB2W2(data, b.data()).fightsDone) == "11111111111100000010000",
+        expect(doneList(readSaveB2W2(data, b.data()).fightsDone) == "11111111111111000010000",
                "Liga-Flag Anissa → nur sie geschafft (außer der Reihe)");
         b[b2w2::EVENT_FLAGS + b2w2::FLAG_GAME_CLEARED / 8] |= 1 << (b2w2::FLAG_GAME_CLEARED % 8);
         const SaveContents sc = readSaveB2W2(data, b.data());

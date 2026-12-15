@@ -692,41 +692,55 @@ if (levelCaps.length !== 13) warn(`${levelCaps.length} Level-Caps statt 13`);
 // ── Story-Kämpfe (Run-Seite, S2/W2 Phase 6) ──────────────────────────────────────────────────────────────────────
 // Auswahl und Reihenfolge von Hand (wie Hub Bosse/bosses.json „story“ bei Platin): Rivale, Achromas, Violaceus,
 // Schatten-Triade, G-Cis, Arenen, Top Vier, Champion – keine Rüpel, nichts aus dem Nachspiel. Reihenfolge aus den
-// pokebw2-Skripten (res/field/scripts): Ranch-Kampf vor Cheren (Lv 8), Achromas Route 4 nach Burgh, Rivale in Ondula
-// nach Panaero, Violaceus in Wellenheim davor (Lv 44), Schatten-Triade in Twindrake City nach Lysander (der
-// Meeresgrotten-Skript fragt ihren Stand ab), Violaceus im vereisten Twindrake City nach Marlon (Skript prüft den
-// Wellenorden), dann Riesenkluft (Fregatte: Achromas, G-Cis), Siegesstraße, Liga. Alles Weitere generiert und geprüft:
+// pokebw2-Skripten (res/field/scripts; Achtung: „VMJumpIf CMP_STACK“ springt, wenn die Bedingung NICHT gilt –
+// script_command_vm.c): Ranch-Kampf vor Cheren (Lv 8), Achromas Route 4 nach Burgh (Burghs Sieg setzt die
+// Begegnung in Stratos City), Rivale in Ondula nach Panaero, Violaceus in Tessera (Lv 44), Lysander; sein Sieg
+// schickt einen zu Lysanders Haus → Fregatte vereist Twindrake City → drei Rüpel, Violaceus (macht die
+// Schatten-Triade sichtbar), Schatten-Triade (erst danach lässt der Schwarzgurt in der Strandgrotte durch → Abidaya
+// City), Marlon, Riesengrotte (Fregatte: Achromas, G-Cis), Siegesstraße, Liga. Alles Weitere generiert und geprüft:
 //  - trainers = alle Varianten des Kampfs (Rivale je Starter, Arenen/Liga je Schwierigkeit – Rückkämpfe nicht);
 //    Mehrfachkampf (Partner Rivale): die Gegner aus demselben Aufruf kommen dazu (ids, Höchstlevel)
 //  - Ort = Ortsname der Zone, deren Skript den Kampf startet; Orden-Bit = TrainerCardAddBadge im selben Skript
 //  - Namen und Klassen deutsch aus der ROM, englisch aus pokebw2
 //  - „geschafft“: Arenen über den Orden, Top Vier über die Liga-Flags (das Spiel löscht sie beim Betreten der Liga,
 //    nach einer Niederlage geht es wieder bei der ersten los – wie Platin), Champion über „Spiel durchgespielt“,
-//    erster Rivale = Team vorhanden (Kampf direkt nach der Starter-Wahl). Alle anderen vorerst über die Orden
-//    (alles vor der letzten geschafften Arena gilt als geschafft); genaue Marker später.
+//    erster Rivale = Team vorhanden (Kampf direkt nach der Starter-Wahl). Alle anderen über die Zustands-Variable
+//    des Orts (wie Platin, CLAUDE.md 8.4): Das Kampf-Skript setzt sie nur nach dem Sieg (eine Niederlage endet in
+//    CallTrainerLose → VM_Halt) auf „min“, alle anderen Schreibstellen setzen kleinere Werte (unten geprüft).
+//    Twindrake City zählt nach oben: Lysanders Haus 1, Vereisung 2, je Rüpel +1 (Violaceus erscheint ab 5),
+//    Violaceus +1 → 6.
 //  - sprite = Trainer-Bild bei Pokémon Showdown (Gen-5-Kampfbilder, 80 × 80 wie die Hub-Bilder von Platin)
 const TRAINER_CLASSES = enumList('trainer_classes.txt');
 const FLAGS = enumList('flags.txt');
+const VARS = enumList('vars.txt');
 const classNamesDe = bank('TEXT_BANK_TRAINER_CLASS_NAMES');
 const STORY = [
   { key: 'RIVAL_ASPERTIA_CITY', t: ['TRAINER_RIVAL', 'TRAINER_RIVAL_2', 'TRAINER_RIVAL_3'], done: 'party', sprite: 'hugh' },
-  { key: 'RIVAL_FLOCCESY_RANCH', t: ['TRAINER_RIVAL_4', 'TRAINER_RIVAL_5', 'TRAINER_RIVAL_6'], sprite: 'hugh' },
+  { key: 'RIVAL_FLOCCESY_RANCH', t: ['TRAINER_RIVAL_4', 'TRAINER_RIVAL_5', 'TRAINER_RIVAL_6'],
+    done: { v: 'EVENT_WORK_FLOCCESY_RANCH_2_RIVAL_HERDIER_STATE', min: 1 }, sprite: 'hugh' },
   { key: 'LEADER_CHEREN', t: ['TRAINER_LEADER_CHEREN', 'TRAINER_LEADER_CHEREN_2'], sprite: 'cheren-gen5bw2' },
   { key: 'LEADER_ROXIE', t: ['TRAINER_LEADER_ROXIE', 'TRAINER_LEADER_ROXIE_2'], sprite: 'roxie' },
   { key: 'LEADER_BURGH', t: ['TRAINER_LEADER_BURGH', 'TRAINER_LEADER_BURGH_2'], sprite: 'burgh' },
-  { key: 'COLRESS_ROUTE_4', t: ['TRAINER_COLRESS'], sprite: 'colress' },
+  { key: 'COLRESS_ROUTE_4', t: ['TRAINER_COLRESS'], done: { v: 'EVENT_WORK_ROUTE_4_COLRESS_STATE', min: 3 }, sprite: 'colress' },
   { key: 'LEADER_ELESA', t: ['TRAINER_LEADER_ELESA', 'TRAINER_LEADER_ELESA_2'], sprite: 'elesa-gen5bw2' },
   { key: 'LEADER_CLAY', t: ['TRAINER_LEADER_CLAY', 'TRAINER_LEADER_CLAY_2'], sprite: 'clay' },
   { key: 'LEADER_SKYLA', t: ['TRAINER_LEADER_SKYLA', 'TRAINER_LEADER_SKYLA_2'], sprite: 'skyla' },
-  { key: 'RIVAL_UNDELLA_TOWN', t: ['TRAINER_RIVAL_10', 'TRAINER_RIVAL_11', 'TRAINER_RIVAL_12'], sprite: 'hugh' },
-  { key: 'ZINZOLIN_LACUNOSA_TOWN', t: ['TRAINER_TEAM_PLASMA_ZINZOLIN_4'], sprite: 'zinzolin' },
+  { key: 'RIVAL_UNDELLA_TOWN', t: ['TRAINER_RIVAL_10', 'TRAINER_RIVAL_11', 'TRAINER_RIVAL_12'],
+    done: { v: 'EVENT_WORK_UNDELLA_TOWN_RIVAL_BATTLE_STATE', min: 1 }, sprite: 'hugh' },
+  { key: 'ZINZOLIN_LACUNOSA_TOWN', t: ['TRAINER_TEAM_PLASMA_ZINZOLIN_4'],
+    done: { v: 'EVENT_WORK_LACUNOSA_TOWN_ZINZOLIN_CHALLENGE_STATE', min: 3 }, sprite: 'zinzolin' },
   { key: 'LEADER_DRAYDEN', t: ['TRAINER_LEADER_DRAYDEN', 'TRAINER_LEADER_DRAYDEN_2'], sprite: 'drayden' },
-  { key: 'SHADOW_OPELUCID_CITY', t: ['TRAINER_TEAM_PLASMA_SHADOW_4'], sprite: 'shadowtriad' },
+  { key: 'ZINZOLIN_OPELUCID_CITY', t: ['TRAINER_TEAM_PLASMA_ZINZOLIN_3'],
+    done: { v: 'EVENT_WORK_OPELUCID_CITY_ICE_WORLD_CUTSCENE_STATE', min: 6 }, sprite: 'zinzolin' },
+  { key: 'SHADOW_OPELUCID_CITY', t: ['TRAINER_TEAM_PLASMA_SHADOW_4'],
+    done: { v: 'EVENT_WORK_OPELUCID_CITY_SHADOW_TRIAD_BATTLE_STATE', min: 2 }, sprite: 'shadowtriad' },
   { key: 'LEADER_MARLON', t: ['TRAINER_LEADER_MARLON', 'TRAINER_LEADER_MARLON_2'], sprite: 'marlon' },
-  { key: 'ZINZOLIN_OPELUCID_CITY', t: ['TRAINER_TEAM_PLASMA_ZINZOLIN_3'], sprite: 'zinzolin' },
-  { key: 'COLRESS_PLASMA_FRIGATE', t: ['TRAINER_TEAM_PLASMA_COLRESS'], sprite: 'colress' },
-  { key: 'GHETSIS_GIANT_CHASM', t: ['TRAINER_TEAM_PLASMA_GHETSIS'], sprite: 'ghetsis' },
-  { key: 'RIVAL_VICTORY_ROAD', t: ['TRAINER_RIVAL_16', 'TRAINER_RIVAL_17', 'TRAINER_RIVAL_18'], sprite: 'hugh' },
+  { key: 'COLRESS_PLASMA_FRIGATE', t: ['TRAINER_TEAM_PLASMA_COLRESS'],
+    done: { v: 'EVENT_WORK_PLASMA_FRIGATE_4_COLRESS_BATTLE_STATE', min: 3 }, sprite: 'colress' },
+  { key: 'GHETSIS_GIANT_CHASM', t: ['TRAINER_TEAM_PLASMA_GHETSIS'],
+    done: { v: 'EVENT_WORK_GIANT_CHASM_GHETSIS_KYUREM_STATE', min: 4 }, sprite: 'ghetsis' },
+  { key: 'RIVAL_VICTORY_ROAD', t: ['TRAINER_RIVAL_16', 'TRAINER_RIVAL_17', 'TRAINER_RIVAL_18'],
+    done: { v: 'EVENT_WORK_VICTORY_ROAD_16_RIVAL_BATTLE_STATE', min: 1 }, sprite: 'hugh' },
   { key: 'ELITE_FOUR_SHAUNTAL', t: ['TRAINER_ELITE_FOUR_SHAUNTAL', 'TRAINER_ELITE_FOUR_SHAUNTAL_3'],
     done: 'EVENT_FLAG_POKEMON_LEAGUE_BEAT_SHAUNTAL', sprite: 'shauntal' },
   { key: 'ELITE_FOUR_GRIMSLEY', t: ['TRAINER_ELITE_FOUR_GRIMSLEY', 'TRAINER_ELITE_FOUR_GRIMSLEY_3'],
@@ -745,6 +759,7 @@ if (FLAGS.id.EVENT_FLAG_GAME_CLEARED !== 0x960)
 // Alle Kämpfe aus den Skripten: Trainer → [{ script, foes (Gegner desselben Aufrufs) }], Skript → Orden
 const trainerConst = (a) => /^\d+$/.test(a) ? TRAINERS.list[Number(a)] : a;
 const battleCalls = new Map(), badgeOfScript = new Map();
+const varWrites = new Map();   // EVENT_WORK_… → [{ script, op, args }] – alle Befehle außer Lesen/Vergleichen
 const scriptDir = path.join(BW2, 'res', 'field', 'scripts');
 if (!fs.existsSync(scriptDir)) throw new Error('pokebw2 res/field/scripts fehlt (sparse-checkout, tools/pokehub/README.md)');
 for (const file of fs.readdirSync(scriptDir).filter(f => f.endsWith('.s'))) {
@@ -759,6 +774,12 @@ for (const file of fs.readdirSync(scriptDir).filter(f => f.endsWith('.s'))) {
     }
     m = l.match(/^\s*TrainerCardAddBadge\s+(\d+)/);
     if (m) (badgeOfScript.get(script) || badgeOfScript.set(script, new Set()).get(script)).add(Number(m[1]));
+    m = l.match(/^\s*(\w+)\s+(.*\bEVENT_WORK_\w+.*)$/);
+    if (m && !/^(VMStackPush|WorkCmpConst|WorkCmp|MapScriptCondition)$/.test(m[1])) {
+      const args = m[2].split(/\s*,\s*/);
+      for (const v of new Set(args.filter(a => /^EVENT_WORK_\w+$/.test(a))))
+        (varWrites.get(v) || varWrites.set(v, []).get(v)).push({ script, op: m[1], args });
+    }
   }
 }
 // Skript → Ort (Ortsname der Zonen, die es benutzen)
@@ -850,7 +871,18 @@ const fights = STORY.map(s => {
   }
   if (out.badge >= 0) out.done = { kind: 'badge', id: out.badge };
   else if (s.done === 'party') out.done = { kind: 'party' };
-  else if (s.done) {
+  else if (s.done?.v) {
+    // Zustands-Variable: nur WorkSetConst/WorkAdd; Werte ≥ min (und Hochzählen) nur im Skript, das den Kampf startet
+    const { v, min } = s.done;
+    if (!(v in VARS.id)) warn(`Kampf ${s.key}: ${v} nicht in vars.txt`);
+    out.done = { kind: 'var', id: VARS.id[v], min };
+    const w = varWrites.get(v) || [];
+    const own = (x) => scripts.has(x.script) && (x.op === 'WorkAdd' || (x.op === 'WorkSetConst' && Number(x.args[1]) >= min));
+    if (!w.some(own)) warn(`Kampf ${s.key}: ${v} wird im Kampf-Skript nie auf ≥ ${min} gesetzt`);
+    for (const x of w)
+      if (!(x.op === 'WorkSetConst' && x.args[0] === v && Number(x.args[1]) < min) && !(own(x) && x.args[0] === v))
+        warn(`Kampf ${s.key}: ${v} – ${x.op} ${x.args.join(', ')} in ${x.script}`);
+  } else if (s.done) {
     if (!(s.done in FLAGS.id)) warn(`Kampf ${s.key}: ${s.done} nicht in flags.txt`);
     out.done = { kind: 'flag', id: FLAGS.id[s.done] };
   } else out.done = { kind: 'none' };
