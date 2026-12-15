@@ -934,16 +934,18 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 15.12.2026 – Block „Begegnungen S2/W2“, Phase 1 von 5 fertig + ausgewertet** (Plan
+- **Stand 15.12.2026 – Block „Begegnungen S2/W2“, Phase 2 von 5 gebaut, wartet auf Nicos kurzen Live-Test** (Plan
   `C:\Users\Cziec\.claude\plans\distributed-swimming-lecun.md`; Reihenfolge Nico: Begegnungen → Story-Marker S2/W2 →
   ORAS). Phasen: 1 Mitschnitt ✓ · 2 Kern Kampfausgang + Arten · 3 Daten Orte · 4 Windows · 5 Android + Release.
-  **Phase 1:** Entwickler → „Mitschnitt (Kämpfe, Story)“ (`core/recorder`, `GameModule::battleTrace`/`storyLayout`,
-  `Session::setRecording`), offline `nuzlocke_check …b2w2-original.json record <dumps…>`. Nicos Sitzung (Befund
-  8.5 „Kampfausgang“): Fixtures `auto-kampf-01` Fang Chaneira, `-02` Sieg Azumarill, `-03` Flucht Reshiram, `-04`
-  Trainer Kramurx (je `start`/`ergebnisN`/`weg`), Log `fixtures/mitschnitt-2026-12-15.log`.
-  **Als Nächstes Phase 2:** `findBattles` liefert das Ergebnis im laufenden Kampf (5 → gefangen, 3 → geflohen,
-  4 → Gegner geflohen, 0 → verloren, 1 + alle Gegner-KP 0 → gewonnen), BattleWatch merkt sich das letzte;
-  Flags → Arten; `knowsBattleResult` true; Test an `auto-kampf-*`.
+  **Phase 1** (`8113a70e`): Entwickler → „Mitschnitt (Kämpfe, Story)“ (`core/recorder`), offline `nuzlocke_check
+  …b2w2-original.json record <dumps…>`. Nicos Sitzung (Befund 8.5 „Kampfausgang“) → Fixtures `w2-fang-*`,
+  `w2-sieg-*`, `w2-flucht-*`, `w2-trainer-*` (`start`/`ergebnis`/`weg`), Log `fixtures/mitschnitt-2026-12-15.log`.
+  **Phase 2** (nicht committet): `findBattles` (S2/W2) meldet das Ergebnis im laufenden Kampf (`battleResult`:
+  5 gefangen, 3 geflohen, 4 Gegner geflohen, 0 verloren, 1 nur mit allen Gegner-KP 0 = gewonnen), `BattleWatch`
+  merkt sich das letzte eindeutige (`activeResult`, beendet den Kampf aber erst nach 4 Fehl-Lesungen); Arten:
+  Legendär/N/Traum/getarnt/Zone 518 → `STATUS_LEGENDARY` (= „static“), Angeln/Phänomen/dunkles Gras einzeln normal,
+  Doppel → „double“; `knowsBattleResult` true → Session zeichnet S2/W2-Begegnungen auf. Test `kampf5-test fixtures`.
+  Danach Phase 3: `routes[]`/`placeAnchors[]` im Generator (bis dahin „Kein Ort für Erstbegegnungen“).
 - S2/W2 Phasen 1–8 fertig, Release 0.9.0 (`f509e7f6`), Update im AVD geprüft (0.8.0 → 0.9.0 über „Scan app“ →
   „Install“), Release-Text präzisiert (`e728a8f4`).
   **Android:** ROM-Wechsel geht über „Exit“ = neue Activity = neuer `PokeHubController` → offene Seiten sind danach
@@ -957,10 +959,10 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 - **Offen nebenbei:** 7f Duo-Abnahme mit dem Freund (beide Apps, echte Spielstände) und 6i Abnahme beim Freund –
   warten auf den Freund. Anleitungen für ihn als **Text zum Reinkopieren** (Messenger, `*fett*`), keine Webseite.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), `master` = `e728a8f4`. Letztes Release **0.9.0** (`f509e7f6`, S2/W2). Ältere Hashes: `git log`.
+  rafaelvcaetano), `master` = `429d3312`. Letztes Release **0.9.0** (`f509e7f6`, S2/W2). Ältere Hashes: `git log`.
   Jeder Push auf `master` baut die APK (≈ 13 min); neue `versionName` → neues Release (7). Config `core.safecrlf=false`.
 - **Git Desktop:** `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), `master` =
-  `2e75b563` (S2/W2 Phase 8 Teil 3). **Commit + Push ohne Rückfrage** (2, außer Zerstörerischem). Hub (`PokemonHub-PWA`) nie ändern.
+  `8113a70e` (Begegnungen S2/W2 Phase 1). **Commit + Push ohne Rückfrage** (2, außer Zerstörerischem). Hub (`PokemonHub-PWA`) nie ändern.
 - **Wichtig zum Testen:**
   - Testspiel und Nicos echter Platin-Run haben **denselben Trainer** (Nico, 13706/52857) → dieselbe Run-Datei. Nico
     testet mit `scripts\start-pokehub-test.cmd` (APPDATA = `local/appdata`), ich mit `SHOT_APPDATA=<scratchpad>`.
@@ -1061,6 +1063,7 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
   `nach-kampf`, `nach-kampf-spaeter` – benutzt von `locator-test`, `battle-test`, `tracker-test`, `run-test`;
   `vor-trainer`/`nach-trainer` (06.12., Trainer-Flag, 8.4). **S2/W2:** `w2-titel`, `w2-spiel`, `w2-route`,
   `w2-kampf-start`, `w2-kampf-schaden`, `w2-kampf-ko`, `w2-nach-kampf`, `w2-box` (14.12., Inhalt Archiv E),
+  `w2-fang|sieg|flucht|trainer-start|ergebnis|weg` (15.12., Mitschnitt, 8.5 „Kampfausgang“),
   ansehen mit `nuzlocke_check src/nuzlocke/data/b2w2-original.json scan5 fixtures/w2-…bin`, einen Stand mit
   `… sav fixtures/w2-box.bin 0x205544` (Offset = SaveData→data − 0x02000000). Diff-Skript für Dumps war nur im Scratchpad – bei Bedarf neu
   (General-Block der Live-Kopie byteweise vergleichen, Adresse per `nuzlocke_check … ram <dump>`).
@@ -1070,6 +1073,7 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
   `games-test fixtures/test-phase1.bin`, dazu `encounter-test`, `map-test fixtures`, `kampf-test fixtures` und mit
   `src/nuzlocke/data/b2w2-original.json` statt Platin `b2w2-test`, `save5-test ../testspiel/w2/W2-Run-main.sav` und
   `live5-test fixtures ../testspiel/w2/W2-Run-main.sav` (S2/W2 live an Nicos `w2-*`-Dumps, `tools/live5_test.cpp`),
+  `kampf5-test fixtures` (S2/W2 Kampfausgang + Begegnungsarten),
   mit `…b2w2-original.json#white2` `rom5-test ../testspiel/w2/Weiss2-DE.nds ../testspiel/w2/W2-Run.nds` (ROM-Daten;
   einzelne ROM ansehen: `… rom <nds>`, mit `POKEHUB_DIFF=1` je Pokémon, was anders ist);
   S2/W2-Spielstand gegen PKHeX `node tools/pokehub/check-save5.mjs <.sav>` bzw. `--random 20 <vorlage.sav>`;

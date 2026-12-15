@@ -190,12 +190,13 @@ int checkLive5(const GameData& data, const char* dir, const char* savFile)
     expect(c.party[0].hp == 63 && c.party[2].hp == 41 && c.party[3].hp == 32,
            "übrige KP: Cresselia " + hp(c.party[0]) + ", Dragonir " + hp(c.party[2]) + ", Galapaflos " + hp(c.party[3]));
 
-    // Nach dem Kampf: Ende spätestens nach 4 Lesevorgängen ohne BattleSetup (Ergebnis kennt S2/W2 nicht mehr)
+    // Nach dem Kampf: Ende spätestens nach 4 Lesevorgängen ohne BattleSetup
     for (int i = 0; i < 6 && !ended; i++)
         s = read("nach-kampf", 1);
     keepRun();
     c = contents(s);
-    expect(ended && ended->result == battle::Unknown && !watch.current(), "Kampfende erkannt (Ergebnis unbekannt)");
+    expect(ended && ended->result == battle::Unknown && !watch.current(),
+           "Kampfende erkannt (die Flucht ist in keinem Dump zu sehen → Ergebnis unbekannt)");
     anyBattle = false;
     for (bool b : s->partyFromBattle)
         anyBattle = anyBattle || b;
@@ -314,6 +315,144 @@ int checkLive5(const GameData& data, const char* dir, const char* savFile)
                }),
                "Session: KP aus dem Kampf im Live-Stand");
         expect(session.run() && session.run()->game == "b2w2", "Session: Run läuft (ohne Ordner, nur im Speicher)");
+    }
+
+    std::cout << (fails ? std::to_string(fails) + " Fehler" : std::string("Alles ok")) << "\n";
+    return fails ? 1 : 0;
+}
+
+// Begegnungen S2/W2 Phase 2: Kampfausgang und Begegnungsarten an Nicos Mitschnitt vom 15.12.2026 (CLAUDE.md 8.5
+// „Kampfausgang“; fixtures/w2-fang|sieg|flucht|trainer-start|ergebnis|weg.bin – Chaneira gefangen, Azumarill besiegt,
+// vor Reshiram geflohen, Trainer Kramurx). Aufruf: nuzlocke_check <b2w2-original.json> kampf5-test <fixtures>
+int checkKampf5(const GameData& data, const char* dir)
+{
+    int fails = 0;
+    auto expect = [&](bool ok, const std::string& what) {
+        std::cout << (ok ? "  ok      " : "  FEHLER  ") << what << "\n";
+        fails += !ok;
+    };
+    const GameModule& M = b2w2Module();
+    const size_t SIZE = 0x400000;
+    expect(M.knowsBattleResult(), "S2/W2 kennt den Kampfausgang");
+    expect(data.map(b2w2::ZONE_HIDDEN_GROTTO) && data.map(b2w2::ZONE_HIDDEN_GROTTO)->key == "hidden_grotto",
+           "Zone 518 = hidden_grotto (Verborgene Lichtung)");
+
+    std::map<std::string, std::vector<uint8_t>> dump;
+    for (const char* n : {"fang-start", "fang-ergebnis", "fang-weg", "sieg-start", "sieg-weg", "flucht-start",
+                          "flucht-ergebnis", "flucht-weg", "trainer-start", "trainer-weg"})
+    {
+        dump[n] = readAll(std::string(dir) + "/w2-" + n + ".bin");
+        if (dump[n].size() != SIZE)
+        {
+            expect(false, std::string("Dump w2-") + n + ".bin (4 MB) lesbar");
+            return 1;
+        }
+    }
+
+    // ── Wie im Spiel: Locator + BattleWatch über die ganze Reihe, jeder Dump mehrmals gelesen ──
+    Locator loc(M);
+    BattleWatch watch(M);
+    uint64_t frame = 0;
+    std::vector<std::shared_ptr<const LiveBattle>> ended;
+    std::shared_ptr<const LiveSave> lastSave;
+    auto read = [&](const char* n, int times) {
+        for (int i = 0; i < times; i++)
+        {
+            loc.update(dump[n].data(), SIZE, frame += 15);
+            if (watch.update(dump[n].data(), SIZE, loc.parties()) && watch.ended())
+                ended.push_back(watch.ended());
+        }
+        lastSave = loc.save();
+    };
+    for (const char* n : {"fang-start", "fang-ergebnis", "fang-weg", "sieg-start", "sieg-weg", "flucht-start",
+                          "flucht-ergebnis", "flucht-weg", "trainer-start", "trainer-weg"})
+        read(n, std::string(n).find("weg") != std::string::npos ? 6 : 2);
+
+    expect(ended.size() == 4, "vier Kämpfe erkannt und beendet (" + std::to_string(ended.size()) + ")");
+    if (ended.size() == 4)
+    {
+        const LiveBattle& fang = *ended[0];
+        const LiveBattle& sieg = *ended[1];
+        const LiveBattle& flucht = *ended[2];
+        const LiveBattle& trainer = *ended[3];
+        expect(fang.result == battle::Captured, std::string("Chaneira: gefangen (") + battle::resultName(fang.result) + ")");
+        // Den Sieg sieht man nur, solange Azumarills KP (0) noch in den BattleMons stehen – in keinem Dump
+        expect(sieg.result == battle::Unknown, std::string("Azumarill: im Dump kein Ergebnis zu sehen (")
+                                                   + battle::resultName(sieg.result) + ")");
+        expect(flucht.result == battle::PlayerFled,
+               std::string("Reshiram: geflohen (") + battle::resultName(flucht.result) + ")");
+        expect(!trainer.wild() && encounterKind(trainer).empty(), "Kramurx: Trainerkampf, keine Begegnung");
+
+        const auto e = encounterFromBattle(data, fang, 1000);
+        const NamePair* place = e ? data.metLocation(e->loc) : nullptr;
+        expect(e && e->kind == "wild" && e->result == "captured" && e->map == 446 && place && place->de == "Route 20"
+                   && e->foes.size() == 1 && e->foes[0].id == "77791928-52661-49893",
+               "Begegnung: wild, gefangen, Route 20, Chaneira 77791928-52661-49893");
+        const auto f = encounterFromBattle(data, flucht, 2000);
+        expect(f && f->result == "fled" && describeBattle(data, flucht) == "Wildkampf: Reshiram (Lv 2) auf Route 20 – geflohen",
+               "Log: „" + describeBattle(data, flucht) + "“");
+        const SaveContents c = lastSave ? readLive(data, *lastSave) : SaveContents{};
+        bool chaneira = false;
+        for (const Pokemon& m : c.party)
+            chaneira = chaneira || m.key() == "77791928-52661-49893";
+        expect(chaneira, "Chaneira steht danach im Team");
+    }
+
+    // ── Gezielt geänderte Kopien: Ergebnis-Feld, Flags, Stil, Zone (BattleSetup aus dem Fang-Dump) ──
+    {
+        const std::vector<uint8_t>& base = dump["fang-ergebnis"];
+        const auto cands = M.findBattles(base.data(), SIZE, M.findParties(base.data(), SIZE));
+        expect(cands.size() == 1 && cands[0].active && cands[0].rawResult == battle::Captured,
+               "Fang-Dump: laufender Kampf, Ergebnis-Feld 5 → gefangen");
+        const size_t bs = cands.empty() ? 0 : cands[0].battle.address - MAIN_RAM_BASE;
+        auto patched = [&](const std::function<void(uint8_t*)>& change) {
+            std::vector<uint8_t> r = base;
+            change(r.data());
+            const auto cs = M.findBattles(r.data(), SIZE, M.findParties(r.data(), SIZE));
+            return cs.size() == 1 ? cs[0] : BattleCandidate{};
+        };
+        auto put32 = [](uint8_t* p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = uint8_t(v >> (8 * i)); };
+        auto result = [&](uint32_t v) { return patched([&](uint8_t* r) { put32(r + bs + b2w2::BS_RESULT, v); }).rawResult; };
+        expect(result(3) == battle::PlayerFled && result(4) == battle::EnemyFled && result(0) == battle::Lose
+                   && result(2) == battle::Draw && result(7) == battle::Unknown,
+               "Ergebnis-Feld 3/4/0/2/7 → geflohen / Gegner geflohen / verloren / unentschieden / offen");
+        expect(result(1) == battle::Unknown, "Ergebnis-Feld 1 bei Chaneira 9/22 → noch offen (steht ab Kampfbeginn drin)");
+        // Sieg: Chaneiras KP im BattleMon auf 0 (BattleMon = zeigt auf Chaneira in der Kampf-Kopie, gleiche Art)
+        const BattleCandidate win = patched([&](uint8_t* r) {
+            put32(r + bs + b2w2::BS_RESULT, 1);
+            const auto parties = M.findParties(r, SIZE);
+            for (const PartyCopy& p : parties)
+                for (int k = 0; k < p.count; k++)
+                    if (p.mons[size_t(k)].valid && p.mons[size_t(k)].key == cands[0].battle.firstKey)
+                    {
+                        const uint32_t at = MAIN_RAM_BASE + uint32_t(p.offset + 8 + size_t(k) * PK5_PARTY_SIZE);
+                        for (size_t o = 0; o + b2w2::BM_SIZE <= SIZE; o += 4)
+                            if (r[o] == uint8_t(at) && r[o + 1] == uint8_t(at >> 8) && r[o + 2] == uint8_t(at >> 16)
+                                && r[o + 3] == uint8_t(at >> 24) && r[o + b2w2::BM_SPECIES] == 113)
+                                r[o + b2w2::BM_HP] = r[o + b2w2::BM_HP + 1] = 0;
+                    }
+        });
+        expect(win.rawResult == battle::Win, "Ergebnis-Feld 1 und Chaneira 0 KP → gewonnen");
+
+        auto kind = [&](uint32_t flags, uint32_t style, int zone) {
+            const BattleCandidate c = patched([&](uint8_t* r) {
+                put32(r + bs + b2w2::BS_FLAGS, flags);
+                put32(r + bs + b2w2::BS_STYLE, style);
+                r[bs + b2w2::BS_ZONE] = uint8_t(zone);
+                r[bs + b2w2::BS_ZONE + 1] = uint8_t(zone >> 8);
+            });
+            return encounterKind(c.battle);
+        };
+        expect(kind(0, 0, 446) == "wild", "normaler Wildkampf: zählt");
+        expect(kind(b2w2::SETUP_FLAG_FISHING, 0, 446) == "wild" && kind(b2w2::SETUP_FLAG_EFFECT_ENCOUNTER, 0, 446) == "wild"
+                   && kind(b2w2::SETUP_FLAG_DARK_GRASS, 0, 446) == "wild",
+               "Angeln, Phänomen, dunkles Gras einzeln: zählen normal (Nico 15.12.)");
+        expect(kind(b2w2::SETUP_FLAG_DARK_GRASS, 1, 446) == "double", "Doppelkampf im dunklen Gras: zählt nicht");
+        expect(kind(b2w2::SETUP_FLAG_LEGENDARY, 0, 446) == "static" && kind(b2w2::SETUP_FLAG_N_POKEMON, 0, 446) == "static"
+                   && kind(b2w2::SETUP_FLAG_DREAM, 0, 446) == "static" && kind(b2w2::SETUP_FLAG_DISGUISED, 0, 446) == "static",
+               "Legendär, N, Traum, getarnt: frei wie Statics");
+        expect(kind(0, 0, b2w2::ZONE_HIDDEN_GROTTO) == "static", "Verborgene Lichtung: frei wie Statics (Nico 15.12.)");
+        expect(kind(b2w2::SETUP_FLAG_ROAMING, 0, 446) == "roamer", "Wanderer: frei");
     }
 
     std::cout << (fails ? std::to_string(fails) + " Fehler" : std::string("Alles ok")) << "\n";

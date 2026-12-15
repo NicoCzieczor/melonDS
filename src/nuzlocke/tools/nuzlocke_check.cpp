@@ -17,6 +17,7 @@
 //   nuzlocke_check <daten.json> duo-pipe <store|-> [<.sav>]  → Duo-Client über stdin/stdout (Netz: tools/pokehub/duo-partner.mjs)
 //   nuzlocke_check <daten.json> duo-preview <.sav> <aus.json> [box3 dead2 shiny5 mydead1 …] → Duo-Vorschau für Fotos
 //   nuzlocke_check <b2w2.json> live5-test <fixtures> [<W2-Run-main.sav>]  → S2/W2 live an Nicos Dumps (tools/live5_test.cpp)
+//   nuzlocke_check <b2w2.json> kampf5-test <fixtures>                    → S2/W2 Kampfausgang + Begegnungsarten (w2-fang-* …)
 
 #include <algorithm>
 #include <atomic>
@@ -72,6 +73,7 @@ static const GameModule& B2W2 = b2w2Module();
 
 int checkDuoClient();   // tools/duo_client_test.cpp
 int checkLive5(const GameData& data, const char* dir, const char* savFile);   // tools/live5_test.cpp
+int checkKampf5(const GameData& data, const char* dir);                          // tools/live5_test.cpp
 int duoPipe(const GameData& data, const char* store, const char* savFile);   // tools/duo_pipe.cpp
 int duoPreview(const GameData& data, const char* savFile, const char* outFile, int argc, char** argv);   // ebenda
 
@@ -3306,8 +3308,8 @@ static int checkGames(const GameData& data, const char* dump)
                && allModules().size() == 2,
            "moduleByKey, allModules");
     expect(PT.starterMetLocation() == 16 && B2W2.starterMetLocation() == 117 && PT.mergesBattleParties()
-               && !B2W2.mergesBattleParties() && PT.knowsBattleResult() && !B2W2.knowsBattleResult(),
-           "Starter-Ort, Kampf-Kopien, Kampfergebnis je Modul");
+               && !B2W2.mergesBattleParties() && PT.knowsBattleResult() && B2W2.knowsBattleResult(),
+           "Starter-Ort, Kampf-Kopien, Kampfergebnis je Modul (S2/W2 seit Begegnungen Phase 2)");
     expect(PT.key() == data.game && PT.dataFile() == "pt-original.json", "Platin: Schlüssel = Daten (" + data.game + "), Datei");
     expect(PT.partyMonSize() == PK4_PARTY_SIZE && PT.partyOffset() == pt::PARTY_CAPACITY, "Platin: Team-Eintrag 236 Byte, Team-Kopf +0x98");
 
@@ -3654,6 +3656,8 @@ int main(int argc, char** argv)
         return checkRom5(*data, argv[3], argv[4]);
     if (what == "save5-test")
         return checkSave5(*data, argc >= 4 ? argv[3] : nullptr);
+    if (what == "kampf5-test" && argc >= 4)
+        return checkKampf5(*data, argv[3]);
     if (what == "live5-test" && argc >= 4)
         return checkLive5(*data, argv[3], argc >= 5 ? argv[4] : nullptr);
     if (what == "games-test" && argc >= 4)
