@@ -144,6 +144,7 @@ Emu-Thread. `RunFrame()` endet manchmal mitten in der Spiellogik → Zwischenst�
 |---|---|---|
 | `NicoCzieczor/melonDS` | Fork von `melonDS-emu/melonDS`, Branch `master` | Windows-Version |
 | `NicoCzieczor/melonDS-android` | Fork von `rafaelvcaetano/melonDS-android`, Branch `master` | Android-App |
+| `NicoCzieczor/azahar` | Fork von `azahar-emu/azahar`, Branch `master` | 3DS (ORAS): Windows **und** Android in einem Repo |
 | `NicoCzieczor/Pokemon-Hub` | Nicos eigenes | **nur lesen**, Referenz und Vorlage |
 
 - **Workspace `C:\dev\pokehub`**, diese Datei `C:\dev\pokehub\CLAUDE.md` (nicht in Git) → nach größeren Änderungen
@@ -510,17 +511,26 @@ außer Nico will es ausdrücklich.
 - **S2/W2:** Phasen 1–8 fertig (Kern modular, Daten, PK5/Spielstand, RAM, Live, Run-Seite, ROM-Daten, Android 0.9.0),
   dann Begegnungen (0.9.1) und Story-Marker. Details: Archiv C/B.
 - **Offen beim Freund:** 6i Abnahme der Android-App, 7f Duo-Abnahme mit echten Spielständen – warten auf ihn.
-- **Nächster Block: ORAS** (15 „Mehrere Spiele“). Danach nach Bedarf: weitere Spiele, Overlay, weitere Seiten.
+- **Aktueller Block: ORAS** (Azahar-Fork, Phasen unter 15 „Mehrere Spiele“ → ORAS-Plan). Danach nach Bedarf:
+  weitere Spiele, Overlay, weitere Seiten.
+- **Prioritäten (Nico, 15.12.2026):** Erst die **Hauptfunktionen** – Team live, Tod/Fang/Verlauf, Begegnungen,
+  **Duo** – auf Windows **und** Android, damit Nico und Freund den ORAS-Run starten können (Freund fragt oft).
+  **Schaden, Typen, Fangrate ganz nach hinten**, ebenso Pokédex und ROM-Daten. Seiten, die ein Spiel noch nicht kann,
+  auf der Startseite ausblenden statt halb anzeigen.
 
 ---
 
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 15.12.2026:** S2/W2 komplett (zuletzt Story-Marker, Desktop `033cd14b`, Android `0975f336`, ohne eigenes
-  Release – kommt mit dem nächsten Android-Stand). CLAUDE.md aufgeräumt (alte Fassung Archiv G).
-  **Als Nächstes: ORAS** (Azahar, 3DS) – erst einen Plan mit Phasen machen und Nico zeigen (Einschätzung, Fixture
-  und Spielstand-Ort unter „Mehrere Spiele“).
+- **Stand 15.12.2026: ORAS – Phase 1 von 10 fertig** (Azahar-Fork + Build Windows/Android, Nico getestet, gepusht
+  `3f2f35dc0`; Android-APK startet im AVD). **Als Nächstes Phase 2: Andocken + RAM-Dump-Menü** (Windows): Kern per
+  Kopier-Skript in den Azahar-Fork (wie `sync-core-android.sh`), Hook `RegisterWork(FrameEnd)`, PokéHub-Menü mit
+  „RAM-Dump speichern“ (Spiel-Speicher über virtuelle Adressen) → Nico macht Dumps. Vorher kurz planen und zeigen.
+  **Reihenfolge nach Nicos Prioritäten** (14 + ORAS-Plan): Hauptfunktionen und Duo zuerst, Rechner zuletzt.
+  Nico spielt **immer mit Turbo (300 %)** → Auslesen nach Bildern takten, nicht nach Zeit. Actions im Azahar-Fork
+  bleiben aus (Upstream-Workflows bauen alles); eigener Android-Workflow kommt mit der Android-Phase.
+  S2/W2 komplett (Desktop `033cd14b`, Android `0975f336`, ohne eigenes Release).
 - **Offen nebenbei:** Windows-Live-Test der Begegnungen-Seite S2/W2 (Nico: „wird schon passen“). Nicos Test-Run
   (`local/appdata`) hat 7 Begegnungen auf Route 20.
 - **Android:** ROM-Wechsel geht über „Exit“ = neue Activity = neuer `PokeHubController` → offene Seiten sind danach
@@ -667,6 +677,40 @@ außer Nico will es ausdrücklich.
   0011c400` ist ein **Link** auf `OneDrive\Desktop\Neuer Ordner\Pokemon\Pokemon Omega Rubin\Spielstand`
   (`data/00000001/main`, 0x76000 Byte; Original nie anfassen). Fixture-Kopie
   `C:\dev\pokehub\testspiel\oras\OR-nach-arena2-2026-12-11.main` (2 Orden, 5:08, mit Hub `oras-save.js` gelesen).
+- **ORAS-Fakten (15.12.2026):** Azahar = **ein Repo für Windows (`src/citra_qt`, Qt 6) und Android (`src/android`,
+  Kotlin, JNI `jni/native.cpp`, ohne Compose)**, Lizenz GPL-3.0. Metadaten-Klon `cache/azahar` (ohne Checkout,
+  `git show HEAD:<pfad>`). Andocken ohne Eingriff in die Schleife: `System::RegisterWork(WorkPoint::FrameEnd, cb)`
+  (Emu-Thread, Bildende). RAM: `Memory().ReadBlock(process, vaddr, …)` (virtuelle Adressen), FCRAM 128 MB.
+  Windows-Build offiziell nur MSVC/MXE (MinGW) → erst MSYS2 UCRT64 versuchen, sonst VS Build Tools (nicht installiert).
+  Nico spielt **`Main.cxi`** (ganzes gewürfeltes Spiel aus dem Hub-Randomizer, kein LayeredFS; `load/mods/…` leer).
+  Hub-Vorlagen: `SaveViewer/oras-save.js` (PK6, Blöcke, CRC), `Bosse/oras-rom.js` (GARC aus der .cxi),
+  `Bosse/bosses-oras.json`, `SaveViewer/tools/build-oras-data.js`.
+- **ORAS-Plan** (umgestellt 15.12.2026 nach Nicos Prioritäten, 14): 1 Fork + Build ✓ · 2 Andocken + RAM-Dump-Menü
+  (Windows; Nico macht Dumps) · 3 Gen 6 im Kern (PK6, .main gegen PKHeX, `GameModule`, Daten nur fürs Nötige: Namen,
+  Orte, Familien) · 4 RAM-Forschung/Locator (einmal suchen, dann nur Spielstand lesen; Live-Team, Spielzeit, Ort,
+  Kampf mit Gegner/Ergebnis/KP) · 5 Windows live (PokéHub-Fenster: Team & Boxen, Verlauf, Fang/Tod) ·
+  6 Begegnungen (ORAS-Regeln mit Nico/Freund klären: Horden, DexNav, Statics) · 7 Duo (Windows, mit
+  `duo-partner.mjs` testen) · 8 Android-App (Kern + Compose-Seiten Team/Verlauf/Begegnungen/Duo, eigene CI,
+  Release + In-App-Update) → **Meilenstein: Run kann starten** · 9 Run-Seite (Orden, Level-Caps, Bosse) ·
+  10 Nachschlagen (Pokédex, Typen, Fangrate, Schaden, ROM-Daten aus der .cxi). Geteilter Code per Kopier-Skript.
+- **Azahar-Fork:** `C:\dev\pokehub\azahar` (`origin` = `NicoCzieczor/azahar`, `upstream` = azahar-emu, Klon mit
+  `--filter=blob:none`, Submodule flach), Branch `master`. Eigene Skripte in `scripts/` (`msys.sh`, **`build.sh`**
+  mit allen MSYS2-Abweichungen: FFmpeg aus, LTO aus, `-lcrypt32`; `deploy-dlls.sh`; `gradle.sh` mit JDK 23, weil
+  Gradle 8.14 kein Java 25 kann; Android-`local.properties` mit `cmake.dir=C:\msys64\ucrt64` – SDK hat nur CMake
+  3.22). Geändert (mit `// PokéHub`): `src/citra_meta/CMakeLists.txt` (.exe `PokeHub3DS`), `citra_qt.cpp`
+  `UpdateWindowTitle` („PokéHub 3DS (Azahar …)“). Build voll ≈ 25 min.
+- **Azahar Android:** `scripts/gradle.sh assembleVanillaRelWithDebInfo -Pandroid.injected.build.abi=x86_64` (≈ 16 min
+  voll, danach < 1 min; NDK 27.3 hat AGP selbst geladen) → `src/android/app/build/intermediates/apk/vanilla/
+  relWithDebInfo/app-vanilla-relWithDebInfo.apk`. Geändert: `app/build.gradle.kts` (`compileSdkVersion =
+  "android-37.0"` – „android-37“ gibt es als SDK-Paket nicht; `applicationId = de.nicoczieczor.pokehub3ds`, Test-Builds
+  `.debug`), `res/values/strings.xml` `app_name` „PokéHub 3DS“. Kotlin-Paket bleibt `org.citra.citra_emu`.
+- **Testumgebung 3DS:** `build/bin/Release/user` = Verknüpfung (Junction) auf `testspiel\oras\user` (Kopie von Nicos
+  `%APPDATA%\Azahar`: config, nand, sysdata, Spielstand `0011c400` + Extdata `000011C5`, Pfade auf `testspiel\oras`).
+  Ordner `user` neben der .exe = portabler Modus → nie Nicos echter Spielstand. Spiel-Kopie `testspiel\oras\OR-Run.cxi`.
+  Aus Git Bash gestartet öffnet sich das Fenster minimiert; Foto: `scripts/winshot.ps1` (PowerShell, `PrintWindow`).
+  **Azahar nie hart beenden** (`taskkill /F`): halb geschriebener Shader-Cache → beim nächsten Start nur schwarzes
+  Bild (passiert 15.12.). Sauber zu: `WM_CLOSE` per `PostMessage` an das Hauptfenster (Test-Config hat
+  `confirmClose=false`; sonst fragt Azahar „exit now?“ → Taste Y). Kaputter Cache: `user/shaders/opengl` löschen.
 - HG/SS, D/P = Gen 4 (gleiches PK4, anderes Layout), S/W = Gen 5 wie S2/W2 – nach Bedarf.
 - Startet ein Run mitten im Spiel: Grundstand übernehmen, Tote von Hand markieren.
 
