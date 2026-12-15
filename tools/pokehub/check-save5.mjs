@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /*
- * PokéHub Emu – prüft das Lesen von Schwarz-2-/Weiß-2-Spielständen (core/pk4 im Gen-5-Format, core/save_b2w2) gegen
- * PKHeX.Core (S2/W2 Phase 3). Der Hub kann kein Gen 5 – Referenz ist PKHeX selbst, über das kleine C#-Programm
+ * PokéHub Emu – prüft das Lesen von Schwarz-2-/Weiß-2-Spielständen (core/pk4 im Gen-5-Format, core/save_b2w2) und
+ * Omega-Rubin-/Alpha-Saphir-Spielständen („main“, Gen 6, core/save_oras; ORAS Phase 3) gegen PKHeX.Core
+ * (S2/W2 Phase 3). Referenz ist PKHeX selbst, über das kleine C#-Programm
  * tools/pokehub/pkhex-dump (NuGet-Paket PKHeX.Core). Verglichen werden Trainer, Team, alle 720 Box-Plätze, Boxnamen
  * und die Pension Feld für Feld.
  *
  * Aufruf (aus dem Repo-Ordner, nach dem Bauen von nuzlocke_check):
- *   node tools/pokehub/check-save5.mjs <datei.sav> …
- *   node tools/pokehub/check-save5.mjs --random 20 [--seed 1] <vorlage.sav>
+ *   node tools/pokehub/check-save5.mjs <datei.sav | main> …
+ *   node tools/pokehub/check-save5.mjs --random 20 [--seed 1] <vorlage.sav | main>
  *     20 Spielstände aus der Vorlage: PKHeX füllt Team, alle Boxen und die Pension mit Zufalls-Pokémon (alle Felder
  *     zufällig, Formen, Eier, Shinys, Orte aus allen Bereichen, Namen mit ♂/♀ und Umlauten), speichert mit gültigen
  *     Prüfsummen, liest neu – unser Kern liest dieselbe Datei.
@@ -29,7 +30,7 @@ const template = randomCount ? argv[0] : null;
 if (randomCount && !template) { console.error('--random braucht eine Vorlage (.sav)'); process.exit(2); }
 if (!files.length && !randomCount) { console.error('Keine Datei angegeben'); process.exit(2); }
 
-const DATA = 'src/nuzlocke/data/b2w2-original.json';
+const DATA = { b2w2: 'src/nuzlocke/data/b2w2-original.json', oras: 'src/nuzlocke/data/oras-original.json' };
 const CHECK = fs.existsSync('build/nuzlocke_check.exe') ? 'build/nuzlocke_check.exe' : 'build/nuzlocke_check';
 const DOTNET = process.env.DOTNET || 'C:/dev/pokehub/cache/dotnet/dotnet.exe';
 const DUMP_DIR = process.env.PKHEX_DUMP_DIR || 'C:/dev/pokehub/cache/pkhex-dump-bin';
@@ -46,7 +47,7 @@ if (!fs.existsSync(DUMP) || fs.statSync(DUMP).mtimeMs < fs.statSync('tools/pokeh
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-save5-'));
 const pkhex = (...args) => execFileSync(DOTNET, [DUMP, ...args], { env, stdio: ['ignore', 'inherit', 'inherit'] });
-const ours = (file) => JSON.parse(execFileSync(CHECK, [DATA, 'sav', file], { env, maxBuffer: 64 << 20 }).toString());
+const ours = (file, game) => JSON.parse(execFileSync(CHECK, [DATA[game], 'sav', file], { env, maxBuffer: 64 << 20 }).toString());
 
 // ── Vergleich ──
 let diffs = [], monCount = 0, fieldCount = 0;
@@ -76,7 +77,7 @@ function compareMon(where, a, b) {
 
 function compare(label, o, p) {
   const t = o.trainer, u = p.trainer;
-  same(label, 'Spiel', o.game, 'b2w2');
+  same(label, 'Spiel', o.game, p.game);
   for (const f of ['name', 'tid', 'sid', 'gender', 'language', 'money', 'rival']) same(label, `trainer.${f}`, t[f], u[f]);
   same(label, 'trainer.badges', t.badges, [...Array(8)].map((_, i) => ((u.badgeBits >> i) & 1) === 1));
   same(label, 'trainer.playTime', [t.playTime.h, t.playTime.m, t.playTime.s], u.playTime);
@@ -106,13 +107,15 @@ if (randomCount) {
   for (let i = 0; i < randomCount; i++) {
     const sav = path.join(tmp, `zufall-${i}.sav`), json = path.join(tmp, `zufall-${i}.json`);
     pkhex('random', template, sav, json, String(seed + i));
-    compare(`Zufall ${seed + i}`, ours(sav), JSON.parse(fs.readFileSync(json, 'utf8')));
+    const p = JSON.parse(fs.readFileSync(json, 'utf8'));
+    compare(`Zufall ${seed + i}`, ours(sav, p.game), p);
   }
 } else {
   for (const file of files) {
     const json = path.join(tmp, `${path.basename(file)}.json`);
     pkhex('dump', file, json);
-    compare(path.basename(file), ours(file), JSON.parse(fs.readFileSync(json, 'utf8')));
+    const p = JSON.parse(fs.readFileSync(json, 'utf8'));
+    compare(path.basename(file), ours(file, p.game), p);
   }
 }
 fs.rmSync(tmp, { recursive: true, force: true });

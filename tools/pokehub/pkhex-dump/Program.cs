@@ -1,10 +1,11 @@
-// PokéHub Emu – Gegenprobe für den Gen-5-Spielstand (S2/W2 Phase 3). Liest eine Schwarz-2-/Weiß-2-.sav mit PKHeX.Core
-// und schreibt dieselben Felder als JSON, die `nuzlocke_check … sav` aus unserem Kern schreibt. Vergleich:
-// tools/pokehub/check-save5.mjs. Nur Werkzeug, nicht Teil der App.
+// PokéHub Emu – Gegenprobe für Gen-5- und Gen-6-Spielstände (S2/W2 Phase 3, ORAS Phase 3). Liest eine Schwarz-2-/
+// Weiß-2-.sav oder eine Omega-Rubin-/Alpha-Saphir-„main“ mit PKHeX.Core und schreibt dieselben Felder als JSON, die
+// `nuzlocke_check … sav` aus unserem Kern schreibt. Vergleich: tools/pokehub/check-save5.mjs (beide Spiele).
+// Nur Werkzeug, nicht Teil der App.
 //
-//   pkhex-dump dump <datei.sav> <aus.json>
-//   pkhex-dump random <vorlage.sav> <neu.sav> <aus.json> <seed>
-//       Vorlage mit Zufalls-Pokémon füllen (Team 6, alle 24 Boxen teils, Pension 2), Boxnamen, Trainer – mit PKHeX
+//   pkhex-dump dump <datei> <aus.json>
+//   pkhex-dump random <vorlage> <neu> <aus.json> <seed>
+//       Vorlage mit Zufalls-Pokémon füllen (Team 6, alle Boxen teils, Pension), Boxnamen, Trainer – mit PKHeX
 //       speichern (Prüfsummen), neu laden und ausgeben. Die Werte müssen nicht glaubhaft sein, nur beide Leser müssen
 //       dieselben Bytes gleich verstehen.
 
@@ -43,10 +44,11 @@ internal static class Program
         }
     }
 
-    private static SAV5B2W2 Load(string path)
+    private static SaveFile Load(string path)
     {
         var sav = SaveUtil.GetSaveFile(path) ?? throw new InvalidOperationException("kein Spielstand: " + path);
-        return sav as SAV5B2W2 ?? throw new InvalidOperationException("kein S2/W2-Spielstand: " + sav.GetType().Name);
+        return sav is SAV5B2W2 or SAV6AO ? sav
+            : throw new InvalidOperationException("kein S2/W2- oder ORAS-Spielstand: " + sav.GetType().Name);
     }
 
     private static void Write(string path, JsonNode node)
@@ -62,7 +64,7 @@ internal static class Program
         return a;
     }
 
-    private static JsonObject Mon(PK5 p, bool party)
+    private static JsonObject Mon(PKM p, bool party)
     {
         var moves = new JsonArray();
         var pp = new JsonArray();
@@ -87,9 +89,10 @@ internal static class Program
             ["tid"] = (int)p.TID16,
             ["sid"] = (int)p.SID16,
             ["exp"] = p.EXP,
-            ["friendship"] = (int)p.OriginalTrainerFriendship,
+            // Gen 6: Freundschaft beim aktuellen Besitzer (Originaltrainer oder Halter nach Tausch)
+            ["friendship"] = p is PK6 ? (int)p.CurrentFriendship : (int)p.OriginalTrainerFriendship,
             ["ability"] = p.Ability,
-            ["hiddenAbility"] = p.HiddenAbility,
+            ["hiddenAbility"] = p is PK5 p5 ? p5.HiddenAbility : p.AbilityNumber == 4,
             ["language"] = p.Language,
             ["ev"] = Arr(p.EV_HP, p.EV_ATK, p.EV_DEF, p.EV_SPE, p.EV_SPA, p.EV_SPD),
             ["iv"] = Arr(p.IV_HP, p.IV_ATK, p.IV_DEF, p.IV_SPE, p.IV_SPA, p.IV_SPD),
@@ -109,7 +112,7 @@ internal static class Program
             ["eggLocation"] = (int)p.EggLocation,
             ["metLocation"] = (int)p.MetLocation,
             ["metLevel"] = (int)p.MetLevel,
-            ["pokerus"] = (int)p.PokerusState,
+            ["pokerus"] = p is PK6 p6 ? (int)p6.PokerusState : (int)((PK5)p).PokerusState,
             ["ball"] = (int)p.Ball,
             ["nature"] = (int)p.Nature,
             ["shiny"] = p.IsShiny,
@@ -133,32 +136,47 @@ internal static class Program
         return o;
     }
 
-    private static JsonObject Dump(SAV5B2W2 s)
+    // Pension: S2/W2 zwei Plätze, ORAS zwei Pensionen à zwei Plätze (Reihenfolge wie unser Kern: Pension 1 Platz 1, 2, …)
+    private static IEnumerable<(IDaycareStorage store, IDaycareExperience exp, int slot)> DaycareSlots(SaveFile s)
+    {
+        if (s is SAV5B2W2 b)
+            for (int i = 0; i < 2; i++) yield return (b, b, i);
+        if (s is SAV6AO a)
+            for (int c = 0; c < a.DaycareCount; c++)
+                for (int i = 0; i < 2; i++) yield return (a[c], (IDaycareExperience)a[c], i);
+    }
+
+    private static PKM StoredMon(SaveFile s, ReadOnlyMemory<byte> data)
+        => s is SAV6AO ? new PK6(data.ToArray()) : new PK5(data.ToArray());
+
+    private static JsonObject Dump(SaveFile s)
     {
         var party = new JsonArray();
         for (int i = 0; i < s.PartyCount; i++)
-            party.Add(Mon((PK5)s.GetPartySlotAtIndex(i), true));
+            party.Add(Mon(s.GetPartySlotAtIndex(i), true));
         var boxes = new JsonArray();
+        var names = (IBoxDetailName)s;
+        var walls = (IBoxDetailWallpaper)s;
         for (int b = 0; b < s.BoxCount; b++)
         {
             var mons = new JsonArray();
             for (int sl = 0; sl < 30; sl++)
             {
-                var pk = (PK5)s.GetBoxSlotAtIndex(b, sl);
+                var pk = s.GetBoxSlotAtIndex(b, sl);
                 mons.Add(pk.Species == 0 ? null : Mon(pk, false));
             }
-            boxes.Add(new JsonObject { ["name"] = s.GetBoxName(b), ["wallpaper"] = s.GetBoxWallpaper(b), ["mons"] = mons });
+            boxes.Add(new JsonObject { ["name"] = names.GetBoxName(b), ["wallpaper"] = walls.GetBoxWallpaper(b), ["mons"] = mons });
         }
         var daycare = new JsonArray();
-        for (int i = 0; i < 2; i++)
+        foreach (var (store, exp, i) in DaycareSlots(s))
         {
-            if (!s.IsDaycareOccupied(i)) continue;
-            var pk = new PK5(s.GetDaycareSlot(i).ToArray());
-            daycare.Add(new JsonObject { ["mon"] = Mon(pk, false), ["gainedExp"] = s.GetDaycareEXP(i) });
+            if (!store.IsDaycareOccupied(i)) continue;
+            daycare.Add(new JsonObject { ["mon"] = Mon(StoredMon(s, store.GetDaycareSlot(i)), false), ["gainedExp"] = exp.GetDaycareEXP(i) });
         }
         return new JsonObject
         {
             ["format"] = "pkhex",
+            ["game"] = s is SAV6AO ? "oras" : "b2w2",
             ["version"] = (int)s.Version,
             ["checksumsValid"] = s.ChecksumsValid,
             ["trainer"] = new JsonObject
@@ -169,9 +187,9 @@ internal static class Program
                 ["gender"] = (int)s.Gender,
                 ["language"] = s.Language,
                 ["money"] = s.Money,
-                ["badgeBits"] = s.Misc.Badges,
+                ["badgeBits"] = s is SAV6AO a ? a.Badges : ((SAV5B2W2)s).Misc.Badges,
                 ["playTime"] = Arr(s.PlayedHours, s.PlayedMinutes, s.PlayedSeconds),
-                ["rival"] = s.RivalName,
+                ["rival"] = s is SAV5B2W2 bw ? bw.RivalName : "",
             },
             ["currentBox"] = s.CurrentBox,
             ["party"] = party,
@@ -192,7 +210,7 @@ internal static class Program
         return sb.ToString();
     }
 
-    private static int Location(Random r) => r.Next(6) switch
+    private static int Location5(Random r) => r.Next(6) switch
     {
         0 => 0,
         1 => r.Next(1, 154),
@@ -241,8 +259,8 @@ internal static class Program
         p.OriginalTrainerGender = (byte)r.Next(2);
         if (r.Next(3) == 0) { p.EggYear = (byte)r.Next(1, 100); p.EggMonth = (byte)r.Next(1, 13); p.EggDay = (byte)r.Next(1, 29); }
         if (r.Next(6) != 0) { p.MetYear = (byte)r.Next(1, 100); p.MetMonth = (byte)r.Next(1, 13); p.MetDay = (byte)r.Next(1, 29); }
-        p.EggLocation = (ushort)(r.Next(3) == 0 ? Location(r) : 0);
-        p.MetLocation = (ushort)Location(r);
+        p.EggLocation = (ushort)(r.Next(3) == 0 ? Location5(r) : 0);
+        p.MetLocation = (ushort)Location5(r);
         p.MetLevel = (byte)r.Next(0, 101);
         p.PokerusState = (byte)r.Next(256);
         p.Ball = (byte)r.Next(0, 26);
@@ -261,8 +279,14 @@ internal static class Program
         return p;
     }
 
-    private static void Randomize(SAV5B2W2 s, Random r)
+    private static void Randomize(SaveFile sav, Random r)
     {
+        if (sav is SAV6AO ao)
+        {
+            Randomize6(ao, r);
+            return;
+        }
+        var s = (SAV5B2W2)sav;
         s.OT = Name(r, 7);
         s.TID16 = (ushort)r.Next(65536);
         s.SID16 = (ushort)r.Next(65536);
@@ -297,6 +321,118 @@ internal static class Program
             if (!used) continue;
             RandomMon(r, true).WriteEncryptedDataParty(s.GetDaycareSlot(i).Span);
             s.SetDaycareEXP(i, (uint)r.Next(0, 100_000));
+        }
+    }
+
+    // --- Zufall Gen 6 (ORAS) ---
+
+    private static int Location6(Random r) => r.Next(6) switch
+    {
+        0 => 0,
+        1 => r.Next(1, 355),
+        2 => r.Next(30001, 30011),
+        3 => r.Next(40001, 40079),
+        4 => r.Next(60001, 60004),
+        _ => r.Next(65536),
+    };
+
+    private static readonly ushort[] FormSpecies6 = Enumerable.Range(1, 721)
+        .Where(s => PersonalTable.AO[s].FormCount > 1).Select(s => (ushort)s).ToArray();
+
+    private static PK6 RandomMon6(Random r, bool party)
+    {
+        var p = new PK6();
+        p.Species = (ushort)r.Next(1, 722);
+        if (r.Next(4) == 0)
+            p.Species = FormSpecies6[r.Next(FormSpecies6.Length)];
+        var pi = PersonalTable.AO[p.Species];
+        p.Form = (byte)(pi.FormCount > 1 && r.Next(2) == 0 ? r.Next(pi.FormCount) : 0);
+        p.EncryptionConstant = (uint)r.NextInt64(0, 1L << 32);
+        p.PID = (uint)r.NextInt64(0, 1L << 32);
+        p.TID16 = (ushort)r.Next(65536);
+        p.SID16 = (ushort)r.Next(65536);
+        if (r.Next(8) == 0) // Shiny erzwingen (Gen 6: XOR < 16)
+            p.PID = (uint)((((p.TID16 ^ p.SID16 ^ (int)(p.PID & 0xFFFF)) ^ r.Next(16)) << 16) | (int)(p.PID & 0xFFFF));
+        p.HeldItem = r.Next(0, 776);
+        p.EXP = (uint)r.Next(0, (int)Experience.GetEXP(100, pi.EXPGrowth) + 1);
+        p.OriginalTrainerFriendship = (byte)r.Next(256);
+        p.HandlingTrainerFriendship = (byte)r.Next(256);
+        p.CurrentHandler = (byte)r.Next(2);
+        p.Ability = r.Next(1, 192);
+        p.AbilityNumber = new[] { 1, 2, 4 }[r.Next(3)];
+        p.Language = r.Next(1, 9);
+        p.EV_HP = r.Next(256); p.EV_ATK = r.Next(256); p.EV_DEF = r.Next(256);
+        p.EV_SPE = r.Next(256); p.EV_SPA = r.Next(256); p.EV_SPD = r.Next(256);
+        p.IV_HP = r.Next(32); p.IV_ATK = r.Next(32); p.IV_DEF = r.Next(32);
+        p.IV_SPE = r.Next(32); p.IV_SPA = r.Next(32); p.IV_SPD = r.Next(32);
+        int Mv() => r.Next(4) == 0 ? 0 : r.Next(1, 622);
+        p.Move1 = (ushort)r.Next(1, 622); p.Move2 = (ushort)Mv(); p.Move3 = (ushort)Mv(); p.Move4 = (ushort)Mv();
+        p.Move1_PP = r.Next(65); p.Move2_PP = r.Next(65); p.Move3_PP = r.Next(65); p.Move4_PP = r.Next(65);
+        p.Move1_PPUps = r.Next(4); p.Move2_PPUps = r.Next(4); p.Move3_PPUps = r.Next(4); p.Move4_PPUps = r.Next(4);
+        p.FatefulEncounter = r.Next(5) == 0;
+        p.Gender = (byte)r.Next(3);
+        p.Nature = (Nature)r.Next(25);
+        p.Version = (GameVersion)new[] { 24, 25, 26, 27, 7, 8, 10, 11, 12, 20, 21, 22, 23 }[r.Next(13)];
+        p.Nickname = Name(r, 12);
+        p.OriginalTrainerName = Name(r, 12);
+        p.OriginalTrainerGender = (byte)r.Next(2);
+        if (r.Next(3) == 0) { p.EggYear = (byte)r.Next(1, 100); p.EggMonth = (byte)r.Next(1, 13); p.EggDay = (byte)r.Next(1, 29); }
+        if (r.Next(6) != 0) { p.MetYear = (byte)r.Next(1, 100); p.MetMonth = (byte)r.Next(1, 13); p.MetDay = (byte)r.Next(1, 29); }
+        p.EggLocation = (ushort)(r.Next(3) == 0 ? Location6(r) : 0);
+        p.MetLocation = (ushort)Location6(r);
+        p.MetLevel = (byte)r.Next(0, 101);
+        p.PokerusState = (byte)r.Next(256);
+        p.Ball = (byte)r.Next(0, 26);
+        p.IsNicknamed = r.Next(2) == 0;
+        p.IsEgg = r.Next(12) == 0;
+        if (party)
+        {
+            p.Stat_Level = (byte)r.Next(1, 101);
+            p.Stat_HPMax = r.Next(1, 1000);
+            p.Stat_HPCurrent = r.Next(0, p.Stat_HPMax + 1);
+            p.Stat_ATK = r.Next(1, 1000); p.Stat_DEF = r.Next(1, 1000); p.Stat_SPE = r.Next(1, 1000);
+            p.Stat_SPA = r.Next(1, 1000); p.Stat_SPD = r.Next(1, 1000);
+            p.Status_Condition = r.Next(4) == 0 ? r.Next(1, 256) : 0;
+        }
+        p.RefreshChecksum();
+        return p;
+    }
+
+    private static void Randomize6(SAV6AO s, Random r)
+    {
+        s.OT = Name(r, 12);
+        s.TID16 = (ushort)r.Next(65536);
+        s.SID16 = (ushort)r.Next(65536);
+        s.Gender = (byte)r.Next(2);
+        s.Money = (uint)r.Next(0, 10_000_000);
+        s.Badges = r.Next(256);
+        s.PlayedHours = r.Next(1000);
+        s.PlayedMinutes = r.Next(60);
+        s.PlayedSeconds = r.Next(60);
+        s.CurrentBox = r.Next(31);
+
+        var data = s.Data;
+        data[0x14200 + 6 * 260] = 6; // Team-Anzahl (PKHeX: Data[Party + 6 * SIZE_PARTY])
+        for (int i = 0; i < 6; i++)
+            RandomMon6(r, true).WriteEncryptedDataParty(data[s.GetPartyOffset(i)..]);
+        for (int b = 0; b < 31; b++)
+        {
+            s.SetBoxName(b, Name(r, 16));
+            s.SetBoxWallpaper(b, r.Next(24));
+            for (int sl = 0; sl < 30; sl++)
+            {
+                var at = data.Slice(s.GetBoxSlotOffset(b, sl), 232);
+                if (r.Next(3) == 0) at.Clear();
+                else RandomMon6(r, false).WriteEncryptedDataStored(at);
+            }
+        }
+        foreach (var (store, exp, i) in DaycareSlots(s))
+        {
+            bool used = r.Next(4) != 0;
+            store.SetDaycareOccupied(i, used);
+            if (!used) continue;
+            RandomMon6(r, false).WriteEncryptedDataStored(store.GetDaycareSlot(i).Span);
+            exp.SetDaycareEXP(i, (uint)r.Next(0, 100_000));
         }
     }
 }

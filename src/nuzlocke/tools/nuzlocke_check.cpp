@@ -44,6 +44,8 @@
 #include "nuzlocke/core/games.h"
 #include "nuzlocke/core/pokedex.h"
 #include "nuzlocke/core/ram3ds.h"
+#include "nuzlocke/core/game_oras.h"
+#include "nuzlocke/core/save_oras.h"
 #include "nuzlocke/core/hub_views.h"
 #include "nuzlocke/core/save_b2w2.h"
 #include "nuzlocke/core/locator.h"
@@ -389,8 +391,33 @@ static int checkSave(const GameData& data, const char* file, const char* offsetT
     const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     size_t general = 0, storage = 0;
     nlohmann::json checks;
-    std::vector<uint8_t> area;   // S2/W2: zusammengesetzter Spielstand-Bereich
-    if (data.generation >= 5)
+    std::vector<uint8_t> area;   // S2/W2: zusammengesetzter Spielstand-Bereich; ORAS: die Datei „main“
+    if (data.generation >= 6)
+    {
+        // Omega Rubin / Alpha Saphir: eine Kopie in Datei-Layout (save_oras.h); mit offset liegt sie dort am Stück
+        if (offsetText)
+        {
+            general = std::strtoul(offsetText, nullptr, 0);
+            if (general + oras::SAVE_SIZE > bytes.size())
+            {
+                std::cerr << "Offset zu groß\n";
+                return 2;
+            }
+            area.assign(bytes.begin() + long(general), bytes.begin() + long(general + oras::SAVE_SIZE));
+        }
+        else
+        {
+            auto f = checkSaveFileORAS(bytes.data(), bytes.size());
+            if (!f)
+            {
+                std::cerr << "Kein ORAS-Spielstand\n";
+                return 1;
+            }
+            checks = {{"valid", f->valid}, {"badBlocks", f->badBlocks}};
+            area = bytes;
+        }
+    }
+    else if (data.generation >= 5)
     {
         // Schwarz 2 / Weiß 2: ein Bereich statt General/Storage (save_b2w2.h); mit offset liegt er dort am Stück
         if (offsetText)
@@ -438,7 +465,8 @@ static int checkSave(const GameData& data, const char* file, const char* offsetT
         checks = {{"general", blocks->generalValid}, {"storage", blocks->storageValid}, {"fallback", blocks->fallback}};
     }
 
-    const SaveContents s = data.generation >= 5 ? readSaveB2W2(data, area.data())
+    const SaveContents s = data.generation >= 6   ? readSaveORAS(data, area.data())
+                         : data.generation >= 5 ? readSaveB2W2(data, area.data())
                                                 : readSaveBlocks(data, bytes.data() + general, bytes.data() + storage);
     const TrainerInfo& t = s.trainer;
     nlohmann::json out = {
@@ -3334,9 +3362,9 @@ static int checkGames(const GameData& data, const char* dump)
     for (const char* code : {"IRBD", "IRAD", "IPKD", "ADAD", "APAD", "", "CP", "XXXX"})
         none = none && moduleForCode(code) == nullptr;
     expect(none, "S/W, HG/SS, D/P, leer, Unsinn → (noch) kein Modul");
-    expect(moduleByKey("platinum") == &PT && moduleByKey("b2w2") == &B2W2 && !moduleByKey("black2")
-               && allModules().size() == 2,
-           "moduleByKey, allModules");
+    expect(moduleByKey("platinum") == &PT && moduleByKey("b2w2") == &B2W2 && moduleByKey("oras") == &orasModule()
+               && !moduleByKey("black2") && allModules().size() == 3,
+           "moduleByKey, allModules (Platin, S2/W2, ORAS)");
     expect(PT.starterMetLocation() == 16 && B2W2.starterMetLocation() == 117 && PT.mergesBattleParties()
                && !B2W2.mergesBattleParties() && PT.knowsBattleResult() && B2W2.knowsBattleResult(),
            "Starter-Ort, Kampf-Kopien, Kampfergebnis je Modul (S2/W2 seit Begegnungen Phase 2)");
@@ -3610,6 +3638,130 @@ static int checkB2w2(const GameData& all, const std::string& file)
     return fails ? 1 : 0;
 }
 
+// ORAS (Gen 6, ORAS Phase 3): Nicos Test-Spielstand „main“ (testspiel/oras/OR-nach-arena2-2026-12-11.main, 2 Orden,
+// 5:08) fest geprüft, dazu PK6-Verschlüsselung, Gen-6-Text, Modul-Erkennung, Formen. Feld für Feld gegen PKHeX prüft
+// tools/pokehub/check-save5.mjs (auch Zufalls-Spielstände).
+static int checkSave6(const GameData& data, const char* mainFile)
+{
+    int fails = 0;
+    auto expect = [&](bool ok, const std::string& what) {
+        std::cout << (ok ? "  ok      " : "  FEHLER  ") << what << "\n";
+        fails += !ok;
+    };
+    auto put16 = [](uint8_t* b, size_t o, uint32_t v) { b[o] = uint8_t(v); b[o + 1] = uint8_t(v >> 8); };
+
+    expect(data.generation == 6 && partyMonSize(data) == PK6_PARTY_SIZE && boxMonSize(data) == PK6_BOX_SIZE
+               && data.speciesCount() == 721 && data.types.size() == 18 && data.types[17].de == "Fee",
+           "Daten Gen 6: 721 Arten, 18 Typen (Fee), Team 260 / Box 232 Byte");
+    expect(data.moves.size() > 1 && data.moves[1].de == "Pfund" && data.species[700].de == "Feelinara",
+           "Namen wie in ORAS (Pfund, nicht das spätere „Klaps“), Feelinara");
+    expect(data.species[646].forms.size() == 2 && data.species[646].forms[0].de == "Weißes Kyurem"
+               && data.species[25].forms.size() == 6 && data.species[25].forms[5].key == "cosplay"
+               && data.species[6].forms.size() == 2 && data.species[6].forms[0].battleOnly,
+           "Formen in Spiel-Reihenfolge: Kyurem 1 = Weiß, Pikachu 6 = Cosplay, Glurak-Mega nur im Kampf");
+    const NamePair* home = data.metLocation(170);
+    const NamePair* trade = data.metLocation(30001);
+    expect(home && home->de == "Wurzelheim" && trade && trade->de == "Linktausch" && !data.metLocation(30000),
+           "Fangorte: 170 Wurzelheim, 30001 Linktausch, 30000 leer");
+
+    // Text: ♂/♀ im Privatbereich, Umlaut, Ende 0 (0xFFFF ist kein Ende, sondern Ersatzzeichen)
+    {
+        const uint16_t w[] = {'N', 0xE08E, 0x00E4, 0xE08F, 0, 'X'};
+        uint8_t b[sizeof w];
+        for (size_t i = 0; i < 6; i++) put16(b, i * 2, w[i]);
+        expect(decodeGen6String(b, sizeof b) == "N\u2642\u00E4\u2640" && decodePkString(data, b, 4) == "N\u2642",
+               "Gen-6-Text: ♂/♀ aus 0xE08E/0xE08F, ü/ä, Ende bei 0");
+    }
+
+    // Modul und Spiel an der Title-ID
+    {
+        const GameModule* or1 = moduleForCode("000400000011C400");
+        const GameModule* as1 = moduleForCode("000400000011c500");
+        const GameId id = identifyGame("000400000011C500");
+        expect(or1 && or1 == as1 && or1->key() == "oras" && or1->dataFile() == "oras-original.json"
+                   && or1->partyMonSize() == PK6_PARTY_SIZE && !moduleForCode("000400000011C600")
+                   && oras::titleCode(0x000400000011C400ULL) == "000400000011C400",
+               "Modul „oras“ für OR und AS (auch klein geschrieben), nicht für andere Title-IDs");
+        expect(id.key == "alphasapphire" && id.generation == 6 && id.dataFile == "oras-original.json"
+                   && identifyGame("CPUD").key == "platinum" && identifyGame("0004000000055D00").key == "x",
+               "identifyGame: Alpha Saphir, X; DS-Codes wie bisher");
+    }
+
+    std::vector<uint8_t> file = mainFile ? readFile(mainFile) : std::vector<uint8_t>();
+    const auto f = checkSaveFileORAS(file.data(), file.size());
+    expect(f && f->valid, std::string("Datei gültig (BEEF, alle 58 Block-CRCs): ") + (mainFile ? mainFile : "(keine)"));
+    if (!f)
+        return 1;
+    {
+        std::vector<uint8_t> broken = file;
+        broken[oras::PARTY + 0x30] ^= 1;
+        const auto g = checkSaveFileORAS(broken.data(), broken.size());
+        expect(g && !g->valid && g->badBlocks == std::vector<int>{18}, "Ein Byte im Team geändert → Block 18 kaputt");
+        expect(!checkSaveFileORAS(file.data(), file.size() - 1), "Falsche Größe → kein ORAS-Spielstand");
+    }
+
+    const SaveContents s = readSaveORAS(data, file.data());
+    const TrainerInfo& t = s.trainer;
+    expect(s.game == "oras" && t.name == "Stelltgeein" && t.tid == 14006 && t.sid == 53701 && t.gender == 0
+               && t.language == 5 && file[oras::TRAINER_GAME] == oras::VERSION_OR,
+           "Trainer Stelltgeein 14006/53701, Deutsch, Omega Rubin");
+    expect(t.playTime.hours == 5 && t.playTime.minutes == 8 && t.playTime.seconds == 26 && t.money == 6202
+               && t.badgeCount == 2 && t.badges[0] && t.badges[1],
+           "Spielzeit 5:08:26, 6202 Geld, 2 Orden");
+    std::vector<int> species, levels;
+    for (const Pokemon& m : s.party)
+    {
+        species.push_back(m.species);
+        levels.push_back(m.level);
+    }
+    expect(species == std::vector<int>{471, 60, 241, 597, 145, 681} && levels == std::vector<int>{14, 13, 14, 15, 17, 14},
+           "Team: Glaziola 14, Quapsel 13, Miltank 14, Kastadur 15, Zapdos „Patzer“ 17, Durengard 14");
+    if (s.party.size() == 6)
+    {
+        const Pokemon& g = s.party[0];
+        const NamePair* met = data.metLocation(g.metLocation);
+        expect(g.key() == "babf624e-14006-53701" && g.nickname == "Glaziola" && !g.nicknamed && g.hp == 20
+                   && g.stats[0] == 45 && g.ball == 4 && g.metLevel == 10 && met && met->de == "Faustauhaven"
+                   && g.metDate.year == 2026 && g.metDate.month == 11 && g.metDate.day == 16 && g.version == 27,
+               "Glaziola: Schlüssel, KP 20/45 (wie Nicos Bild), Pokéball, Faustauhaven Lv. 10, 16.11.2026");
+        const Pokemon& z = s.party[4];
+        expect(z.nickname == "Patzer" && z.nicknamed && z.metLocation == orasModule().starterMetLocation()
+                   && z.metLevel == 5 && !z.eggLocation,
+               "Starter (gewürfelt Zapdos „Patzer“): Route 101, Lv. 5 = starterMetLocation");
+
+        // PK6-Verschlüsselung: zurück verschlüsseln ergibt genau die Bytes der Datei
+        uint8_t dec[PK6_PARTY_SIZE], enc[PK6_PARTY_SIZE];
+        const uint8_t* raw = file.data() + oras::PARTY;
+        expect(decodePk6(raw, PK6_PARTY_SIZE, dec) == Pk4Status::Ok, "Team 1: entschlüsselt, Prüfsumme stimmt");
+        encryptPk6(dec, PK6_PARTY_SIZE, enc);
+        expect(std::memcmp(enc, raw, PK6_PARTY_SIZE) == 0, "Team 1: wieder verschlüsselt = Datei (260 Byte)");
+        // Zwischenstände im RAM (offen gelesen) klärt Phase 4 an Nicos Dumps – hier nur leer und kaputt
+        uint8_t zero[PK6_PARTY_SIZE] = {}, bad[PK6_PARTY_SIZE];
+        std::memcpy(bad, raw, PK6_PARTY_SIZE);
+        bad[0x40] ^= 0x55;
+        expect(decodePk6(zero, PK6_PARTY_SIZE, enc) == Pk4Status::Empty
+                   && decodePk6(bad, PK6_PARTY_SIZE, enc) == Pk4Status::BadChecksum,
+               "Leerer Platz → leer, ein Byte geändert → Prüfsumme falsch");
+        std::vector<uint8_t> copy(file);
+        orasModule().putPartyMon(dec, 2, copy);
+        const SaveContents s2 = readSaveORAS(data, copy.data());
+        expect(s2.party.size() == 6 && s2.party[2].key() == g.key(), "putPartyMon: Glaziola an Platz 3 eingesetzt");
+    }
+    std::vector<std::string> boxed;
+    for (size_t b = 0; b < s.boxes.size(); b++)
+        for (size_t sl = 0; sl < s.boxes[b].mons.size(); sl++)
+            if (s.boxes[b].mons[sl])
+                boxed.push_back(std::to_string(b + 1) + "/" + std::to_string(sl + 1) + ":" + std::to_string(s.boxes[b].mons[sl]->species));
+    std::string boxText;
+    for (const std::string& b : boxed) boxText += b + " ";
+    expect(s.boxes.size() == 31 && boxText == "1/1:122 1/13:466 1/14:294 2/1:8 3/1:421 " && s.boxes[1].name == "Box 2"
+               && s.currentBox == 0 && s.daycare.empty() && s.badSlots.empty(),
+           "31 Boxen, 5 Pokémon (Pantimos, Elevoltek, Krakeelo, Schillok, Kinoso), Pension leer (" + boxText + ")");
+
+    std::cout << (fails ? std::to_string(fails) + " FEHLER\n" : "Alles ok\n");
+    return fails ? 1 : 0;
+}
+
 // 3DS-RAM-Dump (Azahar-Fork, ram3ds.h) ansehen: Bereichsliste, optional suchen – Text (UTF-16 wie in Gen-6-Spielständen)
 // oder mit 0x… ein u32-Wert (z. B. Zeiger auf eine Adresse). Braucht keine Spieldaten:
 //   nuzlocke_check dump3ds <datei.ram3ds> [text | 0xWERT]
@@ -3759,6 +3911,8 @@ int main(int argc, char** argv)
         return checkRom5(*data, argv[3], argv[4]);
     if (what == "save5-test")
         return checkSave5(*data, argc >= 4 ? argv[3] : nullptr);
+    if (what == "save6-test")
+        return checkSave6(*data, argc >= 4 ? argv[3] : nullptr);
     if (what == "kampf5-test" && argc >= 4)
         return checkKampf5(*data, argv[3]);
     if (what == "live5-test" && argc >= 4)

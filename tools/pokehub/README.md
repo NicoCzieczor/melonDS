@@ -91,10 +91,34 @@ Gegenproben im Skript: deutsche Pokémon-Namen pokebw2 ↔ ROM, Basiswerte/Typen
 PokeAPI. Danach `build/nuzlocke_check.exe src/nuzlocke/data/b2w2-original.json b2w2-test`. Eine Edition einzeln
 ansehen: `nuzlocke_check "src/nuzlocke/data/b2w2-original.json#white2" view speciesDetail '{"id":572,"form":-1}'`.
 
-## `check-save5.mjs` + `pkhex-dump/` – S2/W2-Spielstand gegen PKHeX prüfen
+## `gen-data-oras.mjs` – Originaldaten Omega Rubin / Alpha Saphir erzeugen
 
-Der Hub kann kein Gen 5, deshalb ist die Referenz PKHeX selbst: `pkhex-dump/` ist ein kleines C#-Programm mit dem
-NuGet-Paket PKHeX.Core (GPL-3.0 wie wir). Es liest eine Schwarz-2-/Weiß-2-.sav und schreibt dieselben Felder als JSON
+Erzeugt `src/nuzlocke/data/oras-original.json` (eine Datei für beide Editionen). Es gibt keinen ORAS-Decomp, deshalb:
+**PKHeX** (`personal_ao` für Basiswerte, Typen, Fähigkeiten, Wachstum, Formen-Werte; `evos_g6.pkl` für Entwicklungen),
+**Hub `SaveViewer/data-oras.js`** für alle Namen wie im Spiel (aus einer ORAS-ROM gezogen – PKHeX hat die Namen der
+neuesten Spiele, z. B. „Klaps“ statt „Pfund“) und Formnamen, **PokeAPI-CSV** für Schlüssel, Attacken-Werte (Änderungen
+nach ORAS über `move_changelog` zurückgedreht) und Formen-Schlüssel, **Hub `DamageCalc/mechanics.js`** für die
+Typentabelle, `pt-original.json` für EP-Tabellen. Bisher nur, was Kern und Run brauchen (keine Learnsets, wilden
+Pokémon, Zonen, Level-Caps, Story-Kämpfe).
+
+```bash
+cd /c/dev/pokehub/cache/pokeapi
+for f in move_changelog items item_game_indices pokemon_forms; do
+  curl -sfL -o $f.csv "https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/$f.csv"
+done
+cd /c/dev/pokehub/melonDS
+node tools/pokehub/gen-data-oras.mjs --pkhex ../cache/pkhex --pokeapi ../cache/pokeapi --hub /c/Users/Cziec/Dateien/PokemonHub-PWA
+```
+
+Der PKHeX-Klon braucht keinen Checkout (Dateien per `git show HEAD:…`). Gegenproben im Skript: Basiswerte gegen Hub
+(müssen 0 Abweichungen haben), Namen/Werte/Entwicklungen gegen S2/W2 (bekannte Gen-6-Änderungen), Formen-Reihenfolge
+gegen den Hub. Danach `build/nuzlocke_check.exe src/nuzlocke/data/oras-original.json save6-test
+../testspiel/oras/OR-nach-arena2-2026-12-11.main`.
+
+## `check-save5.mjs` + `pkhex-dump/` – S2/W2- und ORAS-Spielstand gegen PKHeX prüfen
+
+Referenz ist PKHeX selbst: `pkhex-dump/` ist ein kleines C#-Programm mit dem NuGet-Paket PKHeX.Core (GPL-3.0 wie
+wir). Es liest eine Schwarz-2-/Weiß-2-.sav oder eine ORAS-„main“ (Gen 6, ORAS Phase 3) und schreibt dieselben Felder als JSON
 wie `nuzlocke_check … sav`; `check-save5.mjs` vergleicht beides Feld für Feld (Trainer, Team, 24 Boxen, Boxnamen,
 Pension). Mit `--random N` füllt PKHeX die Vorlage mit Zufalls-Pokémon (alle Felder, Formen, Eier, Shinys, Namen mit
 ♂/♀ und Umlauten), speichert mit gültigen Prüfsummen und liest neu – unser Kern liest dieselbe Datei.
@@ -113,6 +137,8 @@ nach `C:/dev/pokehub/cache/pkhex-dump-bin`, andere Orte über `DOTNET=…` und `
 ```bash
 node tools/pokehub/check-save5.mjs ../testspiel/w2/W2-Run-main.sav
 node tools/pokehub/check-save5.mjs --random 20 ../testspiel/w2/W2-Run-main.sav
+node tools/pokehub/check-save5.mjs ../testspiel/oras/OR-nach-arena2-2026-12-11.main
+node tools/pokehub/check-save5.mjs --random 20 ../testspiel/oras/OR-nach-arena2-2026-12-11.main
 ```
 
 Dazu der Unit-Test ohne PKHeX (Blockwahl Haupt-/Sicherungskopie, kaputte Blöcke, Texte, Verschlüsseln 220 Byte):
