@@ -922,20 +922,14 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 15.12.2026 – S2/W2 Phase 8 von 8 (Android), Teil 3 von 4 gebaut, wartet auf Nicos Test** (nicht
-  committet; Teil 1 ✓ `55cb6164`, Teil 2 ✓ `d06c1395`, beide Android, kein Release). Teile: **1** ✓ Android lädt S2/W2 ·
-  **2** ✓ Seiten auf Gen 5 (Fangrate `conditions`/`dexSteps`, Schaden `atkStat`/`defStat`, Begegnungen-Hinweis) ·
-  **3** Duo mit S2/W2: `duo_state` Artgrenze 649/Box 23 (`MAX_SPECIES`/`MAX_BOX`), `duo::sameGame` (Side::game,
-  „b2w2“ für S2 und W2) → verschiedene Spiele = `computeLinks` leer, `duoLinks` null, `duoPage.mismatch` = Hinweis,
-  Partner-Sperren ignoriert; `duoStarter` über `GameModule::starterMetLocation`; Duo-Tick mit den Daten des geladenen
-  Spiels (Windows `PokeHubDuo::tick`, Android `duoTick`); Hinweis in `DuoPage.qml`/`DuoPage.kt`; `duo_pipe` liest
-  S2/W2-.sav, `duo-partner.mjs --data <datei#edition>`. Dazu **Startbild Android** (Nico): Spielkarte auf dunklem Blau
-  statt Melone (`gen-icon.mjs` → `drawable-xxhdpi/pokehub_splash.png` + `values/pokehub_splash.xml`, `styles.xml`
-  SplashTheme). Geprüft: `save5-test` +3 (Seite mit Galapaflos 564 übersteht JSON, 4 Paare, Platin-Partner → Hinweis),
-  alle Kern-Tests ok, NDK-clang ok, echt gegen Supabase (2× `duo-partner` W2 → 4 Paare), AVD (W2 ↔ Platin-Partner →
-  Hinweis), Windows-Fotos (`duo-preview` W2: Paare; Partner Platin: Hinweis). **4** Release 0.9.0 + Text für den Freund.
+- **Stand 15.12.2026 – S2/W2 Phase 8 von 8 (Android), Teil 4 von 4: Release 0.9.0 ist draußen** (`f509e7f6`, CI grün,
+  APK am Release; echte App 0.8.0 im AVD zeigt den Update-Dialog mit dem deutschen Text).
+  Teile 1–3 von Nico getestet (Details Archiv B). Offen: Nico prüft das Update im AVD (Vorlage Testanleitung 6h im
+  Archiv D) und schickt dem Freund den Text. Danach ist **S2/W2 fertig** (Phasen 1–8); als Nächstes mit Nico klären:
+  Begegnungen/genaue Story-Marker S2/W2 (unten „Später“), 7f/6i mit dem Freund, ORAS (3DS) oder Ideen aus Phase 8.
   **Android:** ROM-Wechsel geht über „Exit“ = neue Activity = neuer `PokeHubController` → offene Seiten sind danach
   weg. Im AVD liegen `W2-Run.nds/.sav` in `Download/PokeHub`; AVD-Duo-Session K9THKC (Partner „Nico“).
+  Duo: Paare nur im selben Spiel (10). Startbild Android: `gen-icon.mjs` (wie das Symbol).
 - **Level-Caps = Höchstlevel im Spiel** (Nico 14.12.2026: „Der Hub nimmt Daten nicht direkt aus dem Spiel, nimm
   das, was tatsächlich im Spiel so ist“): Generator ersetzt Hub-Werte durch das Ass-Level aus pokebw2 und meldet es
   (Top Vier S2/W2 56 → 58). Hub bleibt unverändert. Platin: Hub = Spiel, nichts ersetzt.
@@ -944,10 +938,10 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
 - **Offen nebenbei:** 7f Duo-Abnahme mit dem Freund (beide Apps, echte Spielstände) und 6i Abnahme beim Freund –
   warten auf den Freund. Anleitungen für ihn als **Text zum Reinkopieren** (Messenger, `*fett*`), keine Webseite.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = `NicoCzieczor/melonDS-android`, `upstream` =
-  rafaelvcaetano), `master` = `c369007c` (Kern-Kopie Phase 7). Letztes Release **0.8.4** (`674a284a`). Ältere Hashes: `git log`.
+  rafaelvcaetano), `master` = `f509e7f6`. Letztes Release **0.9.0** (`f509e7f6`, S2/W2). Ältere Hashes: `git log`.
   Jeder Push auf `master` baut die APK (≈ 13 min); neue `versionName` → neues Release (7). Config `core.safecrlf=false`.
 - **Git Desktop:** `C:\dev\pokehub\melonDS` (`origin` = `NicoCzieczor/melonDS`, `upstream` = melonDS-emu), `master` =
-  `41fcfe1f` (S2/W2 Phase 7). **Commit + Push ohne Rückfrage** (2, außer Zerstörerischem). Hub (`PokemonHub-PWA`) nie ändern.
+  `2e75b563` (S2/W2 Phase 8 Teil 3). **Commit + Push ohne Rückfrage** (2, außer Zerstörerischem). Hub (`PokemonHub-PWA`) nie ändern.
 - **Wichtig zum Testen:**
   - Testspiel und Nicos echter Platin-Run haben **denselben Trainer** (Nico, 13706/52857) → dieselbe Run-Datei. Nico
     testet mit `scripts\start-pokehub-test.cmd` (APPDATA = `local/appdata`), ich mit `SHOT_APPDATA=<scratchpad>`.
@@ -971,7 +965,7 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
   `romData(emu, original)` Platin + S2/W2), `PokeHubNet` (Bild-Cache), `PokeHubDuo` (Qt WebSockets). QML-Seiten: Home, Team (+ Boxen,
   Schublade), Run, Verlauf, Begegnungen, Duo, Pokédex, Pokémon, Typen, Fangrate, Schaden. Runs in
   `%APPDATA%\PokeHubEmu\runs\<Name>-<TID>-<SID>.json` + `.events.jsonl` (andere Spiele mit Präfix, z. B. `b2w2-…`).
-- **Android** (0.8.4): `app/src/main/cpp/pokehub/PokeHubAndroid.cpp` + `PokeHubJNI.cpp`, Kotlin
+- **Android** (0.9.0): `app/src/main/cpp/pokehub/PokeHubAndroid.cpp` + `PokeHubJNI.cpp`, Kotlin
   `me.magnum.melonds.pokehub` (`PokeHubNative`, `DuoNative`, `DuoTransport`, `ui/`). PokéHub = Vollbild über dem Spiel
   (`PokeHubOverlay`), geöffnet per Pokéball-Taste (`Input.POKEHUB`, auf Controller legbar). Seiten 1:1 nach den
   QML-Seiten. Daten aus der ROM mit Schalter (Platin, S2/W2). In-App-Update über `releases/latest` (7). S2/W2 seit
@@ -1136,7 +1130,7 @@ eintragen, das Ergebnis kurz im Fachabschnitt (8.x).
   5. **Live** ✓ (14.12., getestet) – S2/W2-Modul im Locator: Team/Boxen live, Fänge, Tode, Verlauf
   6. **Run-Seite** ✓ (14.12., getestet) – Orden, Level-Caps, Story-Kämpfe über Orden + Liga-Flags
   7. **ROM-Daten** ✓ (15.12., getestet) – Random-ROM lesen (Fundorte, Entwicklungen …), Schalter Original | Aus dem Spiel
-  8. **Android** – Teil 1 Daten/Modul/Bilder, Teil 2 Seiten Gen 5, Teil 3 Duo mit S2/W2, Teil 4 Release 0.9.0,
+  8. **Android** ✓ (15.12., Release 0.9.0) – Teil 1 Daten/Modul/Bilder, Teil 2 Seiten Gen 5, Teil 3 Duo mit S2/W2, Teil 4 Release 0.9.0,
      danach Abnahme beim Freund
   Danach (nicht mitgezählt): Begegnungen/Kampf-Erkennung, genaue Story-Marker.
 - **3DS / Azahar (Nicos Frage 13.12.2026, nur Einschätzung, nicht geplant):** machbar. Kern + Seiten wiederverwendbar;

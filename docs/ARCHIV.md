@@ -43,6 +43,18 @@
 
 ## B. Übergabe-Einträge (alter Abschnitt 15 „Kurz“, neueste oben)
 
+**S2/W2 Phase 8 von 8 – Android (15.12.2026, Teile 1–3 von Nico getestet, Release 0.9.0 `f509e7f6`):**
+**Teil 1** (Android `55cb6164`): Kotlin gibt alle `*-original.json` an den Kern (`addDataFile`), `PokeHubAndroid.cpp`
+lädt je Datei + Edition bei Bedarf (`originalData`, Platin immer „platinum“), S2/W2-Modul frei, ROM-Daten für jedes
+Spiel mit `romDataSummary`, `data.spriteBase/generation/speciesCount` im Live-JSON, Bilder aus dem Kern (`spriteUrl`
+`@Composable`). **Teil 2** (`d06c1395`): Fangrate-Schalter aus `conditions` (Map `flags`) + `dexSteps`, Schaden nach
+`atkStat`/`defStat` (Schmarotzer `stageFoeAtk`), `moveNote`, Anpassen bei Datenwechsel, Begegnungen ohne Ortsliste →
+Hinweis. **Teil 3** (Desktop `2e75b563`, Android `9d426fd0`): `duo_state` Arten bis 649/Box 23, `duo::sameGame` →
+verschiedene Spiele = keine Paare/kein Soul-Link-Tod/keine Partner-Sperren + `duoPage.mismatch`-Hinweis (QML + Kotlin),
+`duoStarter` je Spiel, Duo-Tick mit den Daten des geladenen Spiels (Windows + Android), `duo_pipe` liest S2/W2-.sav
+(`duo-partner.mjs --data`), Startbild Android (`gen-icon.mjs` → `pokehub_splash.png`, Hintergrund `#161b3f`).
+Geprüft: `save5-test` +3, alle Kern-Tests, NDK-clang, echt gegen Supabase (2 W2-Testpartner → 4 Paare), AVD, Fotos.
+
 **S2/W2 Phase 7 von 8 – ROM-Daten (15.12.2026, getestet, committet `41fcfe1f` + gepusht, Kern-Kopie Android
 `c369007c`, kein Release):** `rom_data` liest S2/W2 (`a/0/1/6` Personal 76 Byte + Formen ab `formFile`,
 `a/0/1/8` Level-Attacken, `a/0/1/9` Entwicklungen – Gen-5-Nummern = PKHeX `EvolutionType` 0–27, `a/0/2/1` Attacken
