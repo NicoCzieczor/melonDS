@@ -8,6 +8,7 @@
 //       tabelle, CRC der Daten ab Objekt +4/+8, Vergleich mit einer Datei „main“)
 //   nuzlocke_check <oras.json> scan6 <dump> diff16 <dump2> A B  → u16 hier A, im zweiten Dump B (z. B. KP)
 //   nuzlocke_check <oras.json> scan6 <dump> pt <dump2> H        → laufende Spielzeit (Stunden H) in beiden Dumps
+//   nuzlocke_check <oras.json> scan6 <dump> live                → so sieht das ORAS-Modul den Dump (Team, Kampf)
 
 #include <algorithm>
 #include <cstdio>
@@ -18,6 +19,8 @@
 #include <vector>
 
 #include "nuzlocke/core/game_data.h"
+#include "nuzlocke/core/game_oras.h"
+#include "nuzlocke/core/locator.h"
 #include "nuzlocke/core/pk4.h"
 #include "nuzlocke/core/ram3ds.h"
 #include "nuzlocke/core/save_block.h"
@@ -105,6 +108,58 @@ int scanRam6(const GameData& data, const char* file, int argc, char** argv)
                 std::cout << hexs(r.base + uint32_t(o)) << " " << ram3ds::stateName(r.state) << "\n";
             }
         std::cout << hits << " Treffer\n";
+        return 0;
+    }
+
+    if (mode == "live")
+    {
+        // So sieht das ORAS-Modul den Dump: Spielstand, GameData, Live-Team, Kampf (BattleSetup, BattleMons)
+        const std::vector<uint8_t> heap = ram3ds::heapImage(dump);
+        const uint8_t* r = heap.data();
+        const size_t n = heap.size();
+        const GameModule& M = orasModule();
+        auto nameOf = [&](int s) { return s > 0 && s <= data.speciesCount() ? data.species[size_t(s)].de : std::string("?"); };
+        const auto save = oras::findSave(r, n);
+        const auto gd = save ? oras::findGameData(r, n, *save) : std::nullopt;
+        std::cout << "SaveData " << (save ? hexs(oras::RAM_BASE + uint32_t(save->saveData)) : "-") << ", GameData "
+                  << (gd ? hexs(oras::RAM_BASE + uint32_t(*gd)) : "-");
+        if (gd)
+        {
+            const auto t = oras::gameDataPlayTime(r, n, *gd);
+            char b[64];
+            std::snprintf(b, sizeof b, ", Spielzeit %d:%02d:%02d, Zone %d", t ? t->hours : -1, t ? t->minutes : 0,
+                          t ? t->seconds : 0, oras::gameDataZone(r, n, *gd));
+            std::cout << b;
+        }
+        std::cout << "\n";
+        for (const PartyCopy& p : M.findParties(r, n))
+        {
+            std::cout << "Team " << hexs(oras::RAM_BASE + uint32_t(p.offset)) << " (" << p.count << "):";
+            for (int i = 0; i < p.count; i++)
+            {
+                // dec ist schon entschlüsselt und sortiert – readPokemon will die Form wie im Spielstand
+                uint8_t enc[PK6_PARTY_SIZE];
+                encryptPk6(p.mons[size_t(i)].dec.data(), PK6_PARTY_SIZE, enc);
+                const auto m = p.mons[size_t(i)].valid ? readPokemon(data, enc, PK6_PARTY_SIZE) : std::nullopt;
+                std::cout << (m ? " " + nameOf(m->species) + " Lv" + std::to_string(m->level) + " "
+                                      + std::to_string(m->hp) + "/" + std::to_string(m->stats[0])
+                                : std::string(" (ungültig)"));
+            }
+            std::cout << "\n";
+        }
+        if (save)
+            if (auto bs = oras::findBattleSetup(r, n, *save))
+            {
+                std::cout << "BattleSetup " << hexs(oras::RAM_BASE + uint32_t(bs->offset)) << "\n";
+                for (const BattleMonStats& b : oras::findBattleMons(r, n))
+                {
+                    char line[96];
+                    std::snprintf(line, sizeof line, "  BattleMon %llx-%u-%u: Lv%d KP %d/%d",
+                                  (unsigned long long)(b.key >> 32), unsigned((b.key >> 16) & 0xFFFF),
+                                  unsigned(b.key & 0xFFFF), b.level, b.hp, b.maxHp);
+                    std::cout << line << "\n";
+                }
+            }
         return 0;
     }
 
