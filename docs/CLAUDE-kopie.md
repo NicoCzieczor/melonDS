@@ -571,7 +571,11 @@ außer Nico will es ausdrücklich.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 16.12.2026: ORAS – Phase 7 von 10 (Duo Windows + Feinschliff + OpenGL-Fixes) komplett fertig & gepusht; nächster Schritt: Phase 8 von 10 (Android-App für ORAS → Meilenstein: Run kann starten).**
+- **Stand 16.12.2026: ORAS – Phase 8 von 10 (Android-App für ORAS) komplett fertig & gepusht (`d88a21902`) → Meilenstein: ORAS-Run kann starten! Nächster Schritt: Phase 9 von 10 (Run-Seite: Orden, Level-Caps, Bosse).**
+  - Phase 8 Teil 4 (`d88a21902`): adaptives 3DS-Spielkarten-Icon (`pokehub3ds_launcher_*` + `ic_launcher.xml`, 3DS-Nase + Rubin-Gold-Saphir-Verlauf), feste Version `pokehubVersion = "0.1.0"` + `-PpokehubArm64Only=true` für schnelle/schlanke arm64-Release-APKs, In-App-Updater (`PokeHubUpdater.kt` in `MainActivity`, prüft `NicoCzieczor/azahar` `releases/latest` per OkHttp + DownloadManager + PackageInstaller), eigene Release-CI (`.github/workflows/pokehub-android.yml` mit gleichen Secrets `MELONDS_KEYSTORE` / `MELONDS_KEYSTORE_PASSWORD` wie `melonDS-android`, `.github/pokehub-release.md`; Upstream-Workflows entfernt).
+  - Phase 8 Teil 3 (`d173cd741`): `RoutesPage` + `EncounterBadge` (66 ORAS-Routen, Horden), `DuoTransport` (OkHttp HTTP + Phoenix-WS, Lebenszyklus in `EmulationActivity`), `DuoPage` & `DuoLinks` direkt mit Phase-7-Feinschliff (eigenes Team standardmäßig eingeklappt, Variante-A-Schublade mit HOME-Sprite, Live-KP neben Typen, Fähigkeit/Item/Wesen+Wirkung, 4 Attacken). Live Windows ↔ Android AVD von Nico erfolgreich getestet (doppelter Link im Test nur, weil beide denselben Klon-Spielstand „Stelltgeein“ geladen hatten).
+  - Phase 8 Teil 2 (`5bb558c4f`): Jetpack Compose (Material 2) + Coil-Compose + OkHttp in Azahar-Android aktiviert, Vollbild-Overlay (`ComposeView`) in `EmulationFragment` (Spiel läuft weiter, Zurück-Geste schließt erst PokéHub), Pokéball-Taste im `InputOverlay` (`buttonToggle17`, verschiebbar) + Menüeintrag oben im In-Game-Menü, Gen-6-Fee-Farbe/-Icon, `MonSprite` für HOME-Renderbilder mit ORAS-Rückfall, Startseite (blendet unfertige Seiten aus), `TeamPage` & `HistoryPage`. Auf AVD von Nico abgenommen.
+  - Phase 8 Teil 1 (`713fc1d22`): `PokeHubAndroid3ds` + `PokeHubJNI` (33 JNI-Symbole, direkt in `citra-android`), `pokehub3ds::install(system)` in `native.cpp` (`RunCitra`), `oras-original.json` als Asset, `PokeHubNative`/`DuoNative`, `-Wno-deprecated-declarations` für `nuzlocke_core` in Azahars `src/CMakeLists.txt`. Auf AVD (Pixel 8, Software-Grafik) getestet: `oras-original.json` in 43–63 ms geladen, 13,9-MB-Heap-Kopie 2,7 ms Schnitt, Spielstand `0x08C6A9A8` (Team 6) live gefunden, Run-Datei angelegt.
   - Phase 7 + Feinschliff: `PokeHubDuo` über `PokeHubHost.h` von melonDS entkoppelt, in `AzaharHost::duo()` angebunden (`UserDir/pokehub/duo.json`, `Qt6::WebSockets` + `Qt6WebSockets.dll`, `duo: true`), `duo_state` auf Gen-6-Grenzen (`MAX_SPECIES=721`, `MAX_BOX=30`, `MAX_MONS=1200`) und optionale Team-Details (`nat`/`ab`/`item`/`mv`/`pp`/`ppUp`) erweitert, `hub_views` liefert `natureEffect` (`+Vert. −Sp.Ang.` / `Neutral`) + Moveset-Kategorie, `DuoPage.qml` klappt eigenes Team standardmäßig ein und zeigt beim Tippen auf eine Team-Kachel oben Details + Live-KP neben den Typen + Wesen-Wirkung + Attacken und darunter Soul-Link-Aktionen (Variante A, von Nico abgenommen). `duo-partner.mjs --demo` erzeugt ein eigenes Hoenn-Team statt Klon.
   - OpenGL-Fixes in Azahar (`bea461bf9`): (1) `gl_shader_manager.cpp` kompiliert Disk-Shader-Cache auf `_WIN32` single-threaded (behebt dauerhaft NVIDIA-Schwarzbild); (2) `pokehub3ds_qt.cpp` setzt `QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL)` (von 7–14 FPS / 417 ms Hängern auf 144 Hz / 0 Hänger).
   - Hinweis für Phase 8 (Android-App): Beim Bau der Compose-`DuoPage.kt` in Azahar-Android direkt das eingeklappte eigene Team und die Moveset-Schublade (Variante A, Live-KP neben Typen, Wesen-Wirkung) übernehmen.
@@ -588,9 +592,9 @@ außer Nico will es ausdrücklich.
 - **Offen nebenbei:** Windows-Live-Test der Begegnungen-Seite S2/W2 (Nico: „wird schon passen“). Nicos Test-Run
   (`local/appdata`) hat 7 Begegnungen auf Route 20.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = Nicos Fork, `upstream` = rafaelvcaetano), `master` =
-  `70b96870`. Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
+  `94992257`. Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
 - **Git Desktop:** `C:\dev\pokehub\melonDS` (`origin` = Nicos Fork, `upstream` = melonDS-emu), `master` =
-  `3b16303e` (ORAS Phase 7 fertig). Azahar `master` = `bea461bf9`. Hub (`PokemonHub-PWA`) nie ändern.
+  `1ee265ca` (ORAS Phase 7 + Duo-Feinschliff fertig). Azahar `master` = `d88a21902` (Phase 8 komplett, Release-CI `0.1.0`). Hub (`PokemonHub-PWA`) nie ändern.
 - **Testen:** Auf dem Titelbild legt die App keinen Run an (Spielzeit steht) → Fotos mit `shot.sh` schreiben nie in
   Nicos Runs. Run-Ordner ohne `APPDATA` (Start aus MSYS2) → `%USERPROFILE%\AppData\Roaming`. Live-Daten (Team, Kampf)
   kann nur Nico testen (ich habe keinen Controller); Aussehen prüfe ich per Foto mit Vorschau-Haken
@@ -749,8 +753,7 @@ außer Nico will es ausdrücklich.
   (Windows; Nico macht Dumps) · 3 Gen 6 im Kern ✓ (PK6, .main gegen PKHeX, `GameModule`, Daten nur fürs Nötige: Namen,
   Orte, Familien) · 4 RAM-Forschung/Locator ✓ (einmal suchen, dann nur Spielstand lesen; Live-Team, Spielzeit, Ort,
   Kampf mit Gegner/Ergebnis/KP) · 5 Windows live ✓ (PokéHub-Fenster: Team & Boxen, Verlauf, Fang/Tod) ·
-  6 Begegnungen ✓ (ORAS-Ortsliste, Horden, Angel-Fix) · 7 Duo ✓ (Windows, `duo-partner.mjs` + OpenGL-Fixes) · 8 Android-App (Kern + Compose-Seiten Team/Verlauf/Begegnungen/Duo, eigene CI,
-  Release + In-App-Update) → **Meilenstein: Run kann starten** · 9 Run-Seite (Orden, Level-Caps, Bosse) ·
+  6 Begegnungen ✓ (ORAS-Ortsliste, Horden, Angel-Fix) · 7 Duo ✓ (Windows, `duo-partner.mjs` + OpenGL-Fixes) · 8 Android-App ✓ (Kern + Compose-Seiten Team/Verlauf/Begegnungen/Duo inkl. Phase-7-Feinschliff, 3DS-Icon, In-App-Update, Release-CI `0.1.0`) → **Meilenstein: Run kann starten** · 9 Run-Seite (Orden, Level-Caps, Bosse) ·
   10 Nachschlagen (Pokédex, Typen, Fangrate, Schaden, ROM-Daten aus der .cxi). Geteilter Code per Kopier-Skript.
 - **Azahar-Fork:** `C:\dev\pokehub\azahar` (`origin` = `NicoCzieczor/azahar`, `upstream` = azahar-emu, Klon mit
   `--filter=blob:none`, Submodule flach), Branch `master`. Eigene Skripte in `scripts/` (`msys.sh`, **`build.sh`**
