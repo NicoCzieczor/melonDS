@@ -434,6 +434,136 @@ if (maps.length) {
   if (new Set(ROUTE_ORDER).size !== ROUTE_ORDER.length) warn('Ortsliste: ein Name steht doppelt');
 }
 
+// ── Level-Caps & Story-Kämpfe (Run-Seite, ORAS Phase 9) ──────────────────────────────────────────────────────────
+// Quellen: Hub Duo/level-caps.js („omega-rubin-alpha-saphir“: Typen & Caps) und Hub Bosse/bosses-oras.json (aus einer
+// ORAS-ROM: Trainer-IDs, deutsche/englische Namen & Klassen, Orte, Ass-Level).
+// Story-Reihenfolge der Hoenn-Hauptstory: Rivale, Heiko, Team-Vorstände/-Bosse (editionsabhängig v: omegaruby /
+// alphasapphire), 8 Arenen, Top Vier, Champ Troy. Hinweis zu bosses-oras.json: RIVAL_3 (674–679) ist das Partner-Team
+// des Rivalen in den Meteorfällen (kein Gegner) und BOSS_MAXIE_2/ARCHIE_2 (Tiefseehöhle) kommt erst NACH Arena 7
+// (VM Taucher) – hier in echter Spielreihenfolge.
+const capCtx = {
+  document: { addEventListener() {}, getElementById() { return null; } },
+  window: {},
+  localStorage: { getItem() { return null; }, setItem() {} },
+};
+vm.createContext(capCtx);
+vm.runInContext(fs.readFileSync(path.join(HUB, 'Duo', 'level-caps.js'), 'utf8') + '\nthis.LEVEL_CAPS = LEVEL_CAPS;', capCtx);
+const HUB_BOSSES = readJson(path.join(HUB, 'Bosse', 'bosses-oras.json'));
+const bossByKey = Object.fromEntries(HUB_BOSSES.story.map(s => [s.key, s]));
+const formatName = (s) => String(s || '').replace(/([A-Za-zÄÖÜäöüß])&([A-Za-zÄÖÜäöüß])/g, '$1 & $2');
+const findHoennLoc = (deName) => {
+  const hit = metLocations['0'].find((e, idx) => idx >= 170 && e && e.de === deName);
+  if (!hit) warn(`Story-Ort „${deName}“ nicht in Hoenn-Fangorten gefunden`);
+  return hit || { de: deName, en: deName };
+};
+
+const CAP_KEYS = [
+  'LEADER_ROXANNE', 'LEADER_BRAWLY', 'LEADER_WATTSON', 'LEADER_FLANNERY',
+  'LEADER_NORMAN', 'LEADER_WINONA', 'LEADER_TATE_LIZA', 'LEADER_WALLACE',
+  'ELITE_FOUR_SIDNEY', 'ELITE_FOUR_PHOEBE', 'ELITE_FOUR_GLACIA', 'ELITE_FOUR_DRAKE',
+  'CHAMPION_STEVEN',
+];
+const levelCaps = capCtx.LEVEL_CAPS['omega-rubin-alpha-saphir'].entries.map((e, i) => {
+  const b = bossByKey[CAP_KEYS[i]];
+  const t = b ? HUB_BOSSES.trainers[Object.values(b.ids)[0]] : null;
+  const champion = /^Champion /.test(e.name);
+  const deBase = t ? formatName(t.nd) : e.name;
+  const de = champion ? 'Champ ' + deBase : deBase;
+  return { cap: e.cap, de, en: e.name, type: e.type || '', final: !!e.isE4 };
+});
+if (levelCaps.length !== 13) warn(`${levelCaps.length} Level-Caps statt 13`);
+
+const STORY = [
+  { key: 'RIVAL_ROUTE_103', rival: true, sprite: 'may', spriteAlt: 'brendan' },
+  { key: 'LEADER_ROXANNE', badge: 0, cap: 0, sprite: 'roxanne-gen6' },
+  { key: 'LEADER_BRAWLY', badge: 1, cap: 1, sprite: 'brawly-gen6' },
+  { key: 'RIVAL_ROUTE_110', rival: true, sprite: 'may', spriteAlt: 'brendan' },
+  { key: 'WALLY_MAUVILLE', sprite: 'wally' },
+  { key: 'LEADER_WATTSON', badge: 2, cap: 2, sprite: 'wattson' },
+  { key: 'ADMIN_TABITHA_1', v: 'omegaruby', placeDe: 'Meteorfälle', partnerRival: true, sprite: 'tabitha' },
+  { key: 'ADMIN_SHELLY_1', v: 'alphasapphire', placeDe: 'Meteorfälle', partnerRival: true, sprite: 'shelly' },
+  { key: 'ADMIN_TABITHA_2', v: 'omegaruby', sprite: 'tabitha' },
+  { key: 'ADMIN_SHELLY_2', v: 'alphasapphire', sprite: 'shelly' },
+  { key: 'BOSS_MAXIE_1', v: 'omegaruby', sprite: 'maxie-gen6' },
+  { key: 'BOSS_ARCHIE_1', v: 'alphasapphire', sprite: 'archie-gen6' },
+  { key: 'LEADER_FLANNERY', badge: 3, cap: 3, sprite: 'flannery-gen6' },
+  { key: 'LEADER_NORMAN', badge: 4, cap: 4, sprite: 'norman-gen6' },
+  { key: 'ADMIN_COURTNEY_1', v: 'omegaruby', placeDe: 'Insel im Süden', partner: 'Troy', sprite: 'courtney' },
+  { key: 'ADMIN_MATT_1', v: 'alphasapphire', placeDe: 'Insel im Süden', partner: 'Troy', sprite: 'matt' },
+  { key: 'ADMIN_TABITHA_3', v: 'omegaruby', sprite: 'tabitha' },
+  { key: 'ADMIN_SHELLY_3', v: 'alphasapphire', sprite: 'shelly' },
+  { key: 'RIVAL_ROUTE_119', rival: true, sprite: 'may', spriteAlt: 'brendan' },
+  { key: 'LEADER_WINONA', badge: 5, cap: 5, sprite: 'winona-gen6' },
+  { key: 'ADMIN_COURTNEY_2', v: 'omegaruby', sprite: 'courtney' },
+  { key: 'ADMIN_MATT_2', v: 'alphasapphire', sprite: 'matt' },
+  { key: 'RIVAL_LILYCOVE', rival: true, sprite: 'may', spriteAlt: 'brendan' },
+  { key: 'ADMIN_COURTNEY_3', v: 'omegaruby', sprite: 'courtney' },
+  { key: 'ADMIN_MATT_3', v: 'alphasapphire', sprite: 'matt' },
+  { key: 'LEADER_TATE_LIZA', badge: 6, cap: 6, sprite: 'tateandliza-gen6' },
+  { key: 'BOSS_MAXIE_2', v: 'omegaruby', sprite: 'maxie-gen6' },
+  { key: 'BOSS_ARCHIE_2', v: 'alphasapphire', sprite: 'archie-gen6' },
+  { key: 'LEADER_WALLACE', badge: 7, cap: 7, sprite: 'wallace-gen6' },
+  { key: 'WALLY_VICTORY_ROAD', sprite: 'wally' },
+  { key: 'ELITE_FOUR_SIDNEY', cap: 8, sprite: 'sidney' },
+  { key: 'ELITE_FOUR_PHOEBE', cap: 9, sprite: 'phoebe-gen6' },
+  { key: 'ELITE_FOUR_GLACIA', cap: 10, sprite: 'glacia' },
+  { key: 'ELITE_FOUR_DRAKE', cap: 11, sprite: 'drake-gen3' },
+  { key: 'CHAMPION_STEVEN', cap: 12, sprite: 'steven-gen6' },
+];
+
+const capDiffs = [];
+const fights = STORY.map(s => {
+  const b = bossByKey[s.key];
+  if (!b) throw new Error(`Story-Kampf ${s.key} fehlt in Hub Bosse/bosses-oras.json`);
+  const ids = Object.values(b.ids);
+  const t = HUB_BOSSES.trainers[ids[0]];
+  const aces = ids.map(id => Math.max(...HUB_BOSSES.trainers[id].p.map(m => m[2])));
+  if (new Set(aces).size > 1) warn(`Kampf ${s.key}: Höchstlevel je Variante verschieden (${aces.join('/')}) – nehme das höchste`);
+  const ace = Math.max(...aces);
+  const loc = s.placeDe ? findHoennLoc(s.placeDe)
+    : t.l != null ? { de: HUB_BOSSES.locs[t.l].de, en: HUB_BOSSES.locs[t.l].en }
+    : { de: '', en: '' };
+  if (!loc.de) warn(`Kampf ${s.key}: ohne Ort`);
+  const cap = s.cap ?? -1;
+  const badge = s.badge ?? -1;
+  if (cap >= 0 && levelCaps[cap].cap !== ace) {
+    capDiffs.push(`${levelCaps[cap].de} ${levelCaps[cap].cap} → ${ace}`);
+    levelCaps[cap].cap = ace;
+  }
+  const out = {
+    key: s.key,
+    cls: s.key,
+    ...(s.v ? { v: s.v } : {}),
+    kind: s.rival ? { de: 'Rivalin', en: 'Rival' } : { de: t.cd, en: t.ce },
+    ...(s.rival ? { kindAlt: { de: 'Rivale', en: 'Rival' } } : {}),
+    name: s.rival ? { de: 'Maike', en: 'May' } : { de: formatName(t.nd), en: formatName(t.ne) },
+    place: loc,
+    rival: !!s.rival,
+    ids,
+    ace,
+    cap,
+    badge,
+    done: badge >= 0 ? { kind: 'badge', id: badge } : { kind: 'none' },
+    sprite: s.sprite,
+    ...(s.spriteAlt ? { spriteAlt: s.spriteAlt } : {}),
+    ...(s.partnerRival ? { partnerRival: true } : {}),
+    ...(s.partner ? { partner: s.partner } : {}),
+  };
+  return out;
+});
+{
+  const gyms = fights.filter(f => f.badge >= 0);
+  if (gyms.map(f => f.badge).join() !== '0,1,2,3,4,5,6,7') warn(`Orden-Bits der Arenen: ${gyms.map(f => f.badge).join()}`);
+  const capFights = fights.filter(f => f.cap >= 0).map(f => f.cap);
+  if (capFights.join() !== levelCaps.map((_, i) => i).join()) warn(`Cap-Kämpfe ${capFights.join()} ≠ 0–12`);
+  const orCount = fights.filter(f => !f.v || f.v === 'omegaruby').length;
+  const asCount = fights.filter(f => !f.v || f.v === 'alphasapphire').length;
+  if (orCount !== asCount) warn(`Story-Kämpfe ungleich: OR ${orCount}, AS ${asCount}`);
+}
+// Orden-Bilder je Bit (0 Stein … 7 Schauer): 3D-Orden aus der ORAS-ROM im Hub (Bosse/tools/build-badges-oras.py)
+const badgeImages = ['stone', 'knuckle', 'dynamo', 'heat', 'balance', 'feather', 'mind', 'rain']
+  .map(b => `https://nicoczieczor.github.io/Pokemon-Hub/Bosse/sprites/badge-${b}.png`);
+
 // ── Schreiben (ein Eintrag pro Zeile, damit Änderungen in Git lesbar bleiben) ─
 const data = {
   format: 1,
@@ -444,9 +574,12 @@ const data = {
   // Große Bilder wie im Hub (SaveViewer/hub-save.js): 3D-Renderbilder aus Pokémon HOME (weich skaliert)
   sprites: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/',
   generatedBy: 'tools/pokehub/gen-data-oras.mjs',
-  types, typeChart, eggGroups, growthRates, expTables, natures, machines: [], items, abilities, moves, metLocations, maps, placeAnchors, routes, species,
+  // Bilder für die Run-Seite: Trainer von Pokémon Showdown (80 × 80), Orden aus dem Hub (ORAS-ROM)
+  trainerSprites: 'https://play.pokemonshowdown.com/sprites/trainers/',
+  badgeImages,
+  types, typeChart, eggGroups, growthRates, expTables, natures, machines: [], items, abilities, moves, metLocations, maps, placeAnchors, routes, levelCaps, fights, species,
 };
-const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'items', 'abilities', 'moves', 'maps', 'placeAnchors', 'routes', 'species']);
+const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'items', 'abilities', 'moves', 'maps', 'placeAnchors', 'routes', 'levelCaps', 'fights', 'species']);
 const list = (v, indent) => (v.length ? `[\n${v.map(x => indent + JSON.stringify(x)).join(',\n')}\n${indent.slice(2)}]` : '[]');
 const body = Object.entries(data).map(([k, v]) => {
   if (listKeys.has(k)) return `  ${JSON.stringify(k)}: ${list(v, '    ')}`;
@@ -460,6 +593,8 @@ fs.writeFileSync(OUT, `{\n${body}\n}\n`);
 console.log(`Geschrieben: ${OUT} (${(fs.statSync(OUT).size / 1024).toFixed(0)} KB)`);
 console.log(`  ${species.length - 1} Pokémon (${species.filter(s => s && s.forms).length} mit ${formCount} Formen), ${moves.length - 1} Attacken (${rolledBack} Werte auf ORAS zurückgedreht), ${abilities.length - 1} Fähigkeiten, ${items.length} Items, ${types.length} Typen`);
 console.log(`  Fangorte: ${Object.entries(metLocations).map(([b, l]) => `${b}: ${l.filter(e => e.de).length}`).join(', ')}; Zonen: ${maps.length} (${maps.filter(m => m.wild).length} wild); Routen: ${routes.length}, Anker: ${placeAnchors.length}`);
+console.log(`  Run-Seite: ${levelCaps.length} Level-Caps, ${fights.length} Story-Einträge (${fights.filter(f => !f.v || f.v === 'omegaruby').length} je Edition)`);
+if (capDiffs.length) console.log(`  Level-Caps aus dem Spiel statt Hub: ${capDiffs.join(', ')}`);
 console.log(`  Gegenprobe S2/W2 (1–649): ${nameDiff} Namen, ${statDiff} Basiswerte, ${typeDiff} Typen, ${evoDiff} Entwicklungsziele anders`);
 console.log(`  Namen anders als PKHeX (neueste Spiele): ${Object.entries(nameCheck).map(([k, n]) => `${k} ${n}`).join(', ')}`);
 console.log(`  Basiswerte anders als Hub data-oras.js: ${hubStats}; Formen-Reihenfolge aus dem Hub: Nr. ${hubOrder.join(', ') || '–'}`);

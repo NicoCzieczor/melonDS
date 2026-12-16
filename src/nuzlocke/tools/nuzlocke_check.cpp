@@ -3764,6 +3764,49 @@ static int checkSave6(const GameData& data, const char* mainFile)
                && s.currentBox == 0 && s.daycare.empty() && s.badSlots.empty(),
            "31 Boxen, 5 Pokémon (Pantimos, Elevoltek, Krakeelo, Schillok, Kinoso), Pension leer (" + boxText + ")");
 
+    // ── ORAS Phase 9: Run-Seite (Orden, Level-Caps, Bosse, Rivale nach Geschlecht, Ruhmeshalle) ──
+    {
+        const size_t wantFights = data.variant.empty() ? 35 : 27;
+        expect(data.levelCaps.size() == 13 && data.fights.size() == wantFights && !data.trainerSprites.empty()
+                   && !data.badgeImages[0].empty() && !data.badgeImages[7].empty(),
+               "Run-Daten: 13 Level-Caps, " + std::to_string(data.fights.size()) + " Kämpfe, Trainer- & Orden-Bilder");
+        if (data.variant == "omegaruby")
+            expect(std::none_of(data.fights.begin(), data.fights.end(),
+                                [](const Fight& f) { return f.key.find("ARCHIE") != std::string::npos || f.key.find("SHELLY") != std::string::npos; }),
+                   "Edition Omega Rubin: nur Team Magma (kein Team Aqua)");
+        else if (data.variant == "alphasapphire")
+            expect(std::none_of(data.fights.begin(), data.fights.end(),
+                                [](const Fight& f) { return f.key.find("MAXIE") != std::string::npos || f.key.find("TABITHA") != std::string::npos; }),
+                   "Edition Alpha Saphir: nur Team Aqua (kein Team Magma)");
+
+        const nlohmann::json rp = views::runPage(data, nullptr, &s);
+        const nlohmann::json rs = views::runSummary(data, nullptr, &s);
+        expect(!t.gameClear && t.rival == "Maike" && rp["next"] == 3 && rp["capLevel"] == 21
+                   && rp["fights"][3]["kind"] == "Rivalin" && rp["fights"][3]["name"] == "Maike"
+                   && rp["fights"][3]["sprite"].get<std::string>().find("may.png") != std::string::npos
+                   && rp["badges"].size() == 8 && rp["badges"][0]["earned"] == true && rp["badges"][1]["earned"] == true
+                   && rp["badges"][2]["earned"] == false && rs["cap"]["level"] == 21 && rs["cap"]["name"] == "Walter",
+               "Stand nach Arena 2: 2 Orden, nächster Kampf Rivalin Maike (Route 110), Level-Cap 21 (Walter)");
+
+        // Spielerin (gender = 1) → Rivale Brix mit brendan.png
+        std::vector<uint8_t> girl(file);
+        girl[oras::TRAINER_GENDER] = 1;
+        const SaveContents sg = readSaveORAS(data, girl.data());
+        const nlohmann::json rpg = views::runPage(data, nullptr, &sg);
+        expect(sg.trainer.rival == "Brix" && rpg["fights"][3]["kind"] == "Rivale" && rpg["fights"][3]["name"] == "Brix"
+                   && rpg["fights"][3]["sprite"].get<std::string>().find("brendan.png") != std::string::npos,
+               "Spielerin: Rivale heißt Brix (brendan.png)");
+
+        // Ruhmeshalle belegt → Champ geschafft, alle Story-Kämpfe erledigt, kein Level-Cap mehr
+        std::vector<uint8_t> champ(file);
+        champ[oras::BADGES] = 0xFF;
+        put16(champ.data(), oras::HALL_OF_FAME, 254);   // Gewaldro in der Ruhmeshalle
+        const SaveContents sc = readSaveORAS(data, champ.data());
+        const nlohmann::json rpc = views::runPage(data, nullptr, &sc);
+        expect(sc.trainer.gameClear && rpc["next"] == int(data.fights.size()) && rpc["capLevel"] == 0,
+               "Ruhmeshalle belegt → Champ geschafft, alle " + std::to_string(data.fights.size()) + " Kämpfe erledigt");
+    }
+
     std::cout << (fails ? std::to_string(fails) + " FEHLER\n" : "Alles ok\n");
     return fails ? 1 : 0;
 }
