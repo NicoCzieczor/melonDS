@@ -474,9 +474,9 @@ Die App **zeigt an, erzwingt nichts**.
 - **Ausnahmen beim Erhalten:** Statics, Geschenke, Eier, Honigbäume, **verborgene Lichtungen** (S2/W2, Zone 518) –
   darf man immer annehmen, sie sperren beim Erhalten nichts. **Stirbt so ein Pokémon, ist die Reihe trotzdem weg.**
 - **Shinys** darf man immer fangen; Shiny als Erstbegegnung zählt („Pech und Glück zugleich“), Partner steht dann fest.
-- **Doppelkämpfe** (zwei Wilde, auch dunkles Gras) zählen nicht – die erste Einzel-Begegnung später zählt.
+- **Doppelkämpfe & Horden (ORAS)** (zwei Wilde, auch dunkles Gras; 5 Wilde in ORAS) zählen nicht – die erste Einzel-Begegnung später zählt.
 - Großmoor = ein Ort. Rotom/Kryppuk zählen normal. S2/W2-Phänomene (rauschendes Gras, Staub, Blasen, Schatten) zählen
-  normal. Pokéradar benutzen sie nicht.
+  normal. Pokéradar und ORAS-DexNav benutzen sie nicht. ORAS-Orte, Statics, Geschenke & Eier genau wie Platin/S2/W2 (1 Fangort = 1 Ort; Static-RAM-Flag in ORAS noch ohne Dump).
 - Overlay **subtil** (Nico): kein Aufpoppen bei jedem Wildkampf, höchstens bei der Erstbegegnung eines neuen Orts.
 
 ---
@@ -571,17 +571,10 @@ außer Nico will es ausdrücklich.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 15.12.2026: ORAS – Phase 5 von 10 komplett fertig & von Nico live getestet (300 % Turbo).**
-  Nächster Schritt: **ORAS – Phase 6 von 10 (Begegnungen)** — zuerst ORAS-Regeln mit Nico klären (Horden, DexNav,
-  Statics/Geschenke/Eier, Höhlen-Ebenen), dann `routes[]` & `placeAnchors[]` in `gen-data-oras.mjs` (150 wilde Zonen
-  schon aus `a/0/1/3` extrahiert) + `routes: true` in `AzaharHost::features()`.
-  **Was in Phase 5 gebaut & abgenommen wurde:**
-  - Teil 1: Zonen → Ortsnamen aus `.cxi` GARC `a/0/1/3` (536 Zonen, 150 wild), Tod mit Ortsname.
-  - Teil 2: QML-Oberfläche über `PokeHubHost.h` von melonDS entkoppelt, `Hub.features` blendet unfertige Seiten aus.
-  - Teil 3: Gemeinsames QML-PokéHub-Fenster in `PokeHub3DS.exe` (`AzaharHost` + `PokeHubPanel`, `Strg+P` konfliktfrei
-    gegen Azahars Screenshot-Shortcut, `windeployqt6 --qmldir`), Pokémon-HOME-Sprites (wie Hub, mit ORAS-Fallback &
-    `smooth`/`mipmap`), Gen-6-Fee (`#f08cd0`), Seiten-Caching/Vorwärmen (`team`, `history`) und reiner GPU-`XAnimator`-
-    Slide im `StackView` (**144 FPS** auch bei laufendem ORAS auf 300 % Turbo; `OpacityAnimator` im `StackView` meiden).
+- **Stand 16.12.2026: ORAS – Phase 6 von 10 (Begegnungen) fertig & live getestet.**
+  Nächster Schritt: **ORAS – Phase 7 von 10 (Duo)** – `PokeHubDuo` von melonDS entkoppeln/übernehmen, in `AzaharHost::duo()` anbinden, `duo: true` freischalten, `qt6-websockets` deployen, mit `tools/pokehub/duo-partner.mjs` testen.
+  - Phase 6 (fertig): ORAS-Regeln geklärt (10.1: Horden zählen nicht, DexNav egal, Rest wie Platin/S2/W2), `gen-data-oras.mjs` → 66 Routen + 26 Anker (nur Hoenn-IDs aus `maps[]`, keine Kalos-Kollision), Horden als `"horde"` / „Horde – zählt nicht“, Angel-Fix (`BattleCandidate::canStart`: ORAS-Kampf startet erst mit `BS_STATE == 1` + Gegner-`BattleMon`, fehlgeschlagenes Angeln zählt nicht mehr als verpasst), `RoutesPage.qml`/`HistoryPage.qml` auf `ListView`, Team-/Duo-Schublade auf `YAnimator`, `routes: true` in `AzaharHost`.
+  - Phase 5 (fertig, `4e9c9faf` / `5c45fd583`): Zonen aus `a/0/1/3`, QML über `PokeHubHost.h` entkoppelt, PokéHub-Fenster in `PokeHub3DS.exe` (144 FPS, `XAnimator`, HOME-Sprites, Fee).
 - **Nicos ORAS-Dumps** (`azahar/fixtures/`, Test-Spielstand „Stelltgeein“, Turbo 300 %): `oras-titel`, `-spiel`,
   `-spiel-2`, `-kampf-start`/`-schaden` (Glaziola Lv 14 gegen wildes Trasla Lv 10, Granithöhle, KP 20 → 16), `-fang`
   (Trasla → Box 1 Platz 2), `-box` (Glaziola in Box 1, Team 5); zweite Reihe: `-flucht`, `-sieg` (beide danach, Zone
@@ -594,9 +587,9 @@ außer Nico will es ausdrücklich.
 - **Offen nebenbei:** Windows-Live-Test der Begegnungen-Seite S2/W2 (Nico: „wird schon passen“). Nicos Test-Run
   (`local/appdata`) hat 7 Begegnungen auf Route 20.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = Nicos Fork, `upstream` = rafaelvcaetano), `master` =
-  `a8b20eb8`. Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
+  `c5bfd411`. Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
 - **Git Desktop:** `C:\dev\pokehub\melonDS` (`origin` = Nicos Fork, `upstream` = melonDS-emu), `master` =
-  `7b940230` (ORAS Phase 5 Teil 2). Azahar `master` = `06a81b5dd`. Hub (`PokemonHub-PWA`) nie ändern.
+  `4e9c9faf` (ORAS Phase 5 fertig). Azahar `master` = `5c45fd583`. Hub (`PokemonHub-PWA`) nie ändern.
 - **Testen:** Auf dem Titelbild legt die App keinen Run an (Spielzeit steht) → Fotos mit `shot.sh` schreiben nie in
   Nicos Runs. Run-Ordner ohne `APPDATA` (Start aus MSYS2) → `%USERPROFILE%\AppData\Roaming`. Live-Daten (Team, Kampf)
   kann nur Nico testen (ich habe keinen Controller); Aussehen prüfe ich per Foto mit Vorschau-Haken
@@ -755,7 +748,7 @@ außer Nico will es ausdrücklich.
   (Windows; Nico macht Dumps) · 3 Gen 6 im Kern ✓ (PK6, .main gegen PKHeX, `GameModule`, Daten nur fürs Nötige: Namen,
   Orte, Familien) · 4 RAM-Forschung/Locator ✓ (einmal suchen, dann nur Spielstand lesen; Live-Team, Spielzeit, Ort,
   Kampf mit Gegner/Ergebnis/KP) · 5 Windows live ✓ (PokéHub-Fenster: Team & Boxen, Verlauf, Fang/Tod) ·
-  6 Begegnungen (ORAS-Regeln mit Nico/Freund klären: Horden, DexNav, Statics) · 7 Duo (Windows, mit
+  6 Begegnungen ✓ (ORAS-Ortsliste, Horden, Angel-Fix) · 7 Duo (Windows, mit
   `duo-partner.mjs` testen) · 8 Android-App (Kern + Compose-Seiten Team/Verlauf/Begegnungen/Duo, eigene CI,
   Release + In-App-Update) → **Meilenstein: Run kann starten** · 9 Run-Seite (Orden, Level-Caps, Bosse) ·
   10 Nachschlagen (Pokédex, Typen, Fangrate, Schaden, ROM-Daten aus der .cxi). Geteilter Code per Kopier-Skript.
@@ -814,3 +807,4 @@ außer Nico will es ausdrücklich.
 - Kein Platin-Stand **vor** der Liga als Fixture – Szenarien entstehen durch Zurücksetzen von Flags/Variablen.
 - Tod mit Ort erst seit 8a (10.12.2026): ältere, von Hand markierte und Soul-Link-Tode haben keinen Ort.
 - Box-Level aus den Original-Wachstumskurven (nur Anzeige; bei geänderter Kurve evtl. falsch).
+- PokéHub 3DS (Windows, 300 % Turbo): Team-Schublade und lange Begegnungen-Liste zeigen teils noch leichtes Ruckeln (Nico 16.12.: „egal, mach erstmal weiter“ – später prüfen, vermutlich Qt-GUI-Thread/Events unter Azahar-OpenGL).

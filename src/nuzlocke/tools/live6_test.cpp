@@ -23,6 +23,7 @@
 #include "nuzlocke/core/game_module.h"
 #include "nuzlocke/core/game_oras.h"
 #include "nuzlocke/core/game_platinum.h"
+#include "nuzlocke/core/hub_views.h"
 #include "nuzlocke/core/locator.h"
 #include "nuzlocke/core/ram3ds.h"
 #include "nuzlocke/core/run_state.h"
@@ -369,8 +370,8 @@ int checkKampf6(const GameData& data, const char* dir)
     expect(M.knowsBattleResult(), "ORAS kennt den Kampfausgang");
 
     std::map<std::string, std::vector<uint8_t>> heap;
-    for (const char* n : {"spiel", "kampf-start", "kampf-schaden", "fang", "flucht", "sieg", "trainer", "trainer-sieg",
-                          "ko", "ko-danach"})
+    for (const char* n : {"titel", "spiel", "kampf-start", "kampf-schaden", "fang", "flucht", "sieg", "trainer",
+                          "trainer-sieg", "ko", "ko-danach"})
     {
         ram3ds::Dump d;
         std::string error;
@@ -554,6 +555,219 @@ int checkKampf6(const GameData& data, const char* dir)
         const bool got = fut.wait_for(std::chrono::milliseconds(500)) == std::future_status::ready
                          && fut.get().size() == heap["spiel"].size();
         expect(got, "Session::requestRamCopy funktioniert über onFrameCopy");
+    }
+
+    // ── ORAS Phase 6: Begegnungen (Ortsliste, Erstbegegnung, Horde, gesperrte Familien, Ansicht) ──
+    {
+        expect(data.routes.size() == 66 && data.placeAnchors.size() == 26,
+               "ORAS-Ortsliste: " + std::to_string(data.routes.size()) + " Routen, "
+                   + std::to_string(data.placeAnchors.size()) + " Anker");
+        const int r101 = data.routeOfLoc(204), r104 = data.routeOfLoc(210), rCave = data.routeOfLoc(280),
+                  rFaust = data.routeOfLoc(174), rVic = data.routeOfLoc(298);
+        expect(r101 == 0 && rCave >= 0 && data.routes[size_t(rCave)].name == "Granithöhle"
+                   && rVic >= 0 && data.routes[size_t(rVic)].name == "Siegesstraße"
+                   && data.routeOfLoc(104) == -1,
+               "Routen-Zuordnung: Route 101 vorne, Granithöhle, Hoenn-Siegesstraße (298, nicht Kalos 104)");
+        const PlaceAnchor* aRoot = data.anchorOfLoc(170);
+        const PlaceAnchor* aLiga = data.anchorOfLoc(202);
+        expect(aRoot && aRoot->name == "Wurzelheim" && aRoot->after == -1
+                   && aLiga && aLiga->name == "Pokémon Liga" && !data.anchorOfLoc(106),
+               "Anker: Wurzelheim vor Route 101, Hoenn-Liga (202, nicht Kalos 106)");
+
+        // Gen 6 Evoli-Familie hat 8 Entwicklungen (inkl. Feelinara 700)
+        const Families fams(data);
+        const Family* eevee = fams.of(133);
+        expect(eevee && eevee->eevee && eevee->ends.size() == 8 && eevee->isEnd(700),
+               "Evoli-Familie Gen 6: 8 Endstufen inkl. Feelinara (700)");
+
+        // Echte Dump-Reihe 1 (titel → spiel → kampf-start → fang): Grundstand aus Nicos Run + Trasla-Fang Granithöhle
+        Locator loc(M);
+        BattleWatch watch(M);
+        RunTracker rt;
+        uint64_t frame = 0;
+        int64_t ms = 1000;
+        std::shared_ptr<const LiveBattle> battleStart;
+        std::optional<SaveContents> liveAtStart;
+        auto step = [&](const char* n, int times) {
+            for (int i = 0; i < times; i++)
+            {
+                loc.update(heap[n].data(), heap[n].size(), frame += 15);
+                if (auto rs = loc.runSave())
+                {
+                    const SaveContents sc = readLive(data, *rs);
+                    rt.update(makeSnapshot(sc), ms += 1000, &data);
+                    if (std::string(n) == "kampf-start")
+                        liveAtStart = sc;
+                }
+                if (watch.update(heap[n].data(), heap[n].size(), loc.parties()))
+                {
+                    if (watch.current() && !battleStart)
+                        battleStart = watch.current();
+                    if (auto e = watch.ended())
+                        if (auto enc = encounterFromBattle(data, *e, ms))
+                            rt.encounter(*enc);
+                }
+            }
+        };
+        step("titel", 2);
+        step("spiel", 2);
+        // Im Grundstand von Nicos Run: 10 Routen schon vor der App gefangen (u. a. Route 101 Kinoso, Granithöhle Quapsel,
+        // Faustauhaven Glaziola), Starter Zapdos „Patzer“ getrennt davon, Route 102 offen
+        const int r102 = data.routeOfLoc(206);
+        const RunState* runBefore = rt.state();
+        expect(runBefore != nullptr, "Run angelegt aus Nicos ORAS-Stand");
+        if (runBefore)
+        {
+            const EncounterEval ev0 = evaluateEncounters(data, *runBefore);
+            int caught0 = 0;
+            for (const RouteResult& rr : ev0.routes)
+                caught0 += rr.state == RouteResult::Caught;
+            expect(caught0 == 10 && ev0.routes[size_t(r101)].state == RouteResult::Caught
+                       && ev0.routes[size_t(rFaust)].state == RouteResult::Caught
+                       && ev0.routes[size_t(rCave)].state == RouteResult::Caught
+                       && r102 >= 0 && ev0.routes[size_t(r102)].state == RouteResult::Open,
+                   "Grundstand: 10 Orte gefangen (u. a. Route 101, Faustauhaven, Granithöhle), Route 102 offen ("
+                       + std::to_string(caught0) + ")");
+        }
+        step("kampf-start", 2);
+        if (rt.state() && liveAtStart && battleStart)
+        {
+            const auto v = views::routes(data, rt.state(), &*liveAtStart, battleStart.get());
+            expect(v["here"] == rCave && v["starter"].is_object() && v["starter"]["species"] == 145
+                       && v["battle"].is_object() && v["battle"]["kind"] == "done",
+                   "Im Kampf Granithöhle (Quapsel schon im Grundstand): here=Granithöhle, Starter Zapdos, Urteil „schon erledigt“");
+        }
+        step("kampf-schaden", 2);
+        step("fang", 6);
+        if (const RunState* runAfter = rt.state())
+        {
+            const EncounterEval ev1 = evaluateEncounters(data, *runAfter);
+            expect(ev1.blocked.count(280) && ev1.blocked.count(282) && ev1.blocked.count(475),
+                   "Nach Fang Trasla: Trasla-Familie (inkl. Guardevoir/Galagladi) gesperrt");
+        }
+
+        // Frischer Run (Granithöhle noch offen): Erstbegegnung zählt → nach Fang „erledigt“
+        if (battleStart)
+        {
+            RunState fresh;
+            fresh.game = "oras";
+            const EncounterEval evOpen = evaluateEncounters(data, fresh);
+            const BattleVerdict vOpen = judgeBattle(data, evOpen, *battleStart);
+            expect(vOpen.kind == BattleVerdict::Counts && vOpen.route == rCave,
+                   "Offene Granithöhle: Erstbegegnung Trasla zählt („" + vOpen.text + "“)");
+            LiveBattle caught = *battleStart;
+            caught.ended = true;
+            caught.result = battle::Captured;
+            if (auto enc = encounterFromBattle(data, caught, 1500))
+            {
+                enc->playTime = 50;
+                fresh.encounters.push_back(*enc);
+            }
+            const EncounterEval evDone = evaluateEncounters(data, fresh);
+            expect(evDone.routes[size_t(rCave)].state == RouteResult::Caught
+                       && judgeBattle(data, evDone, *battleStart).kind == BattleVerdict::RouteDone,
+                   "Nach Erstbegegnungs-Fang: Granithöhle gefangen, nächster Kampf „schon erledigt“");
+        }
+
+        // Horde (5 Wilde auf Route 101): zählt nicht, Route bleibt offen für den nächsten Einzelkampf
+        if (battleStart && !battleStart->enemies.empty())
+        {
+            LiveBattle horde;
+            horde.type = battle::DOUBLES;
+            horde.map = 23;   // Route 101
+            horde.label = 204;
+            horde.enemies.assign(5, battleStart->enemies[0]);
+            horde.ended = true;
+            horde.result = battle::Win;
+            expect(encounterKind(horde) == "horde"
+                       && describeBattle(data, horde).rfind("Horde: ", 0) == 0,
+                   "Horde (5 Wilde): Art „horde“, Log „Horde: …“");
+            RunState rHorde;
+            rHorde.game = "oras";
+            if (auto enc = encounterFromBattle(data, horde, 2000))
+            {
+                enc->playTime = 100;
+                rHorde.encounters.push_back(*enc);
+            }
+            const EncounterEval evH = evaluateEncounters(data, rHorde);
+            const BattleVerdict vh = judgeBattle(data, evH, horde);
+            expect(vh.kind == BattleVerdict::Double && vh.text == "Horde – zählt nicht"
+                       && evH.routes[size_t(r101)].state == RouteResult::Open
+                       && evH.routes[size_t(r101)].skipped.size() == 1
+                       && evH.routes[size_t(r101)].skipped[0].why == "Horde",
+                   "Horde auf Route 101 übersprungen → Route 101 bleibt offen");
+        }
+
+        // Angeln fehlgeschlagen (Nico 16.12.): BattleSetup + Gegner-Team ohne BattleMons (Kampf startet nie) →
+        // darf keinen Kampf und keine verpasste Begegnung auslösen; sobald BattleMons da sind, zählt der Kampf,
+        // und in der Abbau-Lücke am Ende (BattleMons vor BattleSetup weg) läuft er sauber weiter bis zum Ergebnis.
+        {
+            std::vector<uint8_t> preBattle = heap["kampf-start"];
+            // Alle BattleMons entfernen (wie ORAS beim Angeln vor dem Kampf bzw. kurz vor Kampfende)
+            for (size_t o = 0; o + oras::BM_LEVEL + 1 <= preBattle.size(); o += 4)
+            {
+                const uint32_t p = uint32_t(preBattle[o]) | (uint32_t(preBattle[o + 1]) << 8)
+                                   | (uint32_t(preBattle[o + 2]) << 16) | (uint32_t(preBattle[o + 3]) << 24);
+                const uint16_t sp = uint16_t(preBattle[o + oras::BM_SPECIES] | (preBattle[o + oras::BM_SPECIES + 1] << 8));
+                const uint16_t maxHp = uint16_t(preBattle[o + oras::BM_MAX_HP] | (preBattle[o + oras::BM_MAX_HP + 1] << 8));
+                if (p >= oras::RAM_BASE && p - oras::RAM_BASE < preBattle.size() && sp >= 1 && sp <= data.speciesCount()
+                    && maxHp >= 1 && maxHp <= 999)
+                    preBattle[o + oras::BM_MAX_HP] = 0;
+            }
+            Locator lFish(M);
+            BattleWatch wFish(M);
+            uint64_t fFish = 0;
+            int fishStarted = 0, fishEnded = 0, lastRes = battle::Unknown;
+            auto feedFish = [&](const std::vector<uint8_t>& buf, int times) {
+                for (int i = 0; i < times; i++)
+                {
+                    lFish.update(buf.data(), buf.size(), fFish += 15);
+                    if (wFish.update(buf.data(), buf.size(), lFish.parties()))
+                    {
+                        if (wFish.current())
+                            fishStarted++;
+                        if (auto e = wFish.ended())
+                        {
+                            fishEnded++;
+                            lastRes = e->result;
+                        }
+                    }
+                }
+            };
+            feedFish(heap["spiel"], 2);
+            feedFish(preBattle, 6);     // Angel ausgeworfen, Gegner in BattleSetup, aber noch keine BattleMons
+            feedFish(heap["spiel"], 6); // Pokémon entkommen → BattleSetup weg, ohne dass ein Kampf lief
+            expect(fishStarted == 0 && fishEnded == 0 && !wFish.current(),
+                   "Angeln fehlgeschlagen (BattleSetup ohne BattleMons): kein Kampf gestartet, keine verpasste Begegnung");
+
+            // Zweiter Versuch klappt: erst ohne BattleMons (gleiche Team-Signatur!), dann BattleMons da → Kampf startet,
+            // übersteht die Abbau-Lücke (ohne BattleMons) und endet sauber mit „gefangen“
+            feedFish(preBattle, 4);
+            feedFish(heap["kampf-start"], 2);
+            const bool runningNow = wFish.current() != nullptr;
+            feedFish(preBattle, 6);
+            const bool survivedGap = wFish.current() != nullptr && fishEnded == 0;
+            feedFish(heap["fang"], 4);
+            expect(runningNow && survivedGap && fishStarted == 1 && fishEnded == 1 && lastRes == battle::Captured,
+                   "Angeln klappt: Kampf startet erst mit BattleMons, übersteht Abbau-Lücke, endet mit „gefangen“");
+        }
+
+        // Reihe 2: K.O.-Kampf auf Route 104 (Thanathora geflohen) → Route 104 verpasst, Familie gesperrt
+        {
+            const auto [st2, en2] = series({{"ko", 2}, {"ko-danach", 6}});
+            RunState r2;
+            r2.game = "oras";
+            if (en2.size() == 1)
+                if (auto enc = encounterFromBattle(data, *en2[0], 3000))
+                {
+                    enc->playTime = 200;
+                    r2.encounters.push_back(*enc);
+                }
+            const EncounterEval ev2 = evaluateEncounters(data, r2);
+            expect(r104 >= 0 && ev2.routes[size_t(r104)].state == RouteResult::Missed
+                       && ev2.blocked.count(688) && ev2.blocked.count(689),
+                   "Reihe 2 (Thanathora Route 104 geflohen): Route 104 verpasst, Bithora/Thanathora gesperrt");
+        }
     }
 
     std::cout << (fails ? std::to_string(fails) + " Fehler" : std::string("Alles ok")) << "\n";

@@ -385,6 +385,55 @@ if (ROM) {
   warn('--rom nicht angegeben: maps[] bleibt leer (Zone → Ortsname fehlt)');
 }
 
+// ── Orte für die Erstbegegnung (Phase 6, Regeln CLAUDE.md 10.1): routes (mit wilden Pokémon) + placeAnchors (Städte/Orte ohne) ──
+// Reihenfolge entlang der Hoenn-Story (nur für Anzeige „davor · hier · danach“ auf der Begegnungen-Seite).
+// Nur Fangort-Nummern aus maps[] (Hoenn 170–354), damit „Siegesstraße“ (298) / „Pokémon Liga“ (202) nicht mit Kalos (104/106) kollidieren.
+const ROUTE_ORDER = [
+  // Start → Arena 1 (Metarost City)
+  'Wurzelheim', 'Route 101', 'Rosaltstadt', 'Route 103', 'Route 102', 'Blütenburg City', 'Route 104', 'Blütenburgwald',
+  'Metarost City', 'Route 116', 'Metaflurtunnel',
+  // Arena 2 (Faustauhaven) → Graphitport City
+  'Route 105', 'Route 106', 'Faustauhaven', 'Granithöhle', 'Route 107', 'Route 108', 'Seewoge Malvenfroh', 'Route 109',
+  'Graphitport City',
+  // Arena 3 (Malvenfroh City) → Arena 4 (Bad Lavastadt)
+  'Route 110', 'Malvenfroh City', 'Neu Malvenfroh', 'Route 117', 'Wiesenflur', 'Route 111', 'Wüstenruine', 'Route 112',
+  'Feuriger Pfad', 'Route 113', 'Laubwechselfeld', 'Route 114', 'Meteorfälle', 'Route 115', 'Schlotberg', 'Steilpass',
+  'Bad Lavastadt',
+  // Arena 5 (Blütenburg) → Insel im Süden → Arena 6 (Baumhausen City)
+  'Route 118', 'Insel im Süden', 'Route 119', 'Baumhausen City', 'Route 120', 'Sonnengrotte', 'Grabmal',
+  // Seegrasulb City → Pyroberg → Arena 7 (Moosbach City)
+  'Route 121', 'Safari-Zone', 'Route 122', 'Pyroberg', 'Route 123', 'Seegrasulb City', 'Team Magmas Versteck',
+  'Team Aquas Versteck', 'Route 124', 'Moosbach City', 'Route 125', 'Küstenhöhle',
+  // Tiefseehöhle → Urzeithöhle → Arena 8 (Xeneroville) → Ozean → Liga
+  'Route 127', 'Route 128', 'Tiefseehöhle', 'Route 126', 'Xeneroville', 'Urzeithöhle', 'Luftraum',
+  'Route 129', 'Route 130', 'Route 131', 'Floßbrunn', 'Route 132', 'Route 133', 'Route 134', 'Siegelkammer', 'Inselhöhle',
+  'Prachtpolis City', 'Siegesstraße', 'Pokémon Liga',
+  // Delta-Episode, Wunder-Orte (Gleitflug) & Nachspiel
+  'Himmelturm', 'Wunderwald', 'Wunderhöhle', 'Wundereiland', 'Wunderberg', 'Kampfresort',
+  'MS Tide', 'Wilder Wald', 'Namenlose Ebene', 'Unerforschte Höhle', 'Rätselhafte Höhle', 'Höhle der Spaltung',
+  'Sichelinsel', 'Geheiminsel', 'Geheime Küste', 'Geheime Blumenwiese', 'Geheimbasis',
+];
+const routes = [], placeAnchors = [];
+if (maps.length) {
+  const wildLocs = new Set(maps.filter(m => m.wild && m.loc).map(m => m.loc));
+  const mapLocs = new Set(maps.map(m => m.loc).filter(Boolean));
+  const locsOf = {};   // Name → Hoenn-Fangort-Nummern (nur aus maps[])
+  for (const l of mapLocs) {
+    const de = metLocations['0'][l]?.de;
+    if (de) (locsOf[de] = locsOf[de] || []).push(l);
+  }
+  for (const ids of Object.values(locsOf)) ids.sort((a, b) => a - b);
+  for (const name of ROUTE_ORDER) {
+    const locs = locsOf[name];
+    if (!locs) { warn(`Ortsliste: ${name} gibt es in Hoenn nicht`); continue; }
+    if (locs.some(l => wildLocs.has(l))) routes.push({ name, locs });
+    else placeAnchors.push({ name, locs, after: routes.length - 1 });
+  }
+  for (const l of wildLocs)
+    if (!routes.some(r => r.locs.includes(l))) warn(`Ortsliste: Fangort ${l} (${metLocations['0'][l]?.de}) hat wilde Pokémon, fehlt aber`);
+  if (new Set(ROUTE_ORDER).size !== ROUTE_ORDER.length) warn('Ortsliste: ein Name steht doppelt');
+}
+
 // ── Schreiben (ein Eintrag pro Zeile, damit Änderungen in Git lesbar bleiben) ─
 const data = {
   format: 1,
@@ -395,9 +444,9 @@ const data = {
   // Große Bilder wie im Hub (SaveViewer/hub-save.js): 3D-Renderbilder aus Pokémon HOME (weich skaliert)
   sprites: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/',
   generatedBy: 'tools/pokehub/gen-data-oras.mjs',
-  types, typeChart, eggGroups, growthRates, expTables, natures, machines: [], items, abilities, moves, metLocations, maps, species,
+  types, typeChart, eggGroups, growthRates, expTables, natures, machines: [], items, abilities, moves, metLocations, maps, placeAnchors, routes, species,
 };
-const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'items', 'abilities', 'moves', 'maps', 'species']);
+const listKeys = new Set(['types', 'typeChart', 'eggGroups', 'growthRates', 'expTables', 'natures', 'machines', 'items', 'abilities', 'moves', 'maps', 'placeAnchors', 'routes', 'species']);
 const list = (v, indent) => (v.length ? `[\n${v.map(x => indent + JSON.stringify(x)).join(',\n')}\n${indent.slice(2)}]` : '[]');
 const body = Object.entries(data).map(([k, v]) => {
   if (listKeys.has(k)) return `  ${JSON.stringify(k)}: ${list(v, '    ')}`;
@@ -410,7 +459,7 @@ fs.writeFileSync(OUT, `{\n${body}\n}\n`);
 
 console.log(`Geschrieben: ${OUT} (${(fs.statSync(OUT).size / 1024).toFixed(0)} KB)`);
 console.log(`  ${species.length - 1} Pokémon (${species.filter(s => s && s.forms).length} mit ${formCount} Formen), ${moves.length - 1} Attacken (${rolledBack} Werte auf ORAS zurückgedreht), ${abilities.length - 1} Fähigkeiten, ${items.length} Items, ${types.length} Typen`);
-console.log(`  Fangorte: ${Object.entries(metLocations).map(([b, l]) => `${b}: ${l.filter(e => e.de).length}`).join(', ')}; Zonen: ${maps.length} (${maps.filter(m => m.wild).length} mit wilden Pokémon)`);
+console.log(`  Fangorte: ${Object.entries(metLocations).map(([b, l]) => `${b}: ${l.filter(e => e.de).length}`).join(', ')}; Zonen: ${maps.length} (${maps.filter(m => m.wild).length} wild); Routen: ${routes.length}, Anker: ${placeAnchors.length}`);
 console.log(`  Gegenprobe S2/W2 (1–649): ${nameDiff} Namen, ${statDiff} Basiswerte, ${typeDiff} Typen, ${evoDiff} Entwicklungsziele anders`);
 console.log(`  Namen anders als PKHeX (neueste Spiele): ${Object.entries(nameCheck).map(([k, n]) => `${k} ${n}`).join(', ')}`);
 console.log(`  Basiswerte anders als Hub data-oras.js: ${hubStats}; Formen-Reihenfolge aus dem Hub: Nr. ${hubOrder.join(', ') || '–'}`);
