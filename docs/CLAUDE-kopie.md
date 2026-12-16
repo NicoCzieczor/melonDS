@@ -571,10 +571,10 @@ außer Nico will es ausdrücklich.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 16.12.2026: ORAS – Phase 7 von 10 (Duo Windows) + beide OpenGL-Fixes (Shader-Cache & QML-Backend) fertig, live von Nico abgenommen („JAAA GEIL“).**
-  - Phase 7: `PokeHubDuo` über `PokeHubHost.h` von melonDS entkoppelt (`hostOwner`-Lifetime-Schutz), in `AzaharHost::duo()` angebunden (`UserDir/pokehub/duo.json`, `Qt6::WebSockets` + `Qt6WebSockets.dll` deployed, `duo: true`), `duo_pipe.cpp` um Gen-6-Spielstände (`checkSaveFileORAS`/`readSaveORAS`) erweitert, Mismatch-Label `"oras"` → „Omega Rubin / Alpha Saphir“ in `hub_views.cpp`, `Main.qml` `cacheKeys` um `"duo"` ergänzt, ORAS-Duo-Tests in `kampf6-test`.
-  - OpenGL-Fixes in Azahar: (1) `gl_shader_manager.cpp`: Disk-Shader-Cache-Kompilierung auf `_WIN32` single-threaded statt 24 `CreateSharedContext()`-Threads auf demselben `windowHandle` (behebt dauerhaft das Schwarzbild nach neuen Shadern); (2) `pokehub3ds_qt.cpp`: `QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL)` (statt D3D11 neben Azahar-OpenGL → von 7–14 FPS / 417 ms Hängern auf konstante 144 Hz / max. 17 ms, 0 Hänger).
-  - Nächster Schritt: Nicos Duo-Wünsche (eigenes Team einklappbar, Partner-Moveset beim Tippen, eigenes Testpartner-Team) klären, dann **Phase 8 von 10 (Android-App für ORAS → Meilenstein: Run kann starten)**.
+- **Stand 16.12.2026: ORAS – Phase 7 von 10 (Duo Windows + Feinschliff + OpenGL-Fixes) komplett fertig & gepusht; nächster Schritt: Phase 8 von 10 (Android-App für ORAS → Meilenstein: Run kann starten).**
+  - Phase 7 + Feinschliff: `PokeHubDuo` über `PokeHubHost.h` von melonDS entkoppelt, in `AzaharHost::duo()` angebunden (`UserDir/pokehub/duo.json`, `Qt6::WebSockets` + `Qt6WebSockets.dll`, `duo: true`), `duo_state` auf Gen-6-Grenzen (`MAX_SPECIES=721`, `MAX_BOX=30`, `MAX_MONS=1200`) und optionale Team-Details (`nat`/`ab`/`item`/`mv`/`pp`/`ppUp`) erweitert, `hub_views` liefert `natureEffect` (`+Vert. −Sp.Ang.` / `Neutral`) + Moveset-Kategorie, `DuoPage.qml` klappt eigenes Team standardmäßig ein und zeigt beim Tippen auf eine Team-Kachel oben Details + Live-KP neben den Typen + Wesen-Wirkung + Attacken und darunter Soul-Link-Aktionen (Variante A, von Nico abgenommen). `duo-partner.mjs --demo` erzeugt ein eigenes Hoenn-Team statt Klon.
+  - OpenGL-Fixes in Azahar (`bea461bf9`): (1) `gl_shader_manager.cpp` kompiliert Disk-Shader-Cache auf `_WIN32` single-threaded (behebt dauerhaft NVIDIA-Schwarzbild); (2) `pokehub3ds_qt.cpp` setzt `QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL)` (von 7–14 FPS / 417 ms Hängern auf 144 Hz / 0 Hänger).
+  - Hinweis für Phase 8 (Android-App): Beim Bau der Compose-`DuoPage.kt` in Azahar-Android direkt das eingeklappte eigene Team und die Moveset-Schublade (Variante A, Live-KP neben Typen, Wesen-Wirkung) übernehmen.
   - Phase 6 (fertig, `a4215390` / `c103a4a06`): ORAS-Regeln (10.1), 66 Routen + 26 Anker, Horden `"horde"`, Angel-Fix (`BattleCandidate::canStart`), `ListView` + `YAnimator`.
 - **Nicos ORAS-Dumps** (`azahar/fixtures/`, Test-Spielstand „Stelltgeein“, Turbo 300 %): `oras-titel`, `-spiel`,
   `-spiel-2`, `-kampf-start`/`-schaden` (Glaziola Lv 14 gegen wildes Trasla Lv 10, Granithöhle, KP 20 → 16), `-fang`
@@ -588,9 +588,9 @@ außer Nico will es ausdrücklich.
 - **Offen nebenbei:** Windows-Live-Test der Begegnungen-Seite S2/W2 (Nico: „wird schon passen“). Nicos Test-Run
   (`local/appdata`) hat 7 Begegnungen auf Route 20.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = Nicos Fork, `upstream` = rafaelvcaetano), `master` =
-  `be0caa89`. Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
+  `70b96870`. Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
 - **Git Desktop:** `C:\dev\pokehub\melonDS` (`origin` = Nicos Fork, `upstream` = melonDS-emu), `master` =
-  `a4215390` (ORAS Phase 6 fertig). Azahar `master` = `c103a4a06`. Hub (`PokemonHub-PWA`) nie ändern.
+  `3b16303e` (ORAS Phase 7 fertig). Azahar `master` = `bea461bf9`. Hub (`PokemonHub-PWA`) nie ändern.
 - **Testen:** Auf dem Titelbild legt die App keinen Run an (Spielzeit steht) → Fotos mit `shot.sh` schreiben nie in
   Nicos Runs. Run-Ordner ohne `APPDATA` (Start aus MSYS2) → `%USERPROFILE%\AppData\Roaming`. Live-Daten (Team, Kampf)
   kann nur Nico testen (ich habe keinen Controller); Aussehen prüfe ich per Foto mit Vorschau-Haken

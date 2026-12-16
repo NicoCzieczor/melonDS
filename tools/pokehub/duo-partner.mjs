@@ -16,6 +16,8 @@
  *   --battle            Kampf spielen: Team-Platz 1 verliert alle 2 s KP, nach K.O. wird geheilt
  *   --other             als anderer Trainer „Testpartner“ auftreten (eigene Fänge bekommen andere Schlüssel) – nötig,
  *                       wenn App und Testpartner denselben Spielstand benutzen, sonst klappt keine Paarbildung
+ *   --demo              setzt zusätzlich ein eigenes Hoenn-Team ein (Gewaldro, Brutalanda, Magnayen, Pelipper,
+ *                       Stolloss, Guardevoir) statt des geklonten Spielstand-Teams (schließt --other ein)
  *   --seconds <n>       nach n Sekunden beenden · --leave: vorher die Session verlassen
  * Während es läuft (Eingabe + Enter, Platz 1–6 im Team): hit <platz> <schaden> · hp <platz> <kp> · faint <platz> · heal
  *   dead <platz> (tot) · revive <platz> (Tod zurück) · box <platz> (in die Box) · release <platz> (freilassen)
@@ -40,7 +42,8 @@ const sav = opt('--sav');
 const joinCode = opt('--join');
 const create = opt('--create', false);
 const battle = opt('--battle', false);
-const other = opt('--other', false);
+const demo = opt('--demo', false);
+const other = opt('--other', false) || demo;
 const seconds = Number(opt('--seconds') || 0);
 const leaveAtEnd = opt('--leave', false);
 if (!create && !joinCode && store === '-') {
@@ -136,6 +139,7 @@ child.on('exit', (code) => {
 
 // ── Takt + Befehle ──
 if (other) send({ t: 'as', name: 'Testpartner', tid: 11111, sid: 22222 });
+if (demo) send({ t: 'demo' });
 send({ t: 'tick', now: Date.now() });
 if (create) send({ t: 'create' });
 else if (joinCode) send({ t: 'join', code: joinCode });

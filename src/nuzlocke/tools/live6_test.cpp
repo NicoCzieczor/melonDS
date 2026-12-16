@@ -809,6 +809,45 @@ int checkKampf6(const GameData& data, const char* dir)
                 expect(fates.kill.size() == 1 && fates.kill[0].first == s1.mons[0].key
                            && fates.kill[0].second == s2.mons[0].key,
                        "ORAS Duo: Partner-Tod (Faustauhaven) löst Soul-Link-Tod beim eigenen Glaziola aus");
+                // Gen-6-Grenzen (Durengard #681, Box 30) + Moveset/Wesen/Fähigkeit/Item überstehen JSON-Roundtrip
+                {
+                    duo::Side round = s1;
+                    if (!round.mons.empty())
+                    {
+                        round.mons.back().box = 30;
+                        round.mons[0].nature = 8;    // Pfiffig (+Vert. −Sp.Ang.)
+                    }
+                    const auto parsed = duo::sideFromJson(duo::sideToJson(round));
+                    bool hasDurengard = false;
+                    bool hasBox30 = false;
+                    if (parsed)
+                    {
+                        for (const duo::Mon& m : parsed->mons)
+                        {
+                            if (m.species == 681)
+                                hasDurengard = true;
+                            if (m.box == 30)
+                                hasBox30 = true;
+                        }
+                    }
+                    expect(parsed && parsed->mons.size() == round.mons.size() && hasDurengard && hasBox30
+                               && !parsed->mons[0].moves.empty() && parsed->mons[0].ability > 0 && parsed->mons[0].nature == 8,
+                           "ORAS Duo JSON-Roundtrip: Durengard (#681), Box 30, Attacken, Fähigkeit & Wesen erhalten");
+                    if (parsed)
+                    {
+                        duo::Shared sh2;
+                        sh2.sides[0] = *parsed;
+                        sh2.sides[1] = s2;
+                        sh2.sides[1]->mons[0].nature = 0;   // Robust (Neutral)
+                        const auto pv = views::duoPage(data, nlohmann::json{{"state", "connected"}}, sh2, 1, nullptr);
+                        const auto& my0 = pv["me"]["team"][0];
+                        const auto& pt0 = pv["partner"]["team"][0];
+                        expect(my0["nature"] == "Pfiffig" && my0["natureEffect"] == "+Vert. −Sp.Ang."
+                                   && pt0["natureEffect"] == "Neutral" && !my0["moves"].empty()
+                                   && my0["moves"][0].contains("cat") && !my0["ability"].get<std::string>().empty(),
+                               "ORAS Duo-Ansicht: Moveset + Kategorie, Fähigkeit und Wesen-Wirkung (+Vert. −Sp.Ang. / Neutral)");
+                    }
+                }
                 // Anderes Spiel (Platin) → Mismatch, keine Paare
                 sh.sides[1]->game = "platinum";
                 const auto mis = views::duoPage(data, nlohmann::json{{"state", "connected"}}, sh, 1, nullptr);

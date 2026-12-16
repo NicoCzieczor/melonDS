@@ -15,6 +15,9 @@
 //           {"t":"as","name":"…","tid":n,"sid":n}              als anderer Trainer auftreten (Schlüssel der eigenen Fänge
 //                                                             werden umgeschrieben) – der Testpartner benutzt sonst
 //                                                             denselben Spielstand wie die App = gleiche Schlüssel (7d)
+//           {"t":"demo"}                                      eigenes Hoenn-Testteam einsetzen (Gewaldro, Brutalanda,
+//                                                             Magnayen, Pelipper, Stolloss, Guardevoir) – Fangorte
+//                                                             bleiben aus dem Spielstand für echte Soul-Link-Paare
 //           {"t":"dead","slot":i} · {"t":"box","slot":i}      Team-Pokémon tot · in Box 1 legen
 //           {"t":"release","slot":i} · {"t":"shiny","slot":i} Team-Pokémon freilassen (verschwunden) · Shiny machen
 //           {"t":"revive","slot":i}                            Tod zurücknehmen (wie „Zurücknehmen“ in der App)
@@ -263,6 +266,59 @@ int duoPipe(const GameData& data, const char* store, const char* savFile)
                 const size_t p = m.key.find(oldTail);   // PID-TID-SID[#n], die PID hat kein „-“
                 if (m.own && p != std::string::npos)
                     m.key.replace(p, oldTail.size(), newTail);
+            }
+            if (started)
+                client.setMySide(side, battle);
+        }
+        else if (haveSide && t == "demo")
+        {
+            // Eigenes Hoenn-Team statt Klon: Fangorte/Bälle/Datum bleiben aus dem Spielstand für echte Soul-Link-Paare
+            struct DemoMon
+            {
+                int species, level, gender, hp, maxHp, status, nature, ability, item;
+                const char* nick;
+                int moves[4];
+            };
+            const int kissMove = data.generation >= 6 ? 577 : 345;   // Diebeskuss (Gen 6) / Zauberblatt (Gen 4/5)
+            const int moxieAb = data.generation >= 5 ? 153 : 22;     // Hochmut (Gen 5+) / Bedroher (Gen 4)
+            const DemoMon team[6] = {
+                {254, 24, 0, 62, 71, 0,    13, 65,      239, "Klinge", {348, 228, 98, 72}},
+                {373, 23, 0, 41, 82, 0x40, 3,  22,      158, "Draco",  {225, 29,  44, 43}},
+                {262, 21, 1, 64, 64, 0,    2,  moxieAb, 240, "Fang",   {242, 336, 28, 33}},
+                {279, 22, 1, 58, 58, 0,    15, 51,      0,   "Möwe",   {352, 17,  182, 48}},
+                {306, 25, 0, 16, 78, 0,    8,  5,       234, "Panzer", {442, 317, 189, 106}},
+                {282, 22, 1, 60, 60, 0,    10, 36,      253, "Luna",   {60,  kissMove, 347, 104}},
+            };
+            for (int slot = 0; slot < 6; slot++)
+            {
+                duo::Mon* m = teamMon(slot);
+                if (!m)
+                    continue;
+                const DemoMon& dm = team[slot];
+                m->species = dm.species;
+                m->form = 0;
+                m->nick = dm.nick;
+                m->level = dm.level;
+                m->gender = dm.gender;
+                m->egg = false;
+                m->hp = dm.hp;
+                m->maxHp = dm.maxHp;
+                m->status = dm.status;
+                m->nature = dm.nature;
+                m->ability = dm.ability;
+                m->item = dm.item;
+                m->moves.clear();
+                m->pp.clear();
+                m->ppUps.clear();
+                for (int mv : dm.moves)
+                {
+                    if (mv <= 0 || mv >= int(data.moves.size()))
+                        continue;
+                    m->moves.push_back(mv);
+                    const int pp = data.moves[mv].pp;
+                    m->pp.push_back(slot == 0 && mv == 348 ? std::max(0, pp - 3) : pp);
+                    m->ppUps.push_back(0);
+                }
             }
             if (started)
                 client.setMySide(side, battle);
