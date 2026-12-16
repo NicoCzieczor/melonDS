@@ -29,6 +29,7 @@ cp "$SRC/desktop/PokeHubHost.h" \
    "$SRC/desktop/PokeHubBridge.h" "$SRC/desktop/PokeHubBridge.cpp" \
    "$SRC/desktop/PokeHubJson.h" "$SRC/desktop/PokeHubJson.cpp" \
    "$SRC/desktop/PokeHubNet.h" "$SRC/desktop/PokeHubNet.cpp" \
+   "$SRC/desktop/PokeHubDuo.h" "$SRC/desktop/PokeHubDuo.cpp" \
    "$SRC/desktop/pokehub_ui.qrc" "$DEST/desktop/"
 cp -r "$SRC/desktop/qml" "$SRC/desktop/icons" "$DEST/desktop/"
 

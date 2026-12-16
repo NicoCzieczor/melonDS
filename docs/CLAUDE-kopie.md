@@ -571,10 +571,11 @@ außer Nico will es ausdrücklich.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 16.12.2026: ORAS – Phase 6 von 10 (Begegnungen) fertig & live getestet.**
-  Nächster Schritt: **ORAS – Phase 7 von 10 (Duo)** – `PokeHubDuo` von melonDS entkoppeln/übernehmen, in `AzaharHost::duo()` anbinden, `duo: true` freischalten, `qt6-websockets` deployen, mit `tools/pokehub/duo-partner.mjs` testen.
-  - Phase 6 (fertig): ORAS-Regeln geklärt (10.1: Horden zählen nicht, DexNav egal, Rest wie Platin/S2/W2), `gen-data-oras.mjs` → 66 Routen + 26 Anker (nur Hoenn-IDs aus `maps[]`, keine Kalos-Kollision), Horden als `"horde"` / „Horde – zählt nicht“, Angel-Fix (`BattleCandidate::canStart`: ORAS-Kampf startet erst mit `BS_STATE == 1` + Gegner-`BattleMon`, fehlgeschlagenes Angeln zählt nicht mehr als verpasst), `RoutesPage.qml`/`HistoryPage.qml` auf `ListView`, Team-/Duo-Schublade auf `YAnimator`, `routes: true` in `AzaharHost`.
-  - Phase 5 (fertig, `4e9c9faf` / `5c45fd583`): Zonen aus `a/0/1/3`, QML über `PokeHubHost.h` entkoppelt, PokéHub-Fenster in `PokeHub3DS.exe` (144 FPS, `XAnimator`, HOME-Sprites, Fee).
+- **Stand 16.12.2026: ORAS – Phase 7 von 10 (Duo Windows) + beide OpenGL-Fixes (Shader-Cache & QML-Backend) fertig, live von Nico abgenommen („JAAA GEIL“).**
+  - Phase 7: `PokeHubDuo` über `PokeHubHost.h` von melonDS entkoppelt (`hostOwner`-Lifetime-Schutz), in `AzaharHost::duo()` angebunden (`UserDir/pokehub/duo.json`, `Qt6::WebSockets` + `Qt6WebSockets.dll` deployed, `duo: true`), `duo_pipe.cpp` um Gen-6-Spielstände (`checkSaveFileORAS`/`readSaveORAS`) erweitert, Mismatch-Label `"oras"` → „Omega Rubin / Alpha Saphir“ in `hub_views.cpp`, `Main.qml` `cacheKeys` um `"duo"` ergänzt, ORAS-Duo-Tests in `kampf6-test`.
+  - OpenGL-Fixes in Azahar: (1) `gl_shader_manager.cpp`: Disk-Shader-Cache-Kompilierung auf `_WIN32` single-threaded statt 24 `CreateSharedContext()`-Threads auf demselben `windowHandle` (behebt dauerhaft das Schwarzbild nach neuen Shadern); (2) `pokehub3ds_qt.cpp`: `QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL)` (statt D3D11 neben Azahar-OpenGL → von 7–14 FPS / 417 ms Hängern auf konstante 144 Hz / max. 17 ms, 0 Hänger).
+  - Nächster Schritt: Nicos Duo-Wünsche (eigenes Team einklappbar, Partner-Moveset beim Tippen, eigenes Testpartner-Team) klären, dann **Phase 8 von 10 (Android-App für ORAS → Meilenstein: Run kann starten)**.
+  - Phase 6 (fertig, `a4215390` / `c103a4a06`): ORAS-Regeln (10.1), 66 Routen + 26 Anker, Horden `"horde"`, Angel-Fix (`BattleCandidate::canStart`), `ListView` + `YAnimator`.
 - **Nicos ORAS-Dumps** (`azahar/fixtures/`, Test-Spielstand „Stelltgeein“, Turbo 300 %): `oras-titel`, `-spiel`,
   `-spiel-2`, `-kampf-start`/`-schaden` (Glaziola Lv 14 gegen wildes Trasla Lv 10, Granithöhle, KP 20 → 16), `-fang`
   (Trasla → Box 1 Platz 2), `-box` (Glaziola in Box 1, Team 5); zweite Reihe: `-flucht`, `-sieg` (beide danach, Zone
@@ -587,9 +588,9 @@ außer Nico will es ausdrücklich.
 - **Offen nebenbei:** Windows-Live-Test der Begegnungen-Seite S2/W2 (Nico: „wird schon passen“). Nicos Test-Run
   (`local/appdata`) hat 7 Begegnungen auf Route 20.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = Nicos Fork, `upstream` = rafaelvcaetano), `master` =
-  `c5bfd411`. Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
+  `be0caa89`. Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
 - **Git Desktop:** `C:\dev\pokehub\melonDS` (`origin` = Nicos Fork, `upstream` = melonDS-emu), `master` =
-  `4e9c9faf` (ORAS Phase 5 fertig). Azahar `master` = `5c45fd583`. Hub (`PokemonHub-PWA`) nie ändern.
+  `a4215390` (ORAS Phase 6 fertig). Azahar `master` = `c103a4a06`. Hub (`PokemonHub-PWA`) nie ändern.
 - **Testen:** Auf dem Titelbild legt die App keinen Run an (Spielzeit steht) → Fotos mit `shot.sh` schreiben nie in
   Nicos Runs. Run-Ordner ohne `APPDATA` (Start aus MSYS2) → `%USERPROFILE%\AppData\Roaming`. Live-Daten (Team, Kampf)
   kann nur Nico testen (ich habe keinen Controller); Aussehen prüfe ich per Foto mit Vorschau-Haken
@@ -748,8 +749,7 @@ außer Nico will es ausdrücklich.
   (Windows; Nico macht Dumps) · 3 Gen 6 im Kern ✓ (PK6, .main gegen PKHeX, `GameModule`, Daten nur fürs Nötige: Namen,
   Orte, Familien) · 4 RAM-Forschung/Locator ✓ (einmal suchen, dann nur Spielstand lesen; Live-Team, Spielzeit, Ort,
   Kampf mit Gegner/Ergebnis/KP) · 5 Windows live ✓ (PokéHub-Fenster: Team & Boxen, Verlauf, Fang/Tod) ·
-  6 Begegnungen ✓ (ORAS-Ortsliste, Horden, Angel-Fix) · 7 Duo (Windows, mit
-  `duo-partner.mjs` testen) · 8 Android-App (Kern + Compose-Seiten Team/Verlauf/Begegnungen/Duo, eigene CI,
+  6 Begegnungen ✓ (ORAS-Ortsliste, Horden, Angel-Fix) · 7 Duo ✓ (Windows, `duo-partner.mjs` + OpenGL-Fixes) · 8 Android-App (Kern + Compose-Seiten Team/Verlauf/Begegnungen/Duo, eigene CI,
   Release + In-App-Update) → **Meilenstein: Run kann starten** · 9 Run-Seite (Orden, Level-Caps, Bosse) ·
   10 Nachschlagen (Pokédex, Typen, Fangrate, Schaden, ROM-Daten aus der .cxi). Geteilter Code per Kopier-Skript.
 - **Azahar-Fork:** `C:\dev\pokehub\azahar` (`origin` = `NicoCzieczor/azahar`, `upstream` = azahar-emu, Klon mit
@@ -759,7 +759,9 @@ außer Nico will es ausdrücklich.
   3.22). Geändert (mit `// PokéHub`): `src/citra_meta/CMakeLists.txt` (.exe `PokeHub3DS`), `citra_qt.cpp`
   `UpdateWindowTitle` („PokéHub 3DS (Azahar …)“), Phase 2: `src/CMakeLists.txt` (`add_subdirectory(nuzlocke)` +
   `pokehub3ds`), `citra_qt/CMakeLists.txt` (linkt `pokehub3ds_qt`), `citra_qt.cpp` (`pokehub3ds::installQt` im
-  Konstruktor nach `ConnectWidgetEvents`). Build voll ≈ 25 min, nach Änderungen an `pokehub3ds` < 1 min. Log
+  Konstruktor nach `ConnectWidgetEvents`), `gl_shader_manager.cpp` (Disk-Cache-Kompilierung auf `_WIN32` single-threaded
+  gegen NVIDIA-Schwarzbild). `pokehub3ds_qt.cpp` setzt `QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL)`
+  (D3D11 neben Azahar-OpenGL hing 400+ ms). Build voll ≈ 25 min, nach Änderungen an `pokehub3ds` < 1 min. Log
   `build/bin/Release/pokehub.log`. Kern läuft dort als C++20 (nur Warnungen „u8path veraltet“).
 - **3DS-RAM-Dumps** (`core/ram3ds.h`, Format dort): Bereichsliste mit virtuellen Adressen + Inhalte, direkt aus
   `vma.backing_memory` (nicht `ReadBlock` – das ließe Grafikpuffer zurückschreiben). ORAS-Speicher (Intro): Code
@@ -807,4 +809,4 @@ außer Nico will es ausdrücklich.
 - Kein Platin-Stand **vor** der Liga als Fixture – Szenarien entstehen durch Zurücksetzen von Flags/Variablen.
 - Tod mit Ort erst seit 8a (10.12.2026): ältere, von Hand markierte und Soul-Link-Tode haben keinen Ort.
 - Box-Level aus den Original-Wachstumskurven (nur Anzeige; bei geänderter Kurve evtl. falsch).
-- PokéHub 3DS (Windows, 300 % Turbo): Team-Schublade und lange Begegnungen-Liste zeigen teils noch leichtes Ruckeln (Nico 16.12.: „egal, mach erstmal weiter“ – später prüfen, vermutlich Qt-GUI-Thread/Events unter Azahar-OpenGL).
+- Azahar MSYS2-Build: Vulkan stürzt beim ersten Frame ab (OpenGL läuft stabil inkl. Shader-Cache-Fix).

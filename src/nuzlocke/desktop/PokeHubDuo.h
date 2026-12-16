@@ -20,7 +20,6 @@
 #include "nuzlocke/core/duo_host.h"
 #include "nuzlocke/desktop/PokeHubHost.h"
 
-class EmuInstance;
 class QNetworkAccessManager;
 class QNetworkReply;
 class QTimer;
@@ -30,8 +29,9 @@ namespace nuzlocke { class Session; }
 class PokeHubDuo : public QObject, public pokehub::DuoOps
 {
 public:
-    // Einmal beim ersten Hauptfenster: Duo für das Spiel dieser Instanz (Anmeldung/Session in %APPDATA%\PokeHubEmu\duo.json)
-    static void start(EmuInstance* inst);
+    // Einmal beim ersten Hauptfenster: Duo für das Spiel dieses Hosts (Anmeldung/Session in storePath, z. B. duo.json).
+    // hostOwner: QObject des Hosts (falls es vor Programmende zerstört wird, wird der Zeiger sicher geleert).
+    static void start(pokehub::Host* host, const QString& storePath, QObject* hostOwner = nullptr);
     static PokeHubDuo* instance();   // nullptr vor start()
 
     nuzlocke::duo::Host& host() override { return *host_; }
@@ -46,7 +46,7 @@ public:
     bool fateAction(const QString& act, const QString& a, const QString& b) override;
 
 private:
-    PokeHubDuo(EmuInstance* inst, const QString& storePath, QObject* parent);
+    PokeHubDuo(pokehub::Host* host, const QString& storePath, QObject* hostOwner, QObject* parent);
     void tick();
     void drain();                          // alles ausführen, was der Kern gerade will
     void request(const nuzlocke::duo::Request& r);
@@ -55,7 +55,7 @@ private:
     void shutdown();                       // Programmende: Verbindungen schließen
 
     std::unique_ptr<nuzlocke::duo::Host> host_;
-    EmuInstance* emu = nullptr;
+    pokehub::Host* appHost = nullptr;
     QNetworkAccessManager* net = nullptr;
     QTimer* timer = nullptr;
     std::map<int, QNetworkReply*> calls;

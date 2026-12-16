@@ -2,8 +2,6 @@
 // Beschreibung in PokeHubDuo.h. Ablauf wie Android DuoTransport.kt.
 
 #include "nuzlocke/desktop/PokeHubDuo.h"
-#include "nuzlocke/desktop/PokeHub.h"
-#include "nuzlocke/desktop/PokeHubData.h"
 #include "nuzlocke/core/game_module.h"
 #include "nuzlocke/core/games.h"
 #include "nuzlocke/core/log.h"
@@ -11,6 +9,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QFileInfo>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -24,15 +23,15 @@ constexpr int TICK_MS = 250;
 constexpr int HTTP_TIMEOUT_MS = 15000;   // wie duo-partner.mjs / Android
 } // namespace
 
-void PokeHubDuo::start(EmuInstance* inst)
+void PokeHubDuo::start(pokehub::Host* host, const QString& storePath, QObject* hostOwner)
 {
     if (g_duo)
         return;
-    const QString dir = pokehub::appDataDir();
-    QDir().mkpath(dir);
-    const QString store = QDir::toNativeSeparators(dir + "/duo.json");
+    const QFileInfo fi(storePath);
+    QDir().mkpath(fi.absolutePath());
+    const QString store = QDir::toNativeSeparators(storePath);
     // Gehört der Anwendung (überlebt alle Fenster); Programmende → Verbindungen sauber schließen
-    g_duo = new PokeHubDuo(inst, store, QCoreApplication::instance());
+    g_duo = new PokeHubDuo(host, store, hostOwner, QCoreApplication::instance());
 }
 
 PokeHubDuo* PokeHubDuo::instance()
@@ -40,9 +39,11 @@ PokeHubDuo* PokeHubDuo::instance()
     return g_duo;
 }
 
-PokeHubDuo::PokeHubDuo(EmuInstance* inst, const QString& storePath, QObject* parent)
-    : QObject(parent), emu(inst)
+PokeHubDuo::PokeHubDuo(pokehub::Host* host, const QString& storePath, QObject* hostOwner, QObject* parent)
+    : QObject(parent), appHost(host)
 {
+    if (hostOwner)
+        connect(hostOwner, &QObject::destroyed, this, [this] { appHost = nullptr; });
     host_ = std::make_unique<nuzlocke::duo::Host>(nuzlocke::duo::ClientConfig{
         nuzlocke::duo::HUB_SUPABASE_URL, nuzlocke::duo::HUB_SUPABASE_ANON_KEY, storePath.toLocal8Bit().toStdString()});
     net = new QNetworkAccessManager(this);
@@ -54,18 +55,20 @@ PokeHubDuo::PokeHubDuo(EmuInstance* inst, const QString& storePath, QObject* par
 
 nuzlocke::Session* PokeHubDuo::session() const
 {
-    return emu ? pokehub::sessionFor(emu) : nullptr;
+    return appHost ? appHost->session() : nullptr;
 }
 
 void PokeHubDuo::tick()
 {
-    // Original-Daten des geladenen Spiels wie der Run-Worker (S2/W2: Edition wie in der Bridge, sonst läge die Datei
-    // zweimal im Speicher) – die geteilte Seite enthält nur Nummern, keine Namen. Spiel ohne Modul → Platin (duo_host
-    // baut dann ohnehin keine eigene Seite).
-    const std::string code = emu ? pokehub::gameCodeFor(emu) : std::string();
+    // Original-Daten des geladenen Spiels wie der Run-Worker (S2/W2, ORAS: Edition wie in der Bridge, sonst läge die
+    // Datei zweimal im Speicher) – die geteilte Seite enthält nur Nummern, keine Namen.
+    const std::string code = appHost ? appHost->gameCode() : std::string();
     const nuzlocke::GameId game = nuzlocke::identifyGame(code);
-    const nuzlocke::GameData* data = nuzlocke::moduleForCode(code) && !game.dataFile.empty()
-                                     ? pokehub::originalData(game.dataFile, game.key) : pokehub::originalData();
+    const nuzlocke::GameData* data = appHost
+                                     ? (nuzlocke::moduleForCode(code) && !game.dataFile.empty()
+                                            ? appHost->originalData(game.dataFile, game.key)
+                                            : appHost->defaultData())
+                                     : nullptr;
     host_->tick(QDateTime::currentMSecsSinceEpoch(), session(), data, code);
     drain();
 }
@@ -202,6 +205,6 @@ void PokeHubDuo::shutdown()
         ws->close();
     }
     sockets.clear();
-    emu = nullptr;
+    appHost = nullptr;
     nuzlocke::Log::write("Duo: beendet");
 }

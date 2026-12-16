@@ -39,6 +39,7 @@
 #include "nuzlocke/core/run_state.h"
 #include "nuzlocke/core/save_b2w2.h"
 #include "nuzlocke/core/save_block.h"
+#include "nuzlocke/core/save_oras.h"
 
 using json = nlohmann::json;
 using namespace nuzlocke;
@@ -50,11 +51,18 @@ void out(const json& j)
     std::cout << j.dump() << std::endl;   // sofort raus (Node liest zeilenweise)
 }
 
-// .sav des Spiels der Daten lesen (Gen 5: S2/W2, sonst Platin). nullopt = kein Spielstand dieses Spiels
+// Spielstand der Daten lesen (Gen 6: ORAS „main“, Gen 5: S2/W2, sonst Platin). nullopt = kein Spielstand dieses Spiels
 std::optional<SaveContents> readSavFile(const GameData& data, const char* savFile)
 {
     std::ifstream in(savFile, std::ios::binary);
     const std::vector<uint8_t> file((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (data.generation >= 6)
+    {
+        const auto f = checkSaveFileORAS(file.data(), file.size());
+        if (!f || !f->valid)
+            return std::nullopt;
+        return readSaveORAS(data, file.data());
+    }
     if (data.generation >= 5)
     {
         const auto f = readSaveFileB2W2(file.data(), file.size());

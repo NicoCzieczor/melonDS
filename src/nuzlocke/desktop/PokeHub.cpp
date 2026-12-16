@@ -287,15 +287,15 @@ void addMenu(MainWindow* window, QMenuBar* menubar)
             s.setRunDir(runs.toStdString());
             s.setDataProvider(provider);
         }
-        // Duo (Soul Link mit dem Partner) läuft ab jetzt im Hintergrund – auch wenn PokéHub nie geöffnet wird.
-        // Geteilt wird das Spiel des ersten Fensters.
-        PokeHubDuo::start(window->getEmuInstance());
     }
 
     QMenu* menu = menubar->addMenu("PokéHub");
 
     // Das PokéHub-Fenster gehört zum Hauptfenster (wird mit ihm gelöscht) und lädt kurz nach dem Start im Hintergrund
     auto* host = new MelonHost(window);
+    // Duo (Soul Link mit dem Partner) läuft ab jetzt im Hintergrund – auch wenn PokéHub nie geöffnet wird.
+    // Geteilt wird das Spiel des ersten Fensters.
+    PokeHubDuo::start(host, appDataDir() + "/duo.json", host);
     auto* panel = new PokeHubPanel(window, host);
     QTimer::singleShot(1500, panel, &PokeHubPanel::preload);
 

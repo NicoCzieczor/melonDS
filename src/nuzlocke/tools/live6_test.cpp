@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "nuzlocke/core/battle.h"
+#include "nuzlocke/core/duo_state.h"
 #include "nuzlocke/core/encounters.h"
 #include "nuzlocke/core/game_data.h"
 #include "nuzlocke/core/game_module.h"
@@ -767,6 +768,54 @@ int checkKampf6(const GameData& data, const char* dir)
             expect(r104 >= 0 && ev2.routes[size_t(r104)].state == RouteResult::Missed
                        && ev2.blocked.count(688) && ev2.blocked.count(689),
                    "Reihe 2 (Thanathora Route 104 geflohen): Route 104 verpasst, Bithora/Thanathora gesperrt");
+        }
+
+        // ── ORAS Phase 7: Duo / Soul Link (gleiches Spiel „oras“, Paarbildung nach Hoenn-Fangort, Partner-Tod) ──
+        if (const auto ref = oras::findSave(heap["spiel"].data(), heap["spiel"].size()))
+        {
+            const auto parties = M.findParties(heap["spiel"].data(), heap["spiel"].size());
+            const auto cands = M.saveBlocksFrom(parties, heap["spiel"].data(), heap["spiel"].size());
+            std::vector<uint8_t> gen, st;
+            if (cands.size() == 1 && M.cutSave(heap["spiel"].data(), heap["spiel"].size(), cands[0], gen, st))
+            {
+                const SaveContents live = readSaveORAS(data, gen.data());
+                duo::Side s1 = duo::buildSide(live, nullptr);
+                duo::Side s2 = s1;
+                s2.name = "Freund";
+                s2.tid = 11111;
+                s2.sid = 22222;
+                for (duo::Mon& m : s2.mons)
+                {
+                    const size_t dash = m.key.find('-');
+                    if (dash != std::string::npos)
+                        m.key = m.key.substr(0, dash) + "-11111-22222";
+                }
+                duo::Shared sh;
+                sh.sides[0] = s1;
+                sh.sides[1] = s2;
+                const duo::Links links = duo::computeLinks(sh);
+                const auto page = views::duoPage(data, nlohmann::json{{"state", "connected"}, {"code", "ORAS01"}}, sh, 1, nullptr);
+                const auto lv = views::duoLinks(data, sh, 1);
+                expect(duo::sameGame(sh) && s1.game == "oras" && page["mismatch"].get<std::string>().empty()
+                           && links.result.pairs.size() == s1.mons.size() && lv["pairs"] == int(s1.mons.size())
+                           && lv["todo"] == 0,
+                       "ORAS Duo: gleiches Spiel „oras“, " + std::to_string(links.result.pairs.size())
+                           + " Soul-Link-Paare, 0 offen, kein Mismatch");
+                // Partner stirbt (Glaziola Faustauhaven) → Soul-Link-Tod auf eigener Seite
+                RunTracker rtDuo;
+                rtDuo.update(makeSnapshot(live), 1000, &data);
+                sh.sides[1]->mons[0].fate = "dead";
+                const duo::LinkFates fates = rtDuo.state() ? duo::soulLinkFates(sh, 1, *rtDuo.state()) : duo::LinkFates{};
+                expect(fates.kill.size() == 1 && fates.kill[0].first == s1.mons[0].key
+                           && fates.kill[0].second == s2.mons[0].key,
+                       "ORAS Duo: Partner-Tod (Faustauhaven) löst Soul-Link-Tod beim eigenen Glaziola aus");
+                // Anderes Spiel (Platin) → Mismatch, keine Paare
+                sh.sides[1]->game = "platinum";
+                const auto mis = views::duoPage(data, nlohmann::json{{"state", "connected"}}, sh, 1, nullptr);
+                expect(!duo::sameGame(sh) && mis["mismatch"].get<std::string>().find("Omega Rubin / Alpha Saphir") != std::string::npos,
+                       "ORAS vs. Platin → Mismatch erkannt („" + mis["mismatch"].get<std::string>() + "“)");
+            }
+            (void)ref;
         }
     }
 
