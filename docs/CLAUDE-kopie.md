@@ -352,8 +352,8 @@ Quellen: PKHeX (`PK6.cs`, `SAV6AO`, `SaveBlockAccessor6AO`), Hub `oras-save.js`;
   Status 0xE8, Level 0xEC, KP 0xF0, Werte 0xF2. Shiny XOR < 16. Starter-Fangort 204 (Route 101).
 - **„main“** 0x76000, eine Kopie, 58 Blöcke (je auf 0x200), Verzeichnis ab 0x75E00 (BEEF @+0x10, je Block Länge/Nr./
   CRC16 wie Gen 4). Trainer 0x14000 (TID, SID, Edition @4: 26 AS/27 OR, Name @0x48), Team 0x14200 (Anzahl @+6×260),
-  Spielzeit 0x1800, Geld/Orden 0x4208/0x420C, Boxnamen 0x4400, Zone 0x1402, Pension 0x1BC00 (2 × 0x1F0, je 2 Plätze),
-  Boxen 0x33000 (31 × 30 × 232). Daten: Namen aus Hub `data-oras.js`, Werte aus PKHeX `personal_ao`, Formen `form_order`.
+  Spielzeit 0x1800, Geld/Orden 0x4208/0x420C, Boxnamen 0x4400, Zone 0x1402, Ruhmeshalle 0x19E00 (`u16 != 0` = Champ/gameClear), Pension 0x1BC00 (2 × 0x1F0, je 2 Plätze),
+  Boxen 0x33000 (31 × 30 × 232). Rivale hängt am Spieler-Geschlecht (0 Junge → Maike, 1 Mädchen → Brix). Daten: Namen aus Hub `data-oras.js`, Werte aus PKHeX `personal_ao`, Formen `form_order`, Bosse/Caps aus Hub `bosses-oras.json` / `level-caps.js`.
 - **RAM** = Heap 0x08000000–0x08DEFFFF (lückenlos). Adressen bei Nicos OR über Neustarts gleich (Spielstand-Objekt
   0x08C6A9A8), trotzdem per Signatur suchen (AS/andere Version). Heap-Blöcke: 0x30 Byte Kopf (u32 0x5544, Größe,
   vorher*, nachher*, …), C++-Objekte beginnen mit vtable (0x005Exxxx – nie als Erkennung benutzen).
@@ -571,30 +571,25 @@ außer Nico will es ausdrücklich.
 ## 15. Aktueller Stand (am Ende jeder Session aktualisieren)
 
 ### Kurz (Übergabe für die nächste Session)
-- **Stand 16.12.2026: ORAS – Phase 8 von 10 (Android-App für ORAS) komplett fertig & gepusht (`d88a21902`) → Meilenstein: ORAS-Run kann starten! Nächster Schritt: Phase 9 von 10 (Run-Seite: Orden, Level-Caps, Bosse).**
-  - Phase 8 Teil 4 (`d88a21902`, Feinschliff `a68087429`, Branding & Design `f1a2c5887`): adaptives 3DS-Spielkarten-Icon (`pokehub3ds_launcher_*` + `ic_launcher.xml`, 3DS-Nase + Rubin-Gold-Saphir-Verlauf, optisch zentriert), dunkler PokéHub-Splash-Screen (`pokehub_splash.xml` + `themes.xml`), alle In-App-Logos & Statusleisten-Icon ersetzt (`pokehub3ds_logo.xml`, `pokehub3ds_ic_notification.xml`), gesamtes App-Design standardmäßig im dunklen PokéHub-Navy mit Cyan/Rubin-Akzenten & abgerundeten 16dp-Karten (`ThemeUtil.DEFAULT_THEME_MODE = MODE_NIGHT_YES`, `values-night/citra_colors.xml`, `card_home_option.xml`, `card_game.xml`), feste Version `pokehubVersion = "0.1.1"` + `-PpokehubArm64Only=true` für schnelle/schlanke arm64-Release-APKs, In-App-Updater (`PokeHubUpdater.kt` in `MainActivity`, prüft `NicoCzieczor/azahar` `releases/latest` per OkHttp + DownloadManager + PackageInstaller), eigene Release-CI (`.github/workflows/pokehub-android.yml` mit gleichen Secrets `MELONDS_KEYSTORE` / `MELONDS_KEYSTORE_PASSWORD` wie `melonDS-android`, `.github/pokehub-release.md`; Upstream-Workflows entfernt). Release **PokéHub 3DS 0.1.1** angestoßen.
-  - Phase 8 Teil 3 (`d173cd741`): `RoutesPage` + `EncounterBadge` (66 ORAS-Routen, Horden), `DuoTransport` (OkHttp HTTP + Phoenix-WS, Lebenszyklus in `EmulationActivity`), `DuoPage` & `DuoLinks` direkt mit Phase-7-Feinschliff (eigenes Team standardmäßig eingeklappt, Variante-A-Schublade mit HOME-Sprite, Live-KP neben Typen, Fähigkeit/Item/Wesen+Wirkung, 4 Attacken). Live Windows ↔ Android AVD von Nico erfolgreich getestet (doppelter Link im Test nur, weil beide denselben Klon-Spielstand „Stelltgeein“ geladen hatten).
-  - Phase 8 Teil 2 (`5bb558c4f`): Jetpack Compose (Material 2) + Coil-Compose + OkHttp in Azahar-Android aktiviert, Vollbild-Overlay (`ComposeView`) in `EmulationFragment` (Spiel läuft weiter, Zurück-Geste schließt erst PokéHub), Pokéball-Taste im `InputOverlay` (`buttonToggle17`, verschiebbar) + Menüeintrag oben im In-Game-Menü, Gen-6-Fee-Farbe/-Icon, `MonSprite` für HOME-Renderbilder mit ORAS-Rückfall, Startseite (blendet unfertige Seiten aus), `TeamPage` & `HistoryPage`. Auf AVD von Nico abgenommen.
-  - Phase 8 Teil 1 (`713fc1d22`): `PokeHubAndroid3ds` + `PokeHubJNI` (33 JNI-Symbole, direkt in `citra-android`), `pokehub3ds::install(system)` in `native.cpp` (`RunCitra`), `oras-original.json` als Asset, `PokeHubNative`/`DuoNative`, `-Wno-deprecated-declarations` für `nuzlocke_core` in Azahars `src/CMakeLists.txt`. Auf AVD (Pixel 8, Software-Grafik) getestet: `oras-original.json` in 43–63 ms geladen, 13,9-MB-Heap-Kopie 2,7 ms Schnitt, Spielstand `0x08C6A9A8` (Team 6) live gefunden, Run-Datei angelegt.
-  - Phase 7 + Feinschliff: `PokeHubDuo` über `PokeHubHost.h` von melonDS entkoppelt, in `AzaharHost::duo()` angebunden (`UserDir/pokehub/duo.json`, `Qt6::WebSockets` + `Qt6WebSockets.dll`, `duo: true`), `duo_state` auf Gen-6-Grenzen (`MAX_SPECIES=721`, `MAX_BOX=30`, `MAX_MONS=1200`) und optionale Team-Details (`nat`/`ab`/`item`/`mv`/`pp`/`ppUp`) erweitert, `hub_views` liefert `natureEffect` (`+Vert. −Sp.Ang.` / `Neutral`) + Moveset-Kategorie, `DuoPage.qml` klappt eigenes Team standardmäßig ein und zeigt beim Tippen auf eine Team-Kachel oben Details + Live-KP neben den Typen + Wesen-Wirkung + Attacken und darunter Soul-Link-Aktionen (Variante A, von Nico abgenommen). `duo-partner.mjs --demo` erzeugt ein eigenes Hoenn-Team statt Klon.
-  - OpenGL-Fixes in Azahar (`bea461bf9`): (1) `gl_shader_manager.cpp` kompiliert Disk-Shader-Cache auf `_WIN32` single-threaded (behebt dauerhaft NVIDIA-Schwarzbild); (2) `pokehub3ds_qt.cpp` setzt `QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL)` (von 7–14 FPS / 417 ms Hängern auf 144 Hz / 0 Hänger).
-  - Hinweis für Phase 8 (Android-App): Beim Bau der Compose-`DuoPage.kt` in Azahar-Android direkt das eingeklappte eigene Team und die Moveset-Schublade (Variante A, Live-KP neben Typen, Wesen-Wirkung) übernehmen.
-  - Phase 6 (fertig, `a4215390` / `c103a4a06`): ORAS-Regeln (10.1), 66 Routen + 26 Anker, Horden `"horde"`, Angel-Fix (`BattleCandidate::canStart`), `ListView` + `YAnimator`.
+- **Stand 17.12.2026: ORAS – Phase 9 von 10 (Run-Seite: Orden, Level-Caps, Bosse) komplett fertig & gepusht (`0c03aee5` / `234929912`) + Release `0.1.2` läuft in CI! Nächster Schritt: Phase 10 von 10 (Nachschlagen: Pokédex, Typen, Fangrate, Schaden, ROM-Daten aus der `.cxi`).**
+  - Phase 9 Teil 1 (`0c03aee5` / `c0493923d`): Kern erweitert um editionsabhängige Story-Kämpfe (`v: "omegaruby" | "alphasapphire"` in `GameData::fromJson`), Geschlechts-Rivale (`altKind`/`altSprite`, `Maike`/`may.png` vs. `Brix`/`brendan.png`), feste Multi-Battle-Partner (`partner: "Troy"`), Ruhmeshalle (`HALL_OF_FAME = 0x19E00` → `gameClear` + in `watchedBytes`). `gen-data-oras.mjs` erzeugt 13 Level-Caps (Felizia 14–Champ Troy 59), 27 Story-Kämpfe je Edition (Team Magma vs. Team Aqua, echte Spielreihenfolge inkl. Ben & Svenja vor Marc/Adrian), 3D-Orden aus dem Hub und Showdown-Trainerbilder. Alle 20 `nuzlocke_check`-Tests & NDK-`clang++` grün. Windows-`PokeHub3DS.exe` zusätzlich mit eigenem 3DS-Spielkarten-Icon (`scripts/gen-icon-3ds.mjs`, `pokehub3ds.ico` + PNGs), `VERSIONINFO` (`PokéHub 3DS`) und `1 RT_MANIFEST` für sauberes Anheften an die Windows-11-Taskleiste (von Nico abgenommen).
+  - Phase 9 Teil 2 (`234929912`): Run-Seite in **PokéHub 3DS Android** (`RunPage.kt`, `HomePage.kt`, `PokeHubOverlay.kt`, `PokeHubAndroid3ds.cpp` inkl. automatischer Editions-Umschaltung `omegaruby`/`alphasapphire` beim Spielstart). Auf Pixel-8-AVD von Nico abgenommen; `pokehubVersion = "0.1.2"` + `.github/pokehub-release.md` gepusht (Release-CI baut arm64-APK für In-App-Update).
+  - Phase 8 (`d88a21902`..`f1a2c5887`, Release `0.1.1`): Android-App (Compose Material 2, `TeamPage`, `HistoryPage`, `RoutesPage` + `EncounterBadge`, `DuoPage`/`DuoLinks` + `DuoTransport`, 3DS-Spielkarten-Icon, dunkles PokéHub-App-Design, In-App-Updater `PokeHubUpdater.kt`, eigene Release-CI `.github/workflows/pokehub-android.yml`).
+  - Phase 6 & 7 (`a4215390`..`1ee265ca`): 66 ORAS-Routen, Horden, Angel-Fix, Duo (Windows, Gen-6-Grenzen, Moveset/Wesen-Schublade), Azahar-OpenGL-Fixes (`bea461bf9`).
 - **Nicos ORAS-Dumps** (`azahar/fixtures/`, Test-Spielstand „Stelltgeein“, Turbo 300 %): `oras-titel`, `-spiel`,
   `-spiel-2`, `-kampf-start`/`-schaden` (Glaziola Lv 14 gegen wildes Trasla Lv 10, Granithöhle, KP 20 → 16), `-fang`
   (Trasla → Box 1 Platz 2), `-box` (Glaziola in Box 1, Team 5); zweite Reihe: `-flucht`, `-sieg` (beide danach, Zone
   78), `-trainer` (Schlapor Lv 13, Zone 29) + `-trainer-sieg` (Glaziola Lv 15, 3/47), `-ko` (wildes Thanathora Lv 5,
   Glaziola 0/47, Zone 27) + `-ko-danach`. Keine Horde/kein Doppel.
-  **Reihenfolge nach Nicos Prioritäten** (14 + ORAS-Plan): Hauptfunktionen und Duo zuerst, Rechner zuletzt.
-  Nico spielt **immer mit Turbo (300 %)** → Auslesen nach Bildern takten, nicht nach Zeit. Actions im Azahar-Fork
-  bleiben aus (Upstream-Workflows bauen alles); eigener Android-Workflow kommt mit der Android-Phase.
+  **Reihenfolge nach Nicos Prioritäten** (14 + ORAS-Plan): Hauptfunktionen, Duo & Run fertig → jetzt noch Nachschlagen/Rechner + ROM-Daten (Phase 10).
+  Nico spielt **immer mit Turbo (300 %)** → Auslesen nach Bildern takten, nicht nach Zeit.
   S2/W2 komplett (Desktop `033cd14b`, Android `0975f336`, ohne eigenes Release).
 - **Offen nebenbei:** Windows-Live-Test der Begegnungen-Seite S2/W2 (Nico: „wird schon passen“). Nicos Test-Run
   (`local/appdata`) hat 7 Begegnungen auf Route 20.
 - **Git Android:** `C:\dev\pokehub\melonDS-android` (`origin` = Nicos Fork, `upstream` = rafaelvcaetano), `master` =
-  `94992257`. Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
+  `b1e4cc6c` (Kern-Kopie `0c03aee5`). Letztes Release **0.9.1** (`7f8a08bd`). Jeder Push baut die APK; neue `versionName` → Release (7).
 - **Git Desktop:** `C:\dev\pokehub\melonDS` (`origin` = Nicos Fork, `upstream` = melonDS-emu), `master` =
-  `1ee265ca` (ORAS Phase 7 + Duo-Feinschliff fertig). Azahar `master` = `f1a2c5887` (Phase 8 komplett inkl. In-App-Logos & dunklem PokéHub-Design, Release `0.1.1`). Hub (`PokemonHub-PWA`) nie ändern.
+  `0c03aee5` (+ `CLAUDE-kopie.md`). Azahar `master` = `234929912` (Phase 9 komplett inkl. Windows-Logo/Taskbar & Android-Run-Seite, Release `0.1.2`). Hub (`PokemonHub-PWA`) nie ändern.
 - **Testen:** Auf dem Titelbild legt die App keinen Run an (Spielzeit steht) → Fotos mit `shot.sh` schreiben nie in
   Nicos Runs. Run-Ordner ohne `APPDATA` (Start aus MSYS2) → `%USERPROFILE%\AppData\Roaming`. Live-Daten (Team, Kampf)
   kann nur Nico testen (ich habe keinen Controller); Aussehen prüfe ich per Foto mit Vorschau-Haken
@@ -753,14 +748,14 @@ außer Nico will es ausdrücklich.
   (Windows; Nico macht Dumps) · 3 Gen 6 im Kern ✓ (PK6, .main gegen PKHeX, `GameModule`, Daten nur fürs Nötige: Namen,
   Orte, Familien) · 4 RAM-Forschung/Locator ✓ (einmal suchen, dann nur Spielstand lesen; Live-Team, Spielzeit, Ort,
   Kampf mit Gegner/Ergebnis/KP) · 5 Windows live ✓ (PokéHub-Fenster: Team & Boxen, Verlauf, Fang/Tod) ·
-  6 Begegnungen ✓ (ORAS-Ortsliste, Horden, Angel-Fix) · 7 Duo ✓ (Windows, `duo-partner.mjs` + OpenGL-Fixes) · 8 Android-App ✓ (Kern + Compose-Seiten Team/Verlauf/Begegnungen/Duo inkl. Phase-7-Feinschliff, 3DS-Icon, PokéHub-App-Design, In-App-Update, Release-CI `0.1.1`) → **Meilenstein: Run kann starten** · 9 Run-Seite (Orden, Level-Caps, Bosse) ·
+  6 Begegnungen ✓ (ORAS-Ortsliste, Horden, Angel-Fix) · 7 Duo ✓ (Windows, `duo-partner.mjs` + OpenGL-Fixes) · 8 Android-App ✓ (Kern + Compose-Seiten Team/Verlauf/Begegnungen/Duo inkl. Phase-7-Feinschliff, 3DS-Icon, PokéHub-App-Design, In-App-Update, Release-CI `0.1.1`) → **Meilenstein: Run kann starten** · 9 Run-Seite ✓ (Orden, Level-Caps, Bosse auf Windows + Android, Windows-3DS-Logo & Taskbar-Fix, Release `0.1.2`) ·
   10 Nachschlagen (Pokédex, Typen, Fangrate, Schaden, ROM-Daten aus der .cxi). Geteilter Code per Kopier-Skript.
 - **Azahar-Fork:** `C:\dev\pokehub\azahar` (`origin` = `NicoCzieczor/azahar`, `upstream` = azahar-emu, Klon mit
   `--filter=blob:none`, Submodule flach), Branch `master`. Eigene Skripte in `scripts/` (`msys.sh`, **`build.sh`**
   mit allen MSYS2-Abweichungen: FFmpeg aus, LTO aus, `-lcrypt32`; `deploy-dlls.sh`; `gradle.sh` mit JDK 23, weil
   Gradle 8.14 kein Java 25 kann; Android-`local.properties` mit `cmake.dir=C:\msys64\ucrt64` – SDK hat nur CMake
-  3.22). Geändert (mit `// PokéHub`): `src/citra_meta/CMakeLists.txt` (.exe `PokeHub3DS`), `citra_qt.cpp`
-  `UpdateWindowTitle` („PokéHub 3DS (Azahar …)“), Phase 2: `src/CMakeLists.txt` (`add_subdirectory(nuzlocke)` +
+  3.22). Geändert (mit `// PokéHub`): `src/citra_meta/CMakeLists.txt` (.exe `PokeHub3DS`), `src/citra_meta/citra.rc` (`pokehub3ds.ico` + `VERSIONINFO` + `1 RT_MANIFEST`), `citra_qt.cpp`
+  `UpdateWindowTitle` („PokéHub 3DS (Azahar …)“), `QApplication::windowIcon()` für `render_window`/`secondary_window`, Phase 2: `src/CMakeLists.txt` (`add_subdirectory(nuzlocke)` +
   `pokehub3ds`), `citra_qt/CMakeLists.txt` (linkt `pokehub3ds_qt`), `citra_qt.cpp` (`pokehub3ds::installQt` im
   Konstruktor nach `ConnectWidgetEvents`), `gl_shader_manager.cpp` (Disk-Cache-Kompilierung auf `_WIN32` single-threaded
   gegen NVIDIA-Schwarzbild). `pokehub3ds_qt.cpp` setzt `QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL)`
